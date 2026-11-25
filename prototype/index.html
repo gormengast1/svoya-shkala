@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Своя шкала — прототип</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE everyday: личный дневник, тихий интерфейс, яркие только постеры и шкала
+   IDEA ташкентский вечер после сеанса: билет, фойе, разговор по дороге
+   PICTURE кривая «Своей шкалы» с точкой оценки — подпись на всех экранах
+   COLOUR тёплые нейтрали, один акцент бирюза #0F6B6B, цвет дают постеры
+   TYPE Manrope 400/500/600 + JetBrains Mono для цифр
+   LAYOUT телефон 390px: вкладки снизу, детали с MainButton, листы снизу */
+:root{color-scheme:light dark;--bg:light-dark(#F7F6F3,#141412);--sf:light-dark(#FFFFFF,#1D1D1A);--sf2:light-dark(#EFEEEA,#272622);--ln:light-dark(rgba(20,20,16,.09),rgba(255,255,240,.10));--ink:light-dark(#16170F,#EDECE6);--ink2:light-dark(#5F5F58,#A8A79F);--ink3:light-dark(#8D8C84,#7A7972);--ac:light-dark(#0F6B6B,#5DB7AF);--acs:light-dark(#DCEDEA,#1E3533);--on:light-dark(#FFFFFF,#0D1B1A)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:light-dark(#E6E4DE,#0A0A09);color:var(--ink);font:400 14px/1.45 Manrope,system-ui,sans-serif;display:flex;justify-content:center;align-items:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+input,textarea{font:inherit;font-size:16px;color:var(--ink)}
+.ph{position:relative;width:390px;max-width:100%;height:min(844px,100%);background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+@media(min-width:440px){.ph{border-radius:28px;box-shadow:0 0 0 1px var(--ln)}}
+.top{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid transparent}
+.top.ln{border-color:var(--ln)}
+.top h1{margin:0;font-size:16px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;margin:0 -10px;flex:none}
+.ib:active,.row:active,.pc:active,.btn:active,.chip:active,.card.tap:active{transform:scale(.97)}
+.scr{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 16px 24px}
+.scr::-webkit-scrollbar{display:none}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.tabs{flex:none;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--ln);background:var(--sf);padding-bottom:8px}
+.tab{height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--ink3)}
+.tab.on{color:var(--ink)}
+.tab .plus{width:44px;height:36px;border-radius:12px;background:var(--ac);color:var(--on);display:grid;place-items:center}
+.mb{flex:none;padding:8px 16px 16px;background:var(--sf);border-top:1px solid var(--ln)}
+.btn{height:48px;width:100%;border-radius:10px;background:var(--ac);color:var(--on);font-weight:600;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s cubic-bezier(.23,1,.32,1)}
+.btn.q{background:var(--sf2);color:var(--ink)}
+.btn.s{height:36px;font-size:14px;width:auto;padding:0 12px;font-weight:500;white-space:nowrap}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--sf2);border-radius:10px;padding:2px;margin:4px 0 16px}
+.seg button{height:36px;border-radius:8px;font-weight:500;color:var(--ink2);text-align:center;font-size:13px}
+.seg button.on{background:var(--sf);color:var(--ink);box-shadow:0 0 0 1px var(--ln)}
+h2{margin:24px 0 8px;font-size:16px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h2 small,h2 button{font-size:12px;font-weight:400;color:var(--ink3)}
+h2 button{color:var(--ac)}
+.mut{color:var(--ink2)}.m3{color:var(--ink3)}.sm{font-size:12px}.acc{color:var(--ac)}
+.num{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.card{display:block;width:100%;background:var(--sf);border-radius:14px;box-shadow:inset 0 0 0 1px var(--ln);padding:16px;transition:transform .15s}
+.card.l{padding:0 16px}
+.card.t{background:var(--acs);box-shadow:none}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--ln);width:100%;text-align:left;transition:transform .15s}
+.row:last-child{border-bottom:0}
+.row .tx{flex:1}
+.b5{font-weight:500}
+.av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:600;font-size:14px;color:#fff}
+.pst{position:relative;aspect-ratio:2/3;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px var(--ln),0 4px 10px -8px rgba(0,0,0,.5);display:flex;align-items:flex-end;padding:6px;color:#fff;font-size:11px;line-height:1.2;font-weight:500}
+.pst.bk{border-radius:2px 4px 4px 2px}
+.pst.bk::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:rgba(0,0,0,.28)}
+.pst.dim{filter:grayscale(1);opacity:.45}
+.pst .day{position:absolute;top:4px;left:4px;font-family:'JetBrains Mono',monospace;font-size:11px;background:rgba(0,0,0,.45);border-radius:4px;padding:0 4px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 8px}
+.pc{display:block;text-align:left;transition:transform .15s cubic-bezier(.23,1,.32,1)}
+.pc .t{font-size:12px;margin-top:2px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ln2{display:flex;align-items:center;gap:4px;margin-top:4px;min-height:16px;color:var(--ink3)}
+.st{color:var(--ac);font-size:12px;white-space:nowrap;letter-spacing:0}
+.hs{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px;scroll-snap-type:x mandatory}
+.hs::-webkit-scrollbar{display:none}.hs>*{flex:none;scroll-snap-align:start}
+.chip{height:36px;padding:0 12px;border-radius:10px;background:var(--sf2);display:inline-flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;transition:transform .15s}
+.chip.on{background:var(--ink);color:var(--bg)}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;background:var(--sf2);font-size:12px;color:var(--ink2);white-space:nowrap}
+.pill.a{background:var(--acs);color:var(--ac)}
+.hero{margin:0 -16px;height:220px;position:relative}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.2),transparent 35%,var(--bg))}
+.fh{display:flex;gap:16px;align-items:flex-end;margin-top:-80px;position:relative}
+.fh .pst{width:108px;flex:none}
+.ttl{margin:0;font-size:20px;font-weight:600;line-height:1.15}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;background:var(--sf);border-radius:14px;box-shadow:inset 0 0 0 1px var(--ln)}
+.acts button{height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--ink2);text-align:center}
+.acts button+button{border-left:1px solid var(--ln)}
+.acts button.on{color:var(--ac)}
+.scale{background:var(--acs);border-radius:14px;padding:16px;margin-top:12px}
+.big{font-size:40px;font-weight:500;line-height:1;color:var(--ac)}
+.bars{display:flex;gap:2px;align-items:flex-end;height:60px;margin-top:12px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
+.bars span{width:100%;border-radius:2px;background:color-mix(in srgb,var(--ac) 22%,transparent);transition:background .2s}
+.bars span.on{background:var(--ac)}
+.bars span.rg{background:color-mix(in srgb,var(--ac) 55%,transparent)}
+.bars i{font-style:normal;font-size:11px;color:var(--ink3);font-family:'JetBrains Mono',monospace;height:14px}
+.mini{display:inline-flex;gap:1px;align-items:flex-end;height:14px;vertical-align:-2px}
+.mini b{width:3px;border-radius:1px;background:color-mix(in srgb,var(--ac) 28%,transparent)}
+.mini b.on{background:var(--ac)}
+.stars{display:flex;gap:4px;justify-content:center;margin:8px 0;touch-action:none}
+.star{width:48px;height:48px;position:relative}
+.star svg{width:48px;height:48px;pointer-events:none}
+.sheet{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(0,0,0,.32);animation:fd .2s cubic-bezier(.23,1,.32,1)}
+.sheet>div{background:var(--bg);border-radius:20px 20px 0 0;max-height:94%;display:flex;flex-direction:column;animation:up .25s cubic-bezier(.23,1,.32,1)}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--ink3);opacity:.4;margin:8px auto 0;flex:none}
+@keyframes up{from{transform:translateY(24px);opacity:.6}}@keyframes fd{from{opacity:0}}@keyframes pop{from{transform:scale(.95);opacity:0}}
+.toast{position:absolute;left:16px;right:16px;bottom:88px;z-index:30;background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 16px;font-size:14px;display:flex;gap:12px;align-items:center;animation:up .2s cubic-bezier(.23,1,.32,1)}
+.toast button{color:var(--acs);font-weight:600;margin-left:auto}
+.field{width:100%;height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);padding:0 12px;outline-color:var(--ac)}
+textarea.field{height:88px;padding:12px;resize:none}
+.srch{display:flex;align-items:center;gap:8px;height:44px;border-radius:10px;background:var(--sf2);padding:0 12px;margin:4px 0 12px}
+.srch input{border:0;background:none;flex:1;outline:0}
+.tog{width:44px;height:26px;border-radius:13px;background:var(--sf2);position:relative;flex:none;box-shadow:inset 0 0 0 1px var(--ln)}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--sf);box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .2s cubic-bezier(.23,1,.32,1)}
+.tog.on{background:var(--ac)}.tog.on::after{transform:translateX(18px)}
+.prog{height:6px;border-radius:3px;background:var(--sf2);overflow:hidden}.prog i{display:block;height:100%;background:var(--ac);border-radius:3px}
+input[type=range]{width:100%;accent-color:var(--ac);height:44px}
+.ep{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.ep button{height:40px;border-radius:8px;background:var(--sf2);font-family:'JetBrains Mono',monospace;font-size:13px;text-align:center}
+.ep button.on{background:var(--ac);color:var(--on)}
+.bub{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--sf);box-shadow:inset 0 0 0 1px var(--ln);margin:4px 0;width:fit-content}
+.bub.me{margin-left:auto;background:var(--acs)}
+.story{position:absolute;inset:0;z-index:40;color:#fff;display:flex;flex-direction:column;padding:16px;animation:fd .2s}
+.story .bars2{display:flex;gap:4px}.story .bars2 i{flex:1;height:2px;border-radius:1px;background:rgba(255,255,255,.35)}.story .bars2 i.on{background:#fff}
+.story .big{font-size:64px;color:#fff}
+.spoil{background:var(--sf2);border-radius:8px;padding:8px 12px;color:var(--ink2);display:block;width:100%;margin-top:4px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal div{aspect-ratio:2/3;border-radius:4px;background:var(--sf2);position:relative;font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--ink3);padding:2px 4px}
+.cal div.t{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.cal .pst{position:absolute;inset:0;padding:0;font-size:0}
+.cal .n2{position:absolute;right:2px;bottom:2px;background:var(--ink);color:var(--bg);border-radius:4px;padding:0 3px;z-index:2}
+.wk{display:grid;grid-template-columns:repeat(26,1fr);gap:2px}
+.wk i{aspect-ratio:1;border-radius:2px;background:rgba(255,255,255,.18)}
+.hbar{display:grid;grid-template-columns:72px 1fr 40px;gap:8px;align-items:center;font-size:12px;margin:4px 0}
+.hbar b{display:block;height:12px;border-radius:3px;background:var(--ac)}
+.story .hbar b{background:#fff}
+.ghost{color:var(--ink3)}
+.peak{position:absolute;inset:0;z-index:35;background:var(--ac);color:var(--on);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:32px;animation:pop .25s cubic-bezier(.23,1,.32,1)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ac);display:inline-block}
+.tline{position:relative;height:72px;margin-top:8px}
+.tline::before{content:"";position:absolute;left:16px;right:16px;top:20px;height:2px;background:var(--sf2)}
+.tline button{position:absolute;top:4px;transform:translateX(-50%);text-align:center}
+.tline b{display:block;width:32px;height:32px;margin:0 auto;border-radius:50%;background:var(--ac);color:var(--on);line-height:32px;font-weight:500}
+.ofl{background:var(--sf2);color:var(--ink2);font-size:12px;text-align:center;padding:4px;flex:none}
+.sk{background:var(--sf2);border-radius:4px;animation:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="ph" id="app"></div>
+<script>
+{
+const I={home:'<path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',plus:'<path d="M12 5v14M5 12h14"/>',people:'<circle cx="9" cy="8.5" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.3c1.8.9 3 2.9 3 5.7"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',back:'<path d="m15 5-7 7 7 7"/>',eye:'<circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',pin:'<path d="M12 21s-6-5.4-6-11a6 6 0 0 1 12 0c0 5.6-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>',send:'<path d="M4 12 20 4l-6 16-3-7z"/>',spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',chev:'<path d="m9 5 7 7-7 7"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',check:'<path d="m5 12 5 5 9-10"/>',ticket:'<path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/>',story:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 17h4"/>',rew:'<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>',rev:'<path d="M5 5h14v10H9l-4 4z"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',filter:'<path d="M4 6h16M7 12h10M10 18h4"/>',dice:'<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/>',timer:'<circle cx="12" cy="13" r="7"/><path d="M12 10v3M10 3h4"/>',grid:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h0M4 12h0M4 18h0"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',barcode:'<path d="M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12"/>',share:'<path d="M12 4v11M7 9l5-5 5 5M5 14v5h14v-5"/>',undo:'<path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10"/>',flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'};
+const ic=(n,s)=>`<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''}>${I[n]}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Данные — образец по экспорту Letterboxd gormengast; постеры — заглушки */
+const ME={films:3733,diary:1271,fives:71,wl:1163,likes:542,avg:'3,05',yFilms:108,yAvg:'3,15',yDays:82,yRev:28,yRew:16,yLikes:55,yWl:64,yWords:679,mFilms:6,mAvg:'3,5',streak:19,sameYear:50,old25:20,since:'31.10.2022',books:24,lists:6,fol:128,fing:96};
+const F=[
+ {id:'drift',k:'film',t:'Вдаль уплывают облака',o:'Kauas pilvet karkaavat',y:1996,d:'Аки Каурисмяки',dd:'kaur',c:['#3C5A7A','#1E2E40'],r:4,fav:1,len:96,co:'Финляндия',g:['драма','комедия'],cast:['Кати Оутинен','Кари Вяянянен','Элина Сало'],syn:'Илона теряет работу метрдотеля, её муж — место водителя трамвая. Они пытаются удержаться на плаву и открыть свой ресторан.',hist:[['15.10.2024',4],['28.08.2026',4]],where:['Allplay — подписка'],avgAll:'3,9',n:412},
+ {id:'stalker',k:'film',t:'Сталкер',o:'Сталкер',y:1979,d:'Андрей Тарковский',dd:'tark',c:['#7A6A2E','#3A3214'],r:5,fav:1,len:163,co:'СССР',g:['фантастика','драма'],cast:['Александр Кайдановский','Анатолий Солоницын','Николай Гринько'],syn:'Сталкер ведёт Писателя и Профессора через Зону к Комнате, где, говорят, исполняются желания.',hist:[['02.03.2023',4.5],['19.11.2025',5]],where:['Kinopoisk HD — подписка'],book:'picnic',avgAll:'4,4',n:1203},
+ {id:'paterson',k:'film',t:'Патерсон',o:'Paterson',y:2016,d:'Джим Джармуш',dd:'jarm',c:['#C46A3C','#6E3014'],r:4.5,fav:1,len:118,co:'США',g:['драма'],cast:['Адам Драйвер','Гольшифте Фарахани'],syn:'Неделя из жизни водителя автобуса, который пишет стихи в обеденный перерыв.',hist:[['24.11.2026',4.5]],where:['Allplay — аренда'],avgAll:'4,1',n:688},
+ {id:'wild',k:'film',t:'Земляничная поляна',o:'Smultronstället',y:1957,d:'Ингмар Бергман',dd:'berg',c:['#5C6E4E','#28331F'],r:4.5,fav:1,len:91,co:'Швеция',g:['драма'],cast:['Виктор Шёстрём','Биби Андерссон'],syn:'Старый профессор едет получать почётную степень и по дороге перебирает свою жизнь.',hist:[['11.11.2026',4.5]],where:[],avgAll:'4,3',n:540},
+ {id:'leaves',k:'film',t:'Опавшие листья',o:'Kuolleet lehdet',y:2023,d:'Аки Каурисмяки',dd:'kaur',c:['#A8423A','#4E1A16'],r:0,len:81,co:'Финляндия',g:['драма','комедия'],cast:['Альма Пёйсти','Юсси Ватанен'],syn:'Двое одиноких людей случайно встречаются в Хельсинки и пытаются найти друг друга снова.',where:['В кино: Magic Cinema, 19:40','Показ в «Людях»: Ильхом, пт'],avgAll:'4,0',n:356,pred:[3.5,4]},
+ {id:'manwo',k:'film',t:'Человек без прошлого',o:'Mies vailla menneisyyttä',y:2002,d:'Аки Каурисмяки',dd:'kaur',c:['#2E6E78','#123238'],r:0,len:97,co:'Финляндия',g:['драма'],cast:['Маркку Пелтола','Кати Оутинен'],syn:'Мужчину избивают в парке, он теряет память и начинает жизнь заново среди людей на окраине.',where:[],avgAll:'4,0',n:298,pred:[3.5,4.5]},
+ {id:'perfect',k:'film',t:'Идеальные дни',o:'Perfect Days',y:2023,d:'Вим Вендерс',dd:'wend',c:['#4C7A9E','#1C3348'],r:0,len:124,co:'Япония',g:['драма'],cast:['Кодзи Якусё'],syn:'Хираяма моет общественные туалеты Токио и каждый день живёт по своему ритуалу.',where:['В кино: Cinema City, 21:00'],avgAll:'4,2',n:511,pred:[4,4.5]},
+ {id:'dhard',k:'film',t:'Крепкий орешек',o:'Die Hard',y:1988,d:'Джон Мактирнан',dd:'mct',c:['#8A3A1E','#2E1208'],r:3.5,len:132,co:'США',g:['боевик'],cast:['Брюс Уиллис','Алан Рикман'],syn:'Полицейский в одиночку против грабителей в небоскрёбе в рождественскую ночь.',hist:[['24.12.2024',3.5],['21.12.2025',3.5]],where:['Allplay — подписка'],avgAll:'3,8',n:902},
+ {id:'twin',k:'series',t:'Твин Пикс',o:'Twin Peaks',y:1990,d:'Дэвид Линч',dd:'lynch',c:['#6A2A2A','#2A0E0E'],r:4.5,seasons:[8,22],seen:[8,11],sr:[5,4],co:'США',g:['детектив','мистика'],cast:['Кайл Маклахлен','Шерилин Фенн'],syn:'Агент ФБР Купер расследует убийство Лоры Палмер в маленьком городке.',where:['Allplay — подписка'],avgAll:'4,3',n:233},
+ {id:'severance',k:'series',t:'Разделение',o:'Severance',y:2022,d:'Бен Стиллер',dd:'stil',c:['#2F5D73','#10242E'],r:4,seasons:[9,10],seen:[9,4],sr:[4,0],co:'США',g:['триллер'],cast:['Адам Скотт','Бритт Лоуэр'],syn:'Сотрудники корпорации разделили память на рабочую и личную.',where:['Apple TV+'],avgAll:'4,1',n:310}
+];
+const B=[
+ {id:'picnic',k:'book',t:'Пикник на обочине',o:'Пикник на обочине',y:1972,d:'Аркадий и Борис Стругацкие',c:['#8A7A3A','#3E3516'],r:4.5,pages:224,read:224,status:'done',film:'stalker',lang:'русский',tr:''},
+ {id:'stoner',k:'book',t:'Стоунер',o:'Stoner',y:1965,d:'Джон Уильямс',c:['#5A4A3A','#261E16'],r:4.5,pages:352,read:352,status:'done',lang:'английский',tr:'Леонид Мотылёв'},
+ {id:'kafka',k:'book',t:'Кафка на пляже',o:'海辺のカフカ',y:2002,d:'Харуки Мураками',c:['#3A6A8A','#16303E'],r:0,pages:640,read:212,status:'reading',lang:'японский',tr:'Иван и Сергей Логачёвы',pace:[18,0,32,24,0,41,12,30,0,22,33]},
+ {id:'otkan',k:'book',t:'Минувшие дни',o:'Oʻtkan kunlar',y:1926,d:'Абдулла Кадыри',c:['#2E5E4E','#12281F'],r:0,pages:420,read:0,status:'want',lang:'узбекский',tr:''},
+ {id:'sea',k:'book',t:'Море, море',o:'The Sea, the Sea',y:1978,d:'Айрис Мёрдок',c:['#3A5E7A','#142636'],r:0,pages:560,read:140,status:'pause',lang:'английский',tr:'Мария Лорие'}
+];
+const ALL=[...F,...B];const by=id=>ALL.find(x=>x.id===id);
+const DIR={kaur:{n:'Аки Каурисмяки',yrs:'род. 1957',co:'Финляндия',films:['drift','manwo','leaves'],avg:'4,0',seen:5,tot:21},tark:{n:'Андрей Тарковский',yrs:'1932–1986',co:'СССР',films:['stalker'],avg:'4,6',seen:5,tot:7},jarm:{n:'Джим Джармуш',yrs:'род. 1953',co:'США',films:['paterson'],avg:'3,9',seen:6,tot:13},berg:{n:'Ингмар Бергман',yrs:'1918–2007',co:'Швеция',films:['wild'],avg:'4,2',seen:4,tot:39},wend:{n:'Вим Вендерс',yrs:'род. 1945',co:'Германия',films:['perfect'],avg:'—',seen:0,tot:23},mct:{n:'Джон Мактирнан',yrs:'род. 1951',co:'США',films:['dhard'],avg:'3,4',seen:3,tot:10},lynch:{n:'Дэвид Линч',yrs:'1946–2025',co:'США',films:['twin'],avg:'4,1',seen:6,tot:10},stil:{n:'Бен Стиллер',yrs:'род. 1965',co:'США',films:['severance'],avg:'3,3',seen:4,tot:8}};
+const U={aziz:{n:'Азиз',c:'#7A5A3A',m:87,hi:80,f:0},nilu:{n:'Нилуфар',c:'#3A6A5A',m:79,hi:64,f:1},timur:{n:'Тимур',c:'#4A4A7A',m:64,hi:91,f:0},sev:{n:'Севара',c:'#7A3A4A',m:91,hi:88,f:1},otab:{n:'Отабек',c:'#5A6A2A',m:72,hi:70,f:0}};
+const DIST=[24,58,47,301,212,698,468,522,141,71];const DT=DIST.reduce((a,b)=>a+b);
+const FEED=[
+ {u:'aziz',a:'log',f:'leaves',r:4.5,w:'2 ч',txt:'Каурисмяки снова про то, что любовь — это просто прийти вовремя'},
+ {u:'sev',a:'log',f:'perfect',r:5,w:'5 ч',txt:'Хираяма смотрит на деревья так, как я хочу смотреть на свой город',hi:1},
+ {u:'nilu',a:'go',e:'e1',w:'вчера'},
+ {u:'timur',a:'log',f:'stalker',r:4,w:'вчера',txt:'Финал в комнате: желание исполняется не то, которое просишь вслух',sp:1},
+ {u:'timur',a:'list',l:'Финское кино для зимы',n:12,w:'2 д'},
+ {u:'otab',a:'log',f:'dhard',r:2.5,w:'3 д'}
+];
+const BFEED=[{u:'nilu',a:'log',f:'stoner',r:5,w:'3 ч',txt:'Самая тихая и самая страшная книга про работу'},{u:'otab',a:'log',f:'picnic',r:4.5,w:'вчера',txt:'Книга злее и смешнее фильма, Рэдрик живой до последней страницы'},{u:'sev',a:'go',e:'e2',w:'2 д'}];
+const EV=[
+ {id:'e1',t:'Каурисмяки: «Опавшие листья»',f:'leaves',fmt:'Показ с обсуждением',org:'Киноклуб «Кадр»',host:'Дильноза Рахимова',hostN:14,hostR:'4,6',day:'28',dw:'пт',when:'Пт, 28 ноября · 19:00',dur:'2 ч 15 мин',place:'Ильхом, ул. Пушкина 5',lang:'русский',copy:'цифра',price:'50 000 сум',left:3,want:['aziz','timur','otab'],go:['nilu','sev'],k:'film',main:1},
+ {id:'e2',t:'Книжная встреча: «Стоунер»',f:'stoner',fmt:'Книжная встреча по главам',org:'Книжный клуб «Сноска»',host:'Отабек Юсупов',hostN:6,hostR:'4,4',day:'30',dw:'вс',when:'Вс, 30 ноября · 16:00',dur:'2 ч',place:'Кофейня Bon, Юнусабад',lang:'узбекский и русский',copy:'',price:'Бесплатно',left:8,want:['sev'],go:['otab','nilu'],k:'book'},
+ {id:'e3',t:'Вендерс: «Идеальные дни»',f:'perfect',fmt:'Показ и лекция',org:'Киноклуб «Кадр»',host:'Дильноза Рахимова',hostN:14,hostR:'4,6',day:'3',dw:'ср',when:'Ср, 3 декабря · 19:30',dur:'2 ч 40 мин',place:'Cinema City, зал 2',lang:'русский',copy:'цифра',price:'60 000 сум',left:12,want:['nilu'],go:['aziz'],k:'film'}
+];
+const MATCH=[
+ {u:'sev',age:26,dist:'Мирабад',look:['Друзья для кино','Книжный клуб'],why:['Обе любите Каурисмяки: 5 общих фильмов, обе выше обычного','Редкое общее: «Столь долгое отсутствие» видели 40 человек','Обе ставите 5 так же редко — 2% оценок'],more:4,fav:['drift','perfect','wild','stoner'],agree:['drift','wild','paterson','stoner'],dis:['dhard','twin'],ans:[['Фильм, на котором я плакала','«Земляничная поляна»'],['Книга, которую дарю всем','«Стоунер»']],ev:'e1',common:23},
+ {u:'aziz',age:29,dist:'Чиланзар',look:['Друзья для кино'],why:['32 общих фильма в «Хочу»','Похожий ритм: 3 фильма в неделю, чаще в пятницу','Оба ушли от боевиков к медленному кино'],more:6,fav:['stalker','paterson','leaves','manwo'],agree:['stalker','paterson','drift','wild'],dis:['twin','severance'],ans:[['Переоценённый фильм','«Крепкий орешек», прости'],['Фильм, на котором я плакал','«Человек без прошлого»']],ev:'e3',common:41},
+ {u:'otab',age:31,dist:'Юнусабад',look:['Общение','Книжный клуб'],why:['Любит книгу, по которой ты любишь фильм: «Пикник на обочине»','Вы поспорите: «Твин Пикс» — 4,5 против 2'],more:3,fav:['picnic','twin','stoner','wild'],agree:['picnic','stoner','wild','stalker'],dis:['twin','dhard'],ans:[['Книга, которую дарю всем','«Пикник на обочине»']],ev:'e2',common:17}
+];
+const S={tab:'home',mode:'film',stack:[],ptab:'afisha',pf:'all',sheet:null,toast:null,likes:{drift:1,stalker:1,wild:1,paterson:1},want:{leaves:1,manwo:1,perfect:1},ev:{e3:'want'},inv:{},
+ chats:{aziz:[{me:0,t:'Видел, ты хочешь на «Опавшие листья»'},{me:1,t:'Да, в пятницу пойдёшь?'}]},log:null,
+ diary:[{f:'drift',r:4,day:28,rw:1,lk:1,rv:1},{f:'paterson',r:4.5,day:24,lk:1},{f:'dhard',r:3.5,day:21,rw:1},{f:'wild',r:4.5,day:11,lk:1,rv:1},{f:'stalker',r:5,day:9,rw:1,lk:1},{f:'twin',r:4.5,day:3}],
+ dview:'grid',dfil:'all',story:-1,peak:null,follow:{aziz:1,nilu:1,timur:1},set:{dark:0,priv:0,pct:1,half:1},sopen:{},state:'norm',ob:-1,timer:0,more:{},rec:['сталкер','каурисмяки']};
+
+const poster=(x,cls='',day)=>`<div class="pst${x.k==='book'?' bk':''} ${cls}" style="background:linear-gradient(160deg,${x.c[0]},${x.c[1]})">${day?`<span class="day">${day}</span>`:''}${esc(x.t)}</div>`;
+const stars=(r,z)=>{if(!r)return'';let s='★'.repeat(Math.floor(r));if(r%1)s+='½';return`<span class="st" aria-label="оценка ${fmt(r)}"${z?` style="font-size:${z}px"`:''}>${s}</span>`};
+const fmt=r=>String(r).replace('.',',');
+const idx=r=>Math.round(r*2)-1;
+const pct=r=>{let b=0;DIST.forEach((v,j)=>{if(j<idx(r))b+=v});return Math.round(b/DT*100)};
+const mx=Math.max(...DIST);
+const mini=r=>`<span class="mini" aria-hidden="true">${DIST.map((v,j)=>`<b class="${j===idx(r)?'on':''}" style="height:${2+v/mx*12}px"></b>`).join('')}</span>`;
+const bars=(r,rg)=>`<div class="bars" aria-hidden="true">${DIST.map((v,j)=>`<div><span class="${j===idx(r)?'on':rg&&j>=idx(rg[0])&&j<=idx(rg[1])?'rg':''}" style="height:${3+v/mx*40}px"></span><i>${j%2?(j+1)/2:''}</i></div>`).join('')}</div>`;
+const av=(u,s)=>`<span class="av" style="background:${U[u].c}${s?`;width:${s}px;height:${s}px;font-size:${s/2.6}px`:''}">${U[u].n[0]}</span>`;
+const icons=e=>`${e.rw?ic('rew',12):''}${e.lk?ic('heart',12):''}${e.rv?ic('rev',12):''}`;
+const pc=(x,o={})=>`<button class="pc" data-go="item:${x.id}">${poster(x,o.dim?'dim':'',o.day)}<div class="ln2">${stars(o.r??x.r)}${S.likes[x.id]?ic('heart',12):''}${o.mini&&(o.r??x.r)?`<span style="margin-left:auto">${mini(o.r??x.r)}</span>`:''}</div>${o.nt?'':`<div class="t">${esc(x.t)}</div>`}</button>`;
+const seg=()=>`<div class="seg"><button data-mode="film" class="${S.mode==='film'?'on':''}">Фильмы и сериалы</button><button data-mode="book" class="${S.mode==='book'?'on':''}">Книги</button></div>`;
+const top=(t,back,right='')=>`<div class="top ${back?'ln':''}">${back?`<button class="ib" data-back aria-label="Назад">${ic('back')}</button>`:''}<h1>${esc(t)}</h1>${right}</div>`;
+const tabs=()=>`<nav class="tabs">${[['home','Главная','home'],['search','Поиск','search'],['plus','','plus'],['people','Люди','people'],['profile','Профиль','user']].map(([k,l,i])=>k==='plus'?`<button class="tab" data-plus aria-label="Записать"><span class="plus">${ic('plus',22)}</span></button>`:`<button class="tab ${S.tab===k&&!S.stack.length?'on':''}" data-tab="${k}">${ic(i,24)}${l}</button>`).join('')}</nav>`;
+const ofl=()=>S.state==='offline'?'<div class="ofl">Нет сети — записи сохранятся и отправятся сами</div>':'';
+
+/* ---------- Главная ---------- */
+function feedItem(it){const u=U[it.u];
+ if(it.a==='go'){const e=EV.find(x=>x.id===it.e);return`<button class="row" data-go="event:${e.id}">${av(it.u)}<div class="tx"><span class="b5">${u.n}</span> идёт на «${esc(by(e.f).t)}»<div class="sm m3">${esc(e.when)} · ${it.w}</div></div><span class="pill">${S.ev[e.id]?'ты тоже':'Хочу'}</span></button>`}
+ if(it.a==='list')return`<button class="row" data-toast="Список «${esc(it.l)}» — ${it.n} фильмов">${av(it.u)}<div class="tx"><span class="b5">${u.n}</span> собрал список «${esc(it.l)}»<div class="sm m3"><span class="num">${it.n}</span> фильмов · ${it.w}</div></div>${ic('chev')}</button>`;
+ const x=by(it.f),mine=x.r;const op=S.sopen['f'+it.u+it.f];
+ return`<div class="row" style="align-items:flex-start">${av(it.u)}<div class="tx"><div><span class="b5">${u.n}</span> <span class="mut">${x.k==='book'?(u.f?'прочитала':'прочитал'):(u.f?'посмотрела':'посмотрел')}</span></div><button data-go="item:${x.id}" class="b5" style="margin-top:2px">${esc(x.t)}</button> ${stars(it.r)}
+ <div class="sm acc">для ${u.f?'неё':'него'} это выше ${u.hi}% ${u.f?'её':'его'} оценок</div>
+ ${it.txt?(it.sp&&!op?`<button class="spoil sm" data-sp="f${it.u}${it.f}">Есть спойлер — нажми, чтобы прочитать</button>`:`<div style="margin-top:4px">${esc(it.txt)}</div>`):''}
+ ${mine?`<div class="sm m3" style="margin-top:4px">ты поставил ${fmt(mine)}</div>`:''}
+ <div style="display:flex;gap:4px;margin-top:8px"><button class="btn s q" data-tg="like:${x.id}">${ic('heart',16)}${S.likes[x.id]?'Нравится':''}</button><button class="btn s q" data-go="chat:${it.u}">Ответить</button>${mine?'':`<button class="btn s ${S.want[x.id]?'':'q'}" data-tg="want:${x.id}">${S.want[x.id]?'В «Хочу»':'Хочу'}</button>`}</div>
+ <div class="sm m3" style="margin-top:4px">${it.w}</div></div><button style="width:48px;flex:none" data-go="item:${x.id}">${poster(x)}</button></div>`}
+
+function vHome(){
+ if(S.state==='empty')return`${top('Главная')}<div class="scr">${seg()}<div class="g3">${[0,1,2,3,4,5].map(()=>`<div class="pst" style="background:none;box-shadow:inset 0 0 0 1px var(--ln)"></div>`).join('')}</div><div class="card" style="margin-top:16px"><div class="b5">Здесь будет лента друзей и встречи рядом</div><div class="sm mut" style="margin-top:4px">Отметь первый фильм или перенеси всё из Letterboxd — шкала появится после 10 оценок</div><div style="display:grid;gap:8px;margin-top:12px"><button class="btn" data-go="import">Импортировать из Letterboxd</button><button class="btn q" data-plus>Оценить первый фильм</button></div></div></div>${tabs()}`;
+ if(S.state==='loading')return`${top('Главная')}<div class="scr">${seg()}${[0,1,2].map(()=>`<div style="display:flex;gap:12px;margin:12px 0"><div class="sk" style="width:36px;height:36px;border-radius:50%"></div><div style="flex:1"><div class="sk" style="height:12px;width:60%"></div><div class="sk" style="height:12px;width:40%;margin-top:8px"></div></div><div class="sk" style="width:48px;height:72px"></div></div>`).join('')}</div>${tabs()}`;
+ const fd=S.mode==='film'?FEED:BFEED;const evs=EV.filter(e=>S.mode==='book'?e.k==='book':1);
+ const cur=S.mode==='film'?[by('twin')]:B.filter(b=>b.status==='reading');
+ const now=F.filter(x=>(x.where||[]).some(w=>w.startsWith('В кино')));
+ return`${ofl()}${top('Главная','',`<button class="ib" data-go="settings" aria-label="Настройки">${ic('gear')}</button>`)}<div class="scr">${seg()}
+ ${cur.map(x=>`<button class="card tap" data-go="item:${x.id}" style="display:flex;gap:12px;align-items:center;padding:12px"><div style="width:40px;flex:none">${poster(x)}</div><div class="tx" style="flex:1"><div class="sm m3">${x.k==='book'?'Читаю':'Смотрю'}</div><div class="b5">${esc(x.t)}</div><div class="prog" style="margin-top:8px"><i style="width:${x.k==='book'?x.read/x.pages*100:(x.seen[1]/x.seasons[1]*100)}%"></i></div><div class="sm m3" style="margin-top:4px">${x.k==='book'?`<span class="num">${x.read}</span> из <span class="num">${x.pages}</span> стр.`:`сезон 2 · серия <span class="num">${x.seen[1]}</span> из <span class="num">${x.seasons[1]}</span>`}</div></div><span class="btn s" data-${x.k==='book'?'pg':'ep'}="${x.k==='book'?x.id+':10':x.id+':1:'+x.seen[1]}">${x.k==='book'?'+10 стр.':'+ серия'}</span></button>`).join('')}
+ <h2>Скоро в «Людях» <button data-tab="people">Все</button></h2><div class="hs">${evs.map(e=>{const x=by(e.f);return`<button class="card tap" data-go="event:${e.id}" style="width:280px;display:flex;gap:12px;padding:12px"><div style="width:56px;flex:none">${poster(x)}</div><div><div class="b5">${esc(e.t)}</div><div class="sm mut" style="margin-top:4px">${esc(e.when)}</div><div class="sm m3">${e.go.length} идут${e.go.some(u=>S.follow[u])?', из них друзья':''}</div>${S.ev[e.id]?`<span class="pill a" style="margin-top:8px">${S.ev[e.id]==='go'?'Иду':'Хочу'}</span>`:''}</div></button>`}).join('')}</div>
+ <h2>${S.mode==='film'?'Друзья смотрели':'Друзья читали'}</h2><div class="card l">${fd.map(feedItem).join('')}</div>
+ ${S.mode==='film'?`<h2>Друзья оценили выше обычного <small>за неделю</small></h2><div class="g4">${['perfect','leaves','stalker','wild'].map(id=>pc(by(id))).join('')}</div>
+ <h2>Сейчас в кино <small>Ташкент</small></h2><div class="card l">${now.map(x=>`<button class="row" data-go="item:${x.id}"><div style="width:40px">${poster(x)}</div><div class="tx"><div class="b5">${esc(x.t)}</div><div class="sm m3">${esc(x.where[0].replace('В кино: ',''))}</div><div class="sm acc">скорее всего ты поставишь ${fmt(x.pred[0])}–${fmt(x.pred[1])}</div></div>${ic('chev')}</button>`).join('')}</div>`:''}
+ </div>${tabs()}`}
+
+/* ---------- Поиск ---------- */
+let q='',stype='all';
+function vSearch(){const T={all:'Всё',film:'Фильмы',series:'Сериалы',book:'Книги',people:'Люди',lists:'Списки'};
+ const hit=x=>!q||(x.t+' '+x.o+' '+x.d+' '+x.y+' stalker paterson').toLowerCase().includes(q.toLowerCase().replace('сталкер 1979','сталкер'));
+ const grp=(n,arr,f)=>arr.length?`<h2>${n} <small>${arr.length>3?'ещё '+(arr.length-3):''}</small></h2><div class="card l">${arr.slice(0,3).map(f).join('')}</div>`:'';
+ const item=x=>`<div class="row"><button data-go="item:${x.id}" style="width:40px">${poster(x)}</button><button class="tx" data-go="item:${x.id}"><div class="b5">${esc(x.t)}</div><div class="sm m3">${esc(x.o)} · ${x.y} · ${esc(x.d)}</div></button>${x.r?stars(x.r):S.want[x.id]?'<span class="pill">в Хочу</span>':`<button class="ib" style="margin:0" data-log="${x.id}" aria-label="Записать">${ic('plus')}</button>`}</div>`;
+ let body;
+ if(q){const fl=F.filter(x=>hit(x)&&(stype==='all'||stype===x.k)),bl=B.filter(x=>hit(x)&&(stype==='all'||stype==='book')),pl=Object.keys(U).filter(u=>(stype==='all'||stype==='people')&&U[u].n.toLowerCase().includes(q.toLowerCase()));
+  body=grp('Фильмы и сериалы',fl,item)+grp('Книги',bl,item)+grp('Люди',pl,u=>`<button class="row" data-go="person:${u}">${av(u)}<div class="tx">${U[u].n}<div class="sm m3">совпадение ${U[u].m}%</div></div></button>`);
+  if(!fl.length&&!bl.length&&!pl.length)body=`<div class="card" style="margin-top:8px"><div class="b5">Такого нет в каталоге</div><div class="sm mut" style="margin-top:4px">Фильмы добавляются через TMDB — после добавления там он появится здесь. Или опиши словами, ИИ поищет по смыслу</div><button class="btn q" style="margin-top:12px" data-go="ai">Найти по описанию</button></div>`}
+ else body=`<div class="hs" style="margin-bottom:12px">${S.rec.map(r=>`<span class="chip"><button data-rq="${esc(r)}">${esc(r)}</button><button data-rdel="${esc(r)}" aria-label="Удалить">${ic('x',14)}</button></span>`).join('')}</div>
+ <button class="card t tap" data-go="ai" style="display:flex;gap:12px;align-items:center"><span class="acc">${ic('spark',24)}</span><div class="tx"><div class="b5 acc">Что посмотреть сегодня</div><div class="sm mut">Подберу по шкале и «Хочу» или найду по описанию</div></div></button>
+ <h2>Из «Хочу», что понравится больше всего <small>по похожим шкалам</small></h2><div class="g4">${['perfect','manwo','leaves'].map(id=>pc(by(id))).join('')}${pc(by('wild'))}</div>
+ <h2>Классика твоего уровня</h2><div class="card"><div class="mut">Старым фильмам ты ставишь в среднем <span class="num acc">3,55</span>, новинкам — <span class="num">2,98</span></div><div class="g4" style="margin-top:12px">${['wild','stalker','manwo','drift'].map(id=>pc(by(id),{nt:1})).join('')}</div></div>
+ <h2>Случайное из «Хочу» <small class="num">${ME.wl}</small></h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn q" data-rnd="old">${ic('dice')}Из архива</button><button class="btn q" data-rnd="new">${ic('dice')}Новинка</button></div>
+ <h2>Популярное за неделю</h2><div class="g4">${(S.mode==='book'?B:F).slice(0,8).map(x=>pc(x)).join('')}</div>
+ <h2>Афиша недели <button data-tab="people">Все</button></h2><div class="card l">${EV.slice(0,2).map(e=>`<button class="row" data-go="event:${e.id}"><div style="width:40px">${poster(by(e.f))}</div><div class="tx"><div class="b5">${esc(e.t)}</div><div class="sm m3">${esc(e.when)}</div></div>${ic('chev')}</button>`).join('')}</div>
+ <h2>Похожий вкус</h2><div class="card l">${['sev','aziz','otab'].map(u=>`<button class="row" data-go="person:${u}">${av(u)}<div class="tx">${U[u].n}<div class="sm m3">совпадение <span class="num">${U[u].m}%</span></div></div>${ic('chev')}</button>`).join('')}</div>`;
+ return`${ofl()}${top('Поиск')}<div class="scr"><div class="srch">${ic('search')}<input id="q" placeholder="Фильм, книга, режиссёр, человек" value="${esc(q)}" autocomplete="off"><button data-toast="Сканер штрихкода Telegram — наведи на ISBN книги" aria-label="Сканер">${ic('barcode')}</button><button data-filters aria-label="Фильтры">${ic('filter')}</button></div>
+ <div class="hs" style="margin-bottom:12px">${Object.entries(T).map(([k,v])=>`<button class="chip ${stype===k?'on':''}" data-st="${k}">${v}</button>`).join('')}</div>${body}</div>${tabs()}`}
+
+function filterSheet(){const g=(t,a)=>`<h2>${t}</h2><div style="display:flex;flex-wrap:wrap;gap:8px">${a.map(v=>`<button class="chip" data-chk>${v}</button>`).join('')}</div>`;
+ return`<div class="sheet" data-close><div data-stop><div class="grab"></div>${top('Фильтры','',`<button class="ib" data-closebtn aria-label="Закрыть">${ic('x')}</button>`)}<div class="scr">${g('Десятилетие',['1950-е','1970-е','1990-е','2010-е','2020-е'])}${g('Страна',['Финляндия','СССР','США','Япония','Узбекистан'])}${g('Жанр',['драма','комедия','фантастика','боевик','детектив'])}${g('Длительность',['до 90','90–150','длиннее'])}${g('Ещё',['не смотрел','идёт в «Людях»','есть где посмотреть'])}${g('Сортировка',['популярность','год','скорее понравится тебе'])}</div><div class="mb"><button class="btn" data-closebtn>Показать 214</button></div></div></div>`}
+
+function vAI(){return`${top('Что посмотреть',1)}<div class="scr"><div class="srch">${ic('spark')}<input id="ai" placeholder="Например: фильм про маяк и двух мужиков" autocomplete="off"></div>
+ <div class="hs" style="margin-bottom:16px">${['Из моего «Хочу»','Короткое на вечер','Как «Патерсон»','Что-то финское','Книга после «Сталкера»'].map(t=>`<button class="chip" data-ai="${t}">${t}</button>`).join('')}</div><div id="air">${aiRes('Из моего «Хочу»')}</div></div>`}
+function aiRes(t){if(/маяк/i.test(t))return`<div class="card"><div class="b5">«Маяк», 2019</div><div class="sm mut" style="margin-top:4px">Роберт Эггерс. Двое смотрителей на острове сходят с ума от шторма и друг друга. В прототипе карточки нет — в приложении откроется из TMDB</div></div>`;
+ const P={'Короткое на вечер':['leaves','wild','drift'],'Как «Патерсон»':['perfect','drift','manwo'],'Что-то финское':['manwo','leaves','drift'],'Книга после «Сталкера»':['picnic','kafka','sea']}[t]||['perfect','manwo','leaves'];
+ return`<div class="sm m3" style="margin-bottom:8px">По запросу «${esc(t)}»</div><div class="card l">${P.map(id=>{const x=by(id);return`<button class="row" data-go="item:${id}"><div style="width:44px">${poster(x)}</div><div class="tx"><div class="b5">${esc(x.t)}</div><div class="sm mut">${x.len?x.len+' мин · ':''}${x.pred?`скорее всего ${fmt(x.pred[0])}–${fmt(x.pred[1])}`:x.r?'ты уже оценил '+fmt(x.r):'похоже на твои 4,5'}</div></div></button>`}).join('')}</div>`}
+
+/* ---------- Запись ---------- */
+function plusSheet(){return`<div class="sheet" data-close><div data-stop><div class="grab"></div>${top('Записать','',`<button class="ib" data-closebtn aria-label="Закрыть">${ic('x')}</button>`)}<div class="scr" style="min-height:460px"><div class="seg"><button class="${S.mode==='film'?'on':''}" data-pmode="film">Фильм или сериал</button><button class="${S.mode==='book'?'on':''}" data-pmode="book">Книга</button></div><div class="srch">${ic('search')}<input id="pq" placeholder="${S.mode==='book'?'Название или автор':'Название или режиссёр'}" autocomplete="off"></div><div class="sm m3" style="margin-bottom:8px">Быстро</div><div class="card l" id="pl">${plusList('')}</div></div></div></div>`}
+function plusList(v){const base=S.mode==='book'?B:F;const quick=v?base.filter(x=>(x.t+x.d).toLowerCase().includes(v.toLowerCase())):(S.mode==='book'?[by('kafka'),by('sea'),by('otkan')]:[by('twin'),by('leaves'),by('perfect'),by('manwo')]);
+ const tag=x=>x.status==='reading'?'читаю':x.k==='series'?'смотрю сейчас':S.want[x.id]?'в «Хочу»':x.status==='want'?'в «Хочу»':'';
+ return quick.map(x=>`<button class="row" data-log="${x.id}"><div style="width:36px">${poster(x)}</div><div class="tx"><div class="b5">${esc(x.t)}</div><div class="sm m3">${x.y}${tag(x)?' · '+tag(x):''}</div></div>${ic('plus')}</button>`).join('')||'<div class="row mut">Ничего — попробуй по-другому</div>'}
+
+function logSheet(){const L=S.log,x=by(L.id),r=L.r,isB=x.k==='book',prev=(x.hist||[]).at(-1);
+ if(isB&&!L.bs)L.bs=x.status==='reading'||x.status==='pause'?'reading':'done';
+ const star=i=>{const f=r>=i?1:r>=i-.5?.5:0;const g=prev&&!r&&prev[1]>=i-.5;return`<div class="star" data-si="${i}"><svg viewBox="0 0 24 24"><defs><linearGradient id="g${i}"><stop offset="${f*100}%" stop-color="var(--ac)"/><stop offset="${f*100}%" stop-color="transparent"/></linearGradient></defs><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="url(#g${i})" stroke="${g?'var(--ink3)':'var(--ac)'}" stroke-dasharray="${g?'2 2':''}" stroke-width="1.5" stroke-linejoin="round"/></svg></div>`};
+ const chips=(k,arr)=>`<div style="display:flex;flex-wrap:wrap;gap:8px">${arr.map(v=>`<button class="chip ${L[k]===v?'on':''}" data-lf="${k}:${v}">${v}</button>`).join('')}</div>`;
+ const rate=!isB||L.bs==='done';
+ return`<div class="sheet" data-close><div data-stop><div class="grab"></div>${top(isB?'Книга':'Посмотрел','',`<button class="ib" data-closebtn aria-label="Закрыть">${ic('x')}</button>`)}<div class="scr">
+ <div style="display:flex;gap:12px;align-items:center"><div style="width:48px">${poster(x)}</div><div><div class="b5">${esc(x.t)}</div><div class="sm m3">${x.y} · ${esc(x.d)}</div></div></div>
+ ${isB?`<div class="seg" style="margin-top:16px">${[['reading','Читаю'],['done','Дочитал'],['drop','Бросил']].map(([k,v])=>`<button class="${L.bs===k?'on':''}" data-lbs="${k}">${v}</button>`).join('')}</div>`:''}
+ ${isB&&L.bs==='reading'?`<div class="card" style="margin-top:8px"><div style="display:flex;justify-content:space-between"><span class="b5">Страница</span><span class="num" id="lpv">${x.read}</span></div><input type="range" id="lp" min="0" max="${x.pages}" value="${x.read}"><input class="field" id="lnote" placeholder="Мысль на полях — необязательно"></div><div class="sm m3" style="margin-top:8px">Без оценки — оценка, когда дочитаешь</div>`:''}
+ ${isB&&L.bs==='drop'?`<div class="card" style="margin-top:8px"><div class="b5">На какой странице</div><input type="range" id="lp" min="0" max="${x.pages}" value="${x.read}"><div class="sm m3"><span class="num" id="lpv">${x.read}</span> из <span class="num">${x.pages}</span></div><input class="field" style="margin-top:8px" placeholder="Почему — необязательно"></div><div class="sm m3" style="margin-top:8px">Брошенные книги не попадают в шкалу</div>`:''}
+ ${rate?`<div class="stars" id="stars" role="slider" aria-label="Оценка" aria-valuenow="${r}">${[1,2,3,4,5].map(star).join('')}</div>
+ <div style="text-align:center;min-height:20px" class="sm">${r?`<span class="num acc">${fmt(r)}</span> — выше ${pct(r)}% твоих оценок`:prev?`<span class="m3">В ${prev[0].slice(-4)} ты поставил ${fmt(prev[1])}</span>`:'<span class="m3">Касание левой половины — ½, можно вести пальцем</span>'}</div>
+ <div class="scale" style="margin-top:8px">${bars(r||0)}</div>
+ ${x.hist?'<div class="sm m3" style="margin-top:8px">Пересмотр отмечен сам — фильм уже есть в дневнике</div>':''}
+ <h2>По желанию</h2>
+ <div class="card l"><div class="row"><div class="tx">${ic('heart')}</div><div style="flex:9">Нравится</div><button class="tog ${L.lk?'on':''}" data-lt="lk" aria-label="Нравится"></button></div>${!isB?`<div class="row"><div class="tx">${ic('rew')}</div><div style="flex:9">Пересмотр</div><button class="tog ${L.rw?'on':''}" data-lt="rw" aria-label="Пересмотр"></button></div>`:''}</div>
+ <h2>Дата</h2>${chips('dt',['Сегодня','Вчера','Выбрать'])}
+ <h2>Реплика</h2><textarea class="field" id="rv" placeholder="Одной фразой…">${esc(L.txt)}</textarea>
+ <div class="row"><div class="tx">Есть спойлер<div class="sm m3">Текст скроется до нажатия</div></div><button class="tog ${L.sp?'on':''}" data-lt="sp" aria-label="Спойлер"></button></div>
+ <h2>С кем</h2><div style="display:flex;flex-wrap:wrap;gap:8px">${['Один','aziz','nilu','sev'].map(u=>`<button class="chip ${L.w===u?'on':''}" data-lf="w:${u}">${U[u]?U[u].n:u}</button>`).join('')}</div>${U[L.w]?`<div class="sm m3" style="margin-top:8px">${U[L.w].n} получит запрос. Подтвердит — запись появится у обоих в ленте</div>`:''}
+ <h2>${isB?'Формат':'Где'}</h2>${chips('wh',isB?['Бумага','Экран','Аудио']:['Дома','Кинотеатр','«Люди»','В дороге'])}
+ <h2>Теги</h2><div style="display:flex;flex-wrap:wrap;gap:8px">${['зима','с отцом','кинотеатр Ильхом','финское'].map(t=>`<button class="chip ${L.tags[t]?'on':''}" data-ltag="${t}">${t}</button>`).join('')}</div>`:''}
+ <div style="height:8px"></div></div><div class="mb"><button class="btn" data-save ${rate&&!r?'disabled style="opacity:.4"':''}>${isB&&L.bs==='reading'?'Сохранить страницу':isB&&L.bs==='drop'?'Отметить «Бросил»':'Записать'}</button></div></div></div>`}
+
+function peak(){const p=S.peak;return`<div class="peak">${p.five?`<div class="sm" style="opacity:.8">Это твоя</div><div class="big num" style="color:var(--on);font-size:72px">${ME.fives+1}-я</div><div style="font-size:20px;font-weight:500">пятёрка</div><div style="margin-top:12px;opacity:.85">Последняя была 9 месяцев назад. «${esc(p.t)}» ложится на «Золотую полку»</div>`:`<div style="width:96px;margin-bottom:16px">${poster(by(p.id))}</div><div style="font-size:20px;font-weight:500">${esc(p.t)} — ${fmt(p.r)}</div><div style="margin-top:8px;opacity:.85">Средняя ноября теперь ${p.avg}</div>`}
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:32px"><button class="btn" style="background:rgba(255,255,255,.18);color:var(--on)" data-toast="Карточка с постером и оценкой — выбери чат">${ic('send')}В чат</button><button class="btn" style="background:rgba(255,255,255,.18);color:var(--on)" data-toast="Откроется редактор историй Telegram">${ic('story')}В историю</button></div><button class="btn" style="background:var(--on);color:var(--ac);margin-top:8px" data-peakx>Готово</button></div>`}
+
+/* ---------- Карточка фильма / сериала ---------- */
+function vItem(id){const x=by(id);if(!x)return vHome();if(x.k==='book')return vBook(x);
+ const fr=[['sev',5,'Тихий фильм, после которого хочется позвонить родителям'],['aziz',4,''],['nilu',3.5,'Красиво, но длинно']];const ev=EV.find(e=>e.f===id);const bk=x.book&&by(x.book);const D=DIR[x.dd];const more=F.filter(f=>f.dd===x.dd&&f.id!==id);
+ return`${ofl()}<div class="scr" style="padding-top:0"><div class="hero" style="background:linear-gradient(150deg,${x.c[0]},${x.c[1]} 70%)"><button class="ib" data-back style="position:absolute;top:4px;left:16px;margin:0;color:#fff;z-index:2" aria-label="Назад">${ic('back')}</button><button class="ib" data-menu="${id}" style="position:absolute;top:4px;right:16px;margin:0;color:#fff;z-index:2" aria-label="Ещё">${ic('more')}</button></div>
+ <div class="fh"><div class="pst" style="background:linear-gradient(160deg,${x.c[0]},${x.c[1]})">${esc(x.t)}</div><div style="padding-bottom:4px"><h1 class="ttl">${esc(x.t)}</h1><div class="sm mut" style="margin-top:4px">${esc(x.o)} · ${x.y}</div><button class="sm" style="margin-top:2px" data-go="dir:${x.dd}">${x.k==='series'?'создатель':'режиссёр'} <span class="b5">${esc(x.d)}</span></button><div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">${x.fav?'<span class="pill a">в 4 любимых</span>':''}${x.hist&&x.hist.length>1?`<span class="pill">${x.hist.length} просмотра</span>`:''}${x.id==='drift'?'<span class="pill">в списке «Финское кино»</span>':''}</div></div></div>
+ <div class="acts"><button data-tg="seen:${id}" class="${x.r?'on':''}">${ic('eye',22)}${x.k==='series'?'Смотрю':'Смотрел'}</button><button data-tg="like:${id}" class="${S.likes[id]?'on':''}">${ic('heart',22)}Нравится</button><button data-tg="want:${id}" class="${S.want[id]?'on':''}">${ic('clock',22)}Хочу</button></div>
+ ${x.r?`<button class="card tap" data-log="${id}" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center"><span class="mut">Твоя оценка</span>${stars(x.r,24)}</button>
+ <div class="scale"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px"><div><div class="sm acc">На твоей шкале</div><div class="big num">${fmt(x.r)}</div></div><div style="text-align:right">выше <b style="font-weight:600">${pct(x.r)}%</b> твоих оценок${x.hist&&x.hist.length>1?`<div class="sm mut">все просмотры — ${x.hist.map(h=>fmt(h[1])).join(', ')}</div>`:''}</div></div>${bars(x.r)}</div>`
+ :`<div class="scale"><div class="sm acc">Прогноз</div><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px"><div class="big num" style="font-size:32px;white-space:nowrap">${fmt(x.pred[0])}–${fmt(x.pred[1])}</div><div class="sm mut" style="text-align:right">скорее всего ты поставишь столько<br>по людям с похожей шкалой</div></div>${bars(0,x.pred)}</div>`}
+ <div class="card" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center"><span class="mut">Средняя в приложении</span><span><span class="num" style="font-size:16px">${x.avgAll}</span> <span class="sm m3">· ${x.n} оценок</span></span></div>
+ ${x.hist?`<h2>История оценок</h2><div class="card"><div class="tline">${x.hist.map((h,i)=>`<button style="left:${x.hist.length===1?50:12+i*76/(x.hist.length-1)}%" data-toast="${h[0]}: ${fmt(h[1])}${i?(h[1]>x.hist[i-1][1]?' — выше прошлой на '+fmt(h[1]-x.hist[i-1][1]):h[1]<x.hist[i-1][1]?' — ниже прошлой':' — как в прошлый раз'):''}"><b class="num">${fmt(h[1])}</b><span class="sm m3 num">${h[0]}</span></button>`).join('')}</div>${x.hist.length>1&&x.hist[1][1]!==x.hist[0][1]?`<div class="sm acc" style="text-align:center">+ ${fmt(x.hist[1][1]-x.hist[0][1])} за ${Math.round((+x.hist[1][0].slice(-4)-+x.hist[0][0].slice(-4))*12)} мес.</div>`:''}</div>`:''}
+ ${x.k==='series'?seriesBlock(x):''}
+ ${ev?`<h2>Показ в «Людях»</h2><button class="card tap" data-go="event:${ev.id}" style="display:flex;gap:12px;align-items:center">${ic('ticket')}<div class="tx" style="flex:1"><div class="b5">${esc(ev.when)}</div><div class="sm mut">${esc(ev.org)} · ${esc(ev.place)}</div><div class="sm m3">идут ${ev.go.length}, хотят ${ev.want.length}</div></div><span class="pill ${S.ev[ev.id]?'a':''}">${S.ev[ev.id]==='go'?'Иду':S.ev[ev.id]?'Хочу':'Записаться'}</span></button>`:''}
+ <h2>Реплики <small>${x.r?'твоя, друзей, популярные':'друзей и популярные'}</small></h2><div class="card l">${x.r?`<div class="row" style="align-items:flex-start"><span class="av" style="background:var(--ac)">Р</span><div class="tx"><div><span class="b5">Ты</span> ${stars(x.r)}</div><div style="margin-top:2px">${x.id==='drift'?'Каурисмяки умеет быть смешным, когда всё плохо':'Без реплики — добавь в записи'}</div></div></div>`:''}${fr.map(([u,r,t])=>`<div class="row" style="align-items:flex-start">${av(u)}<div class="tx"><button data-go="person:${u}" class="b5">${U[u].n}</button> ${stars(r)}<div class="sm acc">${r>=4.5?'для '+(u==='sev'||u==='nilu'?'неё':'него')+' это редкость':''}</div>${t?`<div style="margin-top:2px">${esc(t)}</div>`:''}</div></div>`).join('')}${S.sopen['p'+id]?`<div class="row" style="align-items:flex-start">${av('otab')}<div class="tx"><span class="b5">Отабек</span> ${stars(3)}<div style="margin-top:2px">В финале герой понимает, что ресторан и есть их жизнь</div></div></div>`:`<div class="row"><button class="spoil sm" data-sp="p${id}">Популярная реплика со спойлером — нажми, чтобы прочитать</button></div>`}<div class="row">${av('timur')}<div class="tx">Тимур хочет посмотреть</div><button class="btn s q" data-toast="Тимуру ушло «Посмотрим вместе?»">Позвать</button></div></div>
+ <h2>О ${x.k==='series'?'сериале':'фильме'}</h2><div class="card"><div style="${S.more[id]?'':'display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden'}">${esc(x.syn)}</div>${S.more[id]?'':`<button class="sm acc" data-mr="${id}">ещё</button>`}<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:12px">${x.len?`<span class="pill num">${x.len} мин</span>`:''}<span class="pill">${esc(x.co)}</span>${x.g.map(g=>`<span class="pill">${g}</span>`).join('')}</div><div class="hs" style="margin-top:12px">${x.cast.map(c=>`<div style="width:72px;text-align:center"><div class="av" style="width:56px;height:56px;margin:0 auto;background:var(--sf2);color:var(--ink2)">${c.split(' ').map(w=>w[0]).join('')}</div><div class="sm" style="margin-top:4px">${esc(c)}</div></div>`).join('')}</div>${bk?`<button class="row" data-go="item:${bk.id}" style="margin-top:8px"><div style="width:32px">${poster(bk)}</div><div class="tx sm">Снят по книге «${esc(bk.t)}» · ты поставил книге ${fmt(bk.r)}</div>${ic('chev')}</button>`:''}</div>
+ <h2>Где посмотреть</h2><div class="card l">${(x.where&&x.where.length?x.where:['Пока нигде в Узбекистане']).map(w=>`<div class="row">${ic(w.startsWith('В кино')?'pin':w.startsWith('Показ')?'ticket':'eye')}<div class="tx">${esc(w)}</div></div>`).join('')}<div class="sm m3" style="padding:0 0 12px">Стриминги — данные JustWatch</div></div>
+ ${x.fav?`<h2>Другие любимые <small>и что ты им поставил</small></h2><div class="g4">${F.filter(f=>f.fav&&f.id!==id).map(f=>pc(f)).join('')}</div>`:''}
+ ${more.length?`<h2>Ещё у ${esc(D.n.split(' ').pop())} <button data-go="dir:${x.dd}">Все ${D.tot}</button></h2><div class="g4">${more.map(m=>pc(m,{dim:!m.r})).join('')}</div><div class="sm m3" style="margin-top:8px">Серые — ещё не смотрел</div>`:''}
+ <h2>Похожие по твоим оценкам</h2><div class="g4">${F.filter(f=>f.id!==id&&f.k!=='series').slice(2,6).map(f=>pc(f)).join('')}</div>
+ <h2>В списках</h2><div class="card l"><div class="row"><div class="tx">Финское кино для зимы<div class="sm m3">Тимур · 12 фильмов</div></div>${ic('chev')}</div><div class="row"><div class="tx">Медленное кино<div class="sm m3">Севара · 40 фильмов</div></div>${ic('chev')}</div></div>
+ <div style="height:16px"></div></div><div class="mb"><button class="btn" data-log="${id}">${ic('plus')}${x.r?'Оценить снова':'Оценить'}</button></div>`}
+function seriesBlock(x){return`<h2>Сезоны <small>серию отметь касанием</small></h2>${x.seasons.map((n,si)=>`<div class="card" style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span class="b5">Сезон ${si+1}</span><span class="sm m3"><span class="num">${x.seen[si]}</span> из <span class="num">${n}</span></span>${x.sr[si]?stars(x.sr[si]):x.seen[si]===n?`<button class="btn s q" data-toast="Оценка сезона — тот же лист со звёздами">Оценить сезон</button>`:''}</div><div class="ep">${Array.from({length:n},(_,e)=>`<button class="${e<x.seen[si]?'on':''}" data-ep="${x.id}:${si}:${e}" aria-label="Серия ${e+1}">${e+1}</button>`).join('')}</div></div>`).join('')}`}
+function menuSheet(id){const x=by(id);return`<div class="sheet" data-close><div data-stop><div class="grab"></div><div class="scr" style="padding-top:8px"><div class="card l">${[['list','В список'],['send','Отправить другу'],['story','Поделиться в истории'],['people','Позвать посмотреть вместе'],['flag','Сообщить об ошибке в данных']].map(([i,t])=>`<button class="row" data-toast="${t}: «${esc(x.t)}»">${ic(i)}<div class="tx">${t}</div></button>`).join('')}</div></div></div></div>`}
+
+/* ---------- Книга ---------- */
+function vBook(x){const st={want:'Хочу',reading:'Читаю',done:'Прочитано',pause:'На паузе',drop:'Бросил'};const fl=x.film&&by(x.film);const p=Math.round(x.read/x.pages*100);const left=x.pages-x.read;
+ return`${ofl()}<div class="scr" style="padding-top:0"><div style="margin:0 -16px;padding:8px 16px 24px;background:linear-gradient(180deg,${x.c[0]}55,var(--bg))"><button class="ib" data-back style="margin:0 -10px" aria-label="Назад">${ic('back')}</button><div style="width:132px;margin:8px auto 0">${poster(x)}</div></div>
+ <h1 class="ttl" style="text-align:center">${esc(x.t)}</h1><div class="sm mut" style="text-align:center;margin-top:4px">${esc(x.d)} · ${x.y} · <span class="num">${x.pages}</span> стр.</div><div class="sm m3" style="text-align:center">оригинал — ${x.lang}${x.tr?', перевод '+esc(x.tr):''}</div>
+ <div class="seg" style="margin-top:16px">${['want','reading','done'].map(k=>`<button class="${x.status===k?'on':''}" data-bs="${x.id}:${k}">${st[k]}</button>`).join('')}</div>
+ <div style="display:flex;gap:8px;justify-content:center;margin-top:-8px">${['pause','drop'].map(k=>`<button class="chip ${x.status===k?'on':''}" data-bs="${x.id}:${k}">${st[k]}</button>`).join('')}</div>
+ ${x.status==='reading'||x.status==='pause'?`<div class="card" style="margin-top:16px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span><span class="num" style="font-size:20px;font-weight:500">${x.read}</span> <span class="mut">из ${x.pages}</span></span><span class="num acc">${p}%</span></div><div class="prog" style="margin:8px 0"><i style="width:${p}%"></i></div><div class="sm mut">${x.status==='pause'?'На паузе с 2 ноября — продолжишь, когда захочешь':`в твоём темпе — ещё ${Math.ceil(left/26)} дней`}</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px"><button class="btn s q" data-pg="${x.id}:10">+10 стр.</button><button class="btn s q" data-log="${x.id}">Страница</button><button class="btn s q" data-go="timer:${x.id}">${ic('timer',16)}Таймер</button></div></div>
+ <h2>Дневник чтения <small>страниц в день</small></h2><div class="card"><div style="display:flex;gap:4px;align-items:flex-end;height:48px">${(x.pace||[10,0,20,8]).map(v=>`<div style="flex:1;height:${4+v}px;border-radius:2px;background:${v?'var(--ac)':'var(--sf2)'}"></div>`).join('')}</div><div class="sm m3" style="margin-top:8px">Последние 11 дней · в среднем 26 стр.</div></div>
+ <h2>Заметки на полях</h2><div class="card l"><div class="row"><span class="num sm m3" style="width:40px">стр. 88</span><div class="tx">Вороны говорят его голосом — как Кафка у самого себя</div></div><div class="row"><span class="num sm m3" style="width:40px">стр. 171</span><div class="tx">«Всё в мире — метафора»</div></div></div>`:''}
+ ${x.r?`<div class="scale"><div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="sm acc">На шкале книг</div><div class="big num">${fmt(x.r)}</div></div><div style="text-align:right">выше <b style="font-weight:600">82%</b> оценок книг<div class="sm mut">отдельно от фильмов</div></div></div></div>`:''}
+ ${x.status==='drop'?'<div class="card" style="margin-top:12px"><div class="b5">Брошена на 140 странице</div><div class="sm mut">В шкалу не попадает</div></div>':''}
+ <h2>Издания</h2><div class="card l">${['Русский · АСТ, 2021','Узбекский · Yangi asr avlodi, 2019','Оригинал'].map((e,i)=>`<div class="row"><div class="tx">${e}</div>${i===0?'<span class="pill a">моё</span>':''}</div>`).join('')}</div>
+ ${fl?`<h2>Экранизации</h2><button class="card tap" data-go="item:${fl.id}" style="display:flex;gap:12px;align-items:center"><div style="width:44px">${poster(fl)}</div><div class="tx" style="flex:1"><div class="b5">${esc(fl.t)}</div><div class="sm acc">книга ${fmt(x.r)}, фильм ${fmt(fl.r)}</div><div class="sm m3">фильм ты оценил выше</div></div>${ic('chev')}</button>`:''}
+ ${EV.some(e=>e.f===x.id)?`<h2>Книжная встреча</h2>${EV.filter(e=>e.f===x.id).map(e=>`<button class="card tap" data-go="event:${e.id}"><div class="b5">${esc(e.when)}</div><div class="sm mut">${esc(e.org)} · ${esc(e.place)}</div></button>`).join('')}`:''}
+ <h2>Цитаты читателей</h2><div class="card"><div>«Счастье для всех, даром, и пусть никто не уйдёт обиженный»</div><div class="sm m3" style="margin-top:4px">Отабек · сохранил 48 человек</div></div>
+ <h2>Друзья читают</h2><div class="card l">${['nilu','otab'].map(u=>`<button class="row" data-go="person:${u}">${av(u)}<div class="tx">${U[u].n}</div><span class="sm m3">${u==='nilu'?'стр. <span class="num">140</span>':'прочитал · '+stars(4)}</span></button>`).join('')}</div>
+ <h2>Ещё у автора</h2><div class="g4">${B.filter(b=>b.id!==x.id).slice(0,4).map(b=>pc(b,{dim:!b.r})).join('')}</div><div style="height:16px"></div></div>
+ <div class="mb"><button class="btn" data-log="${x.id}">${x.status==='reading'||x.status==='pause'?ic('plus')+'Отметить прогресс':x.r?'Перечитал — оценить снова':ic('plus')+'Записать'}</button></div>`}
+function vTimer(id){const x=by(id);return`<div class="scr" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:var(--bg)"><div style="width:120px">${poster(x)}</div><div class="big num" style="font-size:56px;margin-top:24px;color:var(--ink)" id="tm">${tm(S.timer)}</div><div class="sm m3" style="margin-top:8px">Тихий режим. Уведомления подождут</div></div><div class="mb" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn q" data-back>Отмена</button><button class="btn" data-tstop="${id}">Стоп</button></div>`}
+const tm=s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+
+/* ---------- Люди ---------- */
+function vPeople(){const t=S.ptab;
+ const tp=`<div class="seg">${[['afisha','Афиша'],['my','Мои'],['comm','Сообщества'],['date','Знакомства']].map(([k,v])=>`<button class="${t===k?'on':''}" data-pt="${k}">${v}</button>`).join('')}</div>`;
+ let body='';
+ if(t==='afisha'){const main=EV.find(e=>e.main),mx2=by(main.f);const list=EV.filter(e=>S.pf==='all'||S.pf===e.k||(S.pf==='week'&&+e.day>20)||(S.pf==='uz'&&/узбек/.test(e.lang)));
+  body=`<div class="hs" style="margin-bottom:12px">${[['all','Всё'],['film','Кино'],['book','Книги'],['week','На этой неделе'],['uz','На узбекском']].map(([k,v])=>`<button class="chip ${S.pf===k?'on':''}" data-pf="${k}">${v}</button>`).join('')}</div>
+  <button class="card tap" data-go="event:${main.id}" style="padding:0;overflow:hidden"><div style="height:140px;background:linear-gradient(150deg,${mx2.c[0]},${mx2.c[1]});position:relative"><span class="pill" style="position:absolute;left:12px;top:12px;background:rgba(0,0,0,.4);color:#fff">Событие недели</span></div><div style="padding:16px"><div class="sm m3">${esc(main.fmt)}</div><div class="b5" style="font-size:16px">${esc(main.t)}</div><div style="display:flex;justify-content:space-between;margin-top:8px"><span class="mut">${esc(main.when)}</span><span class="num acc">${fmt(mx2.pred[0])}–${fmt(mx2.pred[1])}</span></div><div class="sm m3">${esc(main.place)} · идут ${main.go.length}, из них ${main.go.filter(u=>S.follow[u]).length} друга · осталось ${main.left} мест</div></div></button>
+  <h2>По дням</h2>${list.map(e=>{const x=by(e.f);return`<button class="row" data-go="event:${e.id}" style="align-items:flex-start"><div style="width:44px;text-align:center"><div class="num" style="font-size:20px;font-weight:500">${e.day}</div><div class="sm m3">${e.dw}</div></div><div style="width:48px">${poster(x)}</div><div class="tx"><div class="b5">${esc(e.t)}</div><div class="sm m3">${esc(e.when.split('· ')[1])} · ${esc(e.place)}</div><div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap">${S.want[e.f]||x.status==='want'?'<span class="pill">в твоём «Хочу»</span>':''}${x.r?`<span class="pill">${x.k==='book'?'ты прочитал':'ты смотрел'} — ${fmt(x.r)}</span>`:''}${e.left<5?`<span class="pill">осталось ${e.left} места</span>`:''}${S.ev[e.id]?`<span class="pill a">${S.ev[e.id]==='go'?'иду':'хочу'}</span>`:''}</div></div></button>`}).join('')||'<div class="mut">Под этот фильтр ничего нет</div>'}`}
+ if(t==='my'){const list=EV.filter(e=>S.ev[e.id]);
+  body=list.length?`<h2>Впереди</h2>${list.map(e=>`<button class="card tap" data-go="event:${e.id}" style="margin-bottom:8px;display:flex;gap:12px"><div style="width:56px">${poster(by(e.f))}</div><div class="tx" style="flex:1"><div class="b5">${esc(e.t)}</div><div class="sm mut">${esc(e.when)}</div><span class="pill ${S.ev[e.id]==='go'?'a':''}" style="margin-top:8px">${S.ev[e.id]==='go'?'Иду · напомним за день и за час':'Хочу · тебя могут позвать'}</span></div></button>`).join('')}<h2>Прошедшие</h2><div class="card l"><div class="row"><div class="tx">Тарковский: «Зеркало»<div class="sm m3">7 ноября · Киноклуб «Кадр» · ты поставил 4,5</div></div></div></div>`
+  :`<div class="card"><div class="b5">Здесь будут твои встречи</div><div class="sm mut" style="margin-top:4px">Нажми «Хочу» или «Иду» на встрече в Афише — она появится тут, а бот напомнит за день</div><button class="btn q" style="margin-top:12px" data-pt="afisha">Открыть Афишу</button></div>`}
+ if(t==='comm')body=[['kadr','Киноклуб «Кадр»','Показы по пятницам, разговор после фильма','212 участников · шкала клуба 3,8'],['snos','Книжный клуб «Сноска»','Одна книга в месяц, встречи по воскресеньям','96 участников · шкала клуба 4,1'],['fin','Финское кино','Каурисмяки, Луома и все северяне','48 участников · шкала клуба 4,0']].map(([id,a,b,c])=>`<button class="card tap" style="margin-bottom:8px" data-go="comm:${id}"><div class="b5">${a}</div><div class="sm mut" style="margin-top:4px">${b}</div><div class="sm m3" style="margin-top:8px">${c}</div></button>`).join('')+`<div class="card t" style="margin-top:8px"><div class="b5 acc">Проводишь показы или встречи?</div><div class="sm mut" style="margin-top:4px">Создавать мероприятия могут проверенные организаторы. Заявку смотрит администратор</div><button class="btn s" style="margin-top:12px" data-toast="Заявка ушла администратору — ответ придёт в бота">Стать организатором</button></div>`;
+ if(t==='date')body=S.dating?`<div class="sm mut" style="margin-bottom:12px">Список по совпадению вкусов. Фото открывается при взаимной подписке</div><div class="hs" style="margin-bottom:12px">${['Все','Ищут друзей для кино','Книжный клуб','Общение','20–30 лет','Рядом'].map((v,i)=>`<button class="chip ${i?'':'on'}" data-chk>${v}</button>`).join('')}</div>${MATCH.map(m=>`<button class="card tap" data-go="person:${m.u}" style="margin-bottom:8px"><div style="display:flex;gap:12px;align-items:center">${S.follow[m.u]&&m.u==='aziz'?av(m.u):`<span class="av" style="background:var(--sf2);color:var(--ink3)">${ic('lock',16)}</span>`}<div class="tx" style="flex:1"><div class="b5">${U[m.u].n}, ${m.age}</div><div class="sm m3">${m.dist} · ищет: ${m.look.join(', ').toLowerCase()}</div></div><span class="num" style="font-size:20px;font-weight:500;color:var(--ac)">${U[m.u].m}%</span></div><div class="sm" style="margin-top:12px">${esc(m.why[0])}</div><div class="g4" style="margin-top:12px">${m.fav.map(id=>`<div>${poster(by(id))}</div>`).join('')}</div></button>`).join('')}<button class="row" data-go="myprofile">${ic('user')}<div class="tx">Моя анкета<div class="sm m3">как тебя видят</div></div>${ic('chev')}</button>`
+  :`<div class="card"><div class="b5">Знакомства по вкусу</div><div class="sm mut" style="margin-top:4px">Только 18+. Тебя увидят только те, кто тоже включил знакомства. Вас сводит не то, что вы смотрели одно и то же, а то, что одинаково оценили по своим шкалам</div><div class="g4" style="margin:12px 0">${MATCH[0].fav.map(id=>`<div>${poster(by(id))}</div>`).join('')}</div><div class="sm m3">Пример: Севара, 26 · 91% · «Обе любите Каурисмяки»</div><button class="btn" style="margin-top:12px" data-dating>Создать анкету</button></div>`;
+ return`${ofl()}${top('Люди','',`<button class="ib" data-go="inbox" aria-label="Сообщения">${ic('send')}</button>`)}<div class="scr">${tp}${body}</div>${tabs()}`}
+
+function vEvent(id){const e=EV.find(x=>x.id===id),x=by(e.f),me=S.ev[id];const fr=e.go.filter(u=>S.follow[u]),oth=e.go.filter(u=>!S.follow[u]);
+ return`${ofl()}<div class="scr" style="padding-top:0"><div class="hero" style="height:180px;background:linear-gradient(150deg,${x.c[0]},${x.c[1]} 70%)"><button class="ib" data-back style="position:absolute;top:4px;left:16px;margin:0;color:#fff;z-index:2" aria-label="Назад">${ic('back')}</button></div>
+ <div class="sm m3" style="margin-top:-24px;position:relative">${esc(e.fmt)}</div><h1 class="ttl" style="position:relative">${esc(e.t)}</h1>
+ <button class="card tap" data-go="item:${x.id}" style="display:flex;gap:12px;align-items:center;margin-top:12px;padding:12px"><div style="width:40px">${poster(x)}</div><div class="tx" style="flex:1"><div class="b5">${esc(x.t)}</div><div class="sm m3">${x.y} · ${esc(x.d)}</div>${x.r?`<div class="sm acc">ты поставил ${fmt(x.r)}</div>`:x.pred?`<div class="sm acc">скорее всего ${fmt(x.pred[0])}–${fmt(x.pred[1])}</div>`:''}</div>${ic('chev')}</button>
+ <div class="card l" style="margin-top:8px"><div class="row">${ic('clock')}<div class="tx">${esc(e.when)}<div class="sm m3">${e.dur}</div></div><button class="btn s q" data-toast="Добавлено в календарь телефона">В календарь</button></div><div class="row">${ic('pin')}<div class="tx">${esc(e.place)}<div class="sm m3">откроется в картах</div></div></div><div class="row">${ic('rev')}<div class="tx">Язык обсуждения — ${esc(e.lang)}${e.copy?`<div class="sm m3">копия: ${e.copy}</div>`:''}</div></div><div class="row">${ic('ticket')}<div class="tx">${esc(e.price)}<div class="sm m3">Оплата у организатора · осталось ${e.left} мест</div></div></div></div>
+ <h2>Ведущий</h2><div class="card" style="display:flex;gap:12px;align-items:center"><span class="av" style="background:#5A4A6A">${e.host[0]}</span><div class="tx" style="flex:1"><div class="b5">${esc(e.host)}</div><div class="sm m3">${esc(e.org)} · ${e.hostN} встреч · участники ставят ${e.hostR}</div></div><span class="pill">проверен</span></div>
+ <h2>Уже идут <small class="num">${e.go.length+(me==='go'?1:0)}</small></h2><div class="card l">${me==='go'?`<div class="row"><span class="av" style="background:var(--ac)">Р</span><div class="tx">Ты</div><button class="sm m3" data-toast="Тебя скрыли из списка">Скрыть меня</button></div>`:''}${fr.map(u=>`<button class="row" data-go="person:${u}">${av(u)}<div class="tx">${U[u].n}<div class="sm m3">друг</div></div></button>`).join('')}${oth.map(u=>`<button class="row" data-go="person:${u}">${av(u)}<div class="tx">${U[u].n}<div class="sm m3">похожая шкала</div></div><span class="num acc">${U[u].m}%</span></button>`).join('')}</div>
+ <h2>Хотят пойти <small class="num">${e.want.length}</small></h2><div class="card l">${e.want.map(u=>`<div class="row">${av(u)}<div class="tx">${U[u].n}<div class="sm m3">совпадение ${U[u].m}%</div></div><button class="btn s ${S.inv[id+u]?'q':''}" data-inv="${id}:${u}">${S.inv[id+u]?'Позвал':'Позвать'}</button></div>`).join('')}</div>
+ <div class="sm m3" style="margin-top:8px">Приглашение придёт карточкой «Идём вместе?» — взаимным в чат, остальным в запросы</div>
+ <h2>Вопросы ведущему</h2><div class="card l"><div class="row" style="align-items:flex-start">${av('timur')}<div class="tx">Будет ли разговор про «Пролетарскую трилогию»?<div class="sm acc" style="margin-top:4px">Дильноза: да, минут на десять</div></div></div><div class="row"><button class="btn s q" data-toast="Откроется группа встречи в Telegram">Чат встречи в Telegram</button></div></div>
+ <div style="height:16px"></div></div><div class="mb" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ${me==='want'?'':'q'}" data-ev="${id}:want">${me==='want'?ic('check'):''}Хочу</button><button class="btn ${me==='go'?'':'q'}" data-ev="${id}:go">${me==='go'?ic('check'):''}Иду</button></div>`}
+
+function vComm(id){const C={kadr:['Киноклуб «Кадр»','Показы по пятницам в Ильхоме. После фильма — разговор на 30 минут',212,'3,8',['leaves','perfect','stalker','drift']],snos:['Книжный клуб «Сноска»','Одна книга в месяц, встречи по воскресеньям',96,'4,1',['stoner','picnic','kafka','sea']],fin:['Финское кино','Каурисмяки, Луома и все северяне',48,'4,0',['drift','manwo','leaves','wild']]}[id];
+ return`${top(C[0],1)}<div class="scr"><div class="mut">${C[1]}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button class="btn" data-toast="Ты в сообществе — новые встречи придут в бота">Вступить</button><button class="btn q" data-toast="Откроется группа сообщества в Telegram">Группа в Telegram</button></div>
+ <h2>Ближайшая встреча</h2>${EV.filter(e=>e.org===C[0]).slice(0,1).map(e=>`<button class="card tap" data-go="event:${e.id}"><div class="b5">${esc(e.t)}</div><div class="sm mut">${esc(e.when)}</div></button>`).join('')||'<div class="card mut">Скоро объявят</div>'}
+ <h2>Шкала клуба <small>средняя участников</small></h2><div class="card l">${C[4].map((f,i)=>{const x=by(f);return`<button class="row" data-go="item:${f}"><div style="width:36px">${poster(x)}</div><div class="tx">${esc(x.t)}</div><span class="num acc">${['4,3','4,1','3,9','3,6'][i]}</span></button>`}).join('')}</div>
+ <h2>Посмотрели в этом сезоне</h2><div class="g4">${C[4].map(f=>pc(by(f))).join('')}</div>
+ <h2>Участники <small class="num">${C[2]}</small></h2><div style="display:flex;gap:4px">${Object.keys(U).map(u=>av(u)).join('')}<span class="av" style="background:var(--sf2);color:var(--ink2);font-size:12px">+${C[2]-5}</span></div>
+ <h2>Архив встреч</h2><div class="card l"><div class="row"><div class="tx">Тарковский: «Зеркало»<div class="sm m3">7 ноября · 38 человек · шкала зала 4,4</div></div></div><div class="row"><div class="tx">Бергман: «Персона»<div class="sm m3">24 октября · 31 человек · шкала зала 3,9</div></div></div></div></div>`}
+
+function vPerson(u){const m=MATCH.find(x=>x.u===u)||{u,age:'',dist:'Ташкент',look:[],why:['Похожие оценки 41 общего фильма'],more:0,fav:['stalker','paterson','drift','wild'],agree:['stalker','paterson','drift','wild'],dis:['twin','dhard'],ans:[],common:41};const fol=S.follow[u],open=fol&&(u==='aziz'||u==='nilu'||u==='timur');
+ return`${top(U[u].n,1,`<button class="ib" data-toast="Жалоба или блокировка — в два нажатия" aria-label="Ещё">${ic('more')}</button>`)}<div class="scr"><div style="display:flex;gap:16px;align-items:center;margin-top:8px">${open?av(u,72):`<span class="av" style="width:72px;height:72px;background:var(--sf2);color:var(--ink3)">${ic('lock',24)}</span>`}<div class="tx" style="flex:1"><div style="font-size:20px;font-weight:600">${U[u].n}${m.age?', '+m.age:''}</div><div class="sm m3">${m.dist}${m.look.length?' · ищет: '+m.look.join(', ').toLowerCase():''}</div>${open?'':'<div class="sm mut" style="margin-top:4px">Фото откроется, когда вы подпишетесь друг на друга</div>'}</div></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px"><button class="btn ${fol?'q':''}" data-fol="${u}">${fol?'Вы подписаны':'Подписаться'}</button><button class="btn q" data-go="chat:${u}">Написать</button></div>
+ <div class="scale"><div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="sm acc">Совпадение вкусов</div><div class="big num">${U[u].m}%</div></div><div class="sm" style="text-align:right">по личным шкалам,<br>общих фильмов ${m.common}</div></div><svg viewBox="0 0 300 60" style="width:100%;height:60px;margin-top:8px" aria-hidden="true"><path d="M0 58 C40 56 60 40 90 30 S150 6 180 14 S250 50 300 56" fill="none" stroke="var(--ac)" stroke-width="2"/><path d="M0 58 C50 57 70 46 100 34 S160 4 190 18 S260 52 300 57" fill="none" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="3 3"/></svg><div class="sm mut">ты — сплошная, ${U[u].n} — пунктир. Оба строгие, оба любите старое кино</div></div>
+ <h2>Вы оба</h2><div class="card l">${m.why.map(w=>`<div class="row"><span class="acc">${ic('check')}</span><div class="tx">${esc(w)}</div></div>`).join('')}${m.more&&!S.more['w'+u]?`<button class="row" data-mr="w${u}"><div class="tx mut">Ещё ${m.more}</div>${ic('chev')}</button>`:m.more?`<div class="row"><span class="acc">${ic('check')}</span><div class="tx">Похожая длина: любите фильмы до 100 минут</div></div><div class="row"><span class="acc">${ic('check')}</span><div class="tx">Пересматриваете одно и то же зимой</div></div>`:''}</div>
+ <h2>Вы сошлись</h2><div class="g4">${m.agree.map(id=>pc(by(id))).join('')}</div>
+ <h2>Вы поспорите</h2><div class="card l">${m.dis.map(id=>{const x=by(id);return`<button class="row" data-go="item:${id}"><div style="width:40px">${poster(x)}</div><div class="tx"><div class="b5">${esc(x.t)}</div><div class="sm mut">ты ${stars(x.r)} · ${U[u].n} ${stars(Math.max(1,x.r-2.5))}</div></div></button>`}).join('')}<div class="sm m3" style="padding-bottom:12px">Готовая тема для первого сообщения</div></div>
+ ${m.ans.length?`<h2>Ответы</h2>${m.ans.map(([q2,a])=>`<div class="card" style="margin-bottom:8px"><div class="sm m3">${q2}</div><div class="b5" style="margin-top:4px">${a}</div></div>`).join('')}`:''}
+ <h2>Любимые 4</h2><div class="g4">${m.fav.map(id=>pc(by(id))).join('')}</div>
+ ${m.ev?`<h2>Идёт на</h2>${(e=>`<button class="card tap" data-go="event:${e.id}"><div class="b5">${esc(e.t)}</div><div class="sm mut">${esc(e.when)}</div></button>`)(EV.find(e=>e.id===m.ev))}`:''}
+ <h2>Недавно</h2><div class="g4">${['leaves','perfect','wild','dhard'].map(id=>pc(by(id),{r:[4.5,5,4,2][['leaves','perfect','wild','dhard'].indexOf(id)]})).join('')}</div>
+ <button class="row sm m3" style="margin-top:16px" data-toast="Жалоба ушла на проверку">${ic('flag')}<div class="tx">Пожаловаться или заблокировать</div></button></div>`}
+
+function vMyProfile(){return`${top('Моя анкета',1)}<div class="scr"><div class="sm mut" style="margin-bottom:12px">Так тебя видят в знакомствах</div>
+ <div class="card l">${[['Фото','2 фото · видны после взаимной подписки'],['Кого ищу','Друзья для кино, книжный клуб'],['Ответы','3 из 3'],['Что показывать из дневника','Всё'],['Возраст и район','показывать · можно скрыть']].map(([a,b])=>`<button class="row" data-toast="${a} — редактируется здесь"><div class="tx">${a}<div class="sm m3">${b}</div></div>${ic('chev')}</button>`).join('')}</div>
+ <div class="card l" style="margin-top:8px"><div class="row"><div class="tx">Показывать анкету</div><button class="tog on" data-tog aria-label="Показывать анкету"></button></div></div></div>`}
+
+function vInbox(){return`${top('Сообщения',1)}<div class="scr"><h2>Запросы <small>от тех, на кого ты не подписан</small></h2><div class="card">${S.chats.sev?'<div class="mut">Новых запросов нет</div>':`<div style="display:flex;gap:12px">${av('sev')}<div class="tx" style="flex:1"><div class="b5">Севара</div><div class="card" style="margin-top:8px;padding:12px;display:flex;gap:12px;align-items:center"><div style="width:32px">${poster(by('perfect'))}</div><div class="sm">Идём вместе на «Идеальные дни» в среду?</div></div><div style="display:flex;gap:8px;margin-top:12px"><button class="btn s" data-acc="sev">Иду</button><button class="btn s q" data-toast="Отклонено — Севара не узнает">Нет</button></div></div></div>`}</div>
+ <h2>Чаты</h2><div class="card l">${Object.keys(S.chats).map(u=>`<button class="row" data-go="chat:${u}">${av(u)}<div class="tx">${U[u].n}<div class="sm m3">${esc(S.chats[u].at(-1).t)}</div></div></button>`).join('')}</div></div>`}
+
+function vChat(u){const c=S.chats[u]||[];const m=MATCH.find(x=>x.u===u);
+ return`${top(U[u].n,1)}<div class="sm m3" style="text-align:center;padding:4px 16px;flex:none">вы совпали на ${U[u].m}% · общих фильмов ${m?m.common:41}</div><div class="scr" id="cs">${S.follow[u]?'':`<div class="sm m3" style="text-align:center;margin:12px 0">Первое сообщение придёт ${U[u].n} в запросы</div>`}${c.map(b=>`<div class="bub ${b.me?'me':''}">${b.film?`<div style="display:flex;gap:8px;align-items:center"><div style="width:32px">${poster(by(b.film))}</div><span class="b5">${esc(by(b.film).t)}</span></div>`:esc(b.t)}</div>`).join('')}</div>
+ ${S.cplus?`<div class="card l" style="margin:0 16px 8px;width:auto">${[['film','Отправить фильм карточкой'],['ev','Позвать на встречу']].map(([k,t])=>`<button class="row" data-cp="${u}:${k}">${ic(k==='film'?'grid':'ticket')}<div class="tx">${t}</div></button>`).join('')}</div>`:''}
+ <form class="mb" id="cf" data-u="${u}" style="display:flex;gap:8px;align-items:center"><button type="button" class="ib" style="margin:0" data-cplus aria-label="Прикрепить">${ic('plus')}</button><input class="field" id="cm" placeholder="Сообщение" autocomplete="off"><button class="ib" style="margin:0;background:var(--ac);color:var(--on)" aria-label="Отправить">${ic('send')}</button></form>`}
+
+/* ---------- Профиль ---------- */
+function vProfile(){const isB=S.mode==='book';
+ return`${ofl()}${top('Профиль','',`<button class="ib" data-toast="Ссылка на профиль скопирована" aria-label="Поделиться">${ic('share')}</button><button class="ib" style="margin-left:8px" data-go="settings" aria-label="Настройки">${ic('gear')}</button>`)}<div class="scr">
+ <div style="display:flex;gap:16px;align-items:center"><span class="av" style="width:64px;height:64px;font-size:24px;background:var(--ac)">Р</span><div><div style="font-size:20px;font-weight:600">Равшан</div><div class="sm m3">@gormengast · Ташкент · с ${ME.since}</div><div class="sm" style="margin-top:4px">Смотрю всё, пересматриваю зимой</div></div></div>
+ <button class="card t tap" style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:12px" data-go="scale"><div><div class="b5 acc">Строгий, но справедливый</div><div class="sm mut">средняя ${ME.avg} · чаще всего 3</div></div>${mini(3)}</button>
+ <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px">${[[ME.films.toLocaleString('ru'),'фильмов','diary'],[ME.yFilms,'в 2026','diary'],[ME.books,'книг','diary'],[ME.lists,'списков','lists'],[ME.fol,'подписчиков',''],[ME.fing,'подписок','']].map(([a,b,g])=>`<button class="card tap" style="padding:12px" ${g?`data-go="${g}"`:`data-toast="${b}"`}><div class="num" style="font-size:16px;font-weight:500">${a}</div><div class="sm m3">${b}</div></button>`).join('')}</div>
+ ${seg()}
+ <h2>Любимые 4 <small>долгое нажатие — заменить</small></h2><div class="g4">${(isB?B.slice(0,4):F.filter(f=>f.fav)).map(x=>pc(x)).join('')}</div>
+ <h2>Недавнее</h2><div class="g4">${S.diary.slice(0,4).map(e=>pc(by(e.f),{r:e.r})).join('')}</div>
+ <button class="card tap" style="margin-top:16px;display:flex;gap:12px;align-items:center" data-story>${ic('story',24)}<div class="tx" style="flex:1"><div class="b5">Итоги 2026</div><div class="sm m3">до сегодняшнего дня · история для Telegram</div></div>${ic('chev')}</button>
+ <div class="card l" style="margin-top:8px">${[['Дневник',ME.diary,'diary'],['Моя киножизнь','','life'],['Рецензии',135,''],['Списки',ME.lists,'lists'],['Хочу',ME.wl,'want'],['Золотая полка',ME.fives,'gold'],['Режиссёры и авторы',412,'dir:kaur']].map(([a,b,g])=>`<button class="row" ${g?`data-go="${g}"`:`data-toast="${a}"`}><div class="tx">${a}</div><span class="num sm m3">${b}</span>${ic('chev')}</button>`).join('')}</div>
+ </div>${tabs()}`}
+
+function vDiary(){const fil=e=>S.dfil==='all'||(S.dfil==='film'&&by(e.f).k!=='book')||(S.dfil==='book'&&by(e.f).k==='book')||(S.dfil==='hi'&&e.r>3.05)||(S.dfil==='rw'&&e.rw);const list=S.diary.filter(fil);
+ const days=['понедельник','вторник','среда','четверг','пятница','суббота','воскресенье'];
+ let view='';
+ if(S.dview==='grid')view=`<div class="g3">${list.map(e=>`<button class="pc" data-go="item:${e.f}">${poster(by(e.f),'',e.day)}<div class="ln2">${stars(e.r)}${icons(e)}<span style="margin-left:auto">${mini(e.r)}</span></div><div class="sm m3 num" style="text-align:right">${S.set.pct?pct(e.r)+'%':''}</div></button>`).join('')}</div>`;
+ if(S.dview==='list')view=list.map(e=>{const x=by(e.f),dw=days[(e.day+4)%7];return`<div class="sm m3" style="margin:12px 0 4px">${e.day} ноября, ${dw}</div><button class="card tap" data-go="item:${e.f}" style="display:flex;gap:12px;align-items:center;padding:12px"><div style="width:52px">${poster(x)}</div><div class="tx" style="flex:1"><div class="b5">${esc(x.t)}</div><div class="ln2">${icons(e)}</div></div><div style="text-align:right"><div class="num" style="font-size:20px;font-weight:500;color:var(--ac)">${fmt(e.r)}</div>${mini(e.r)}</div></button>`}).join('');
+ if(S.dview==='cal'){const m={};list.forEach(e=>(m[e.day]=m[e.day]||[]).push(e));view=`<div class="cal" style="margin-bottom:4px">${['пн','вт','ср','чт','пт','сб','вс'].map(d=>`<span class="sm m3" style="text-align:center">${d}</span>`).join('')}</div><div class="cal">${Array.from({length:35},(_,i)=>{const d=i-5+1;if(d<1||d>30)return'<span></span>';const es=m[d];return`<div class="${d===25?'t':''}" ${es?`data-go="item:${es[0].f}" role="button"`:''}>${es?poster(by(es[0].f)):''}<span style="position:relative;z-index:1;${es?'color:#fff':''}">${d}</span>${es&&es.length>1?`<span class="n2">${es.length}</span>`:''}</div>`}).join('')}</div>`}
+ return`${top('Дневник',1)}<div class="scr"><button class="card tap" data-toast="Выбор месяца: годы и месяцы, у каждого — число фильмов" style="display:flex;justify-content:space-between;align-items:center"><div><div class="sm m3">дневник · 2026 · шкала по ${ME.films.toLocaleString('ru')} оценкам</div><div style="font-size:20px;font-weight:600">Ноябрь</div></div>${ic('chev')}</button>
+ <button class="scale tap" style="display:block;width:100%" data-story><div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="sm acc">Средняя ноября</div><div class="big num">${ME.mAvg}</div><div class="sm mut">обычно — ${ME.avg} · ${ME.mFilms} фильмов</div></div><div style="width:50%">${bars(3.5)}</div></div></button>
+ <div class="seg" style="margin-top:16px">${[['grid','Постеры'],['list','Список'],['cal','Календарь']].map(([k,v])=>`<button class="${S.dview===k?'on':''}" data-dv="${k}">${v}</button>`).join('')}</div>
+ <div class="hs" style="margin:-4px -16px 12px">${[['all','Всё'],['film','Фильмы'],['book','Книги'],['hi','Выше обычного'],['rw','Пересмотры']].map(([k,v])=>`<button class="chip ${S.dfil===k?'on':''}" data-df="${k}">${v}</button>`).join('')}</div>${view||'<div class="card mut">В этом фильтре за ноябрь пусто</div>'}</div>`}
+
+function vScale(){return`${top('Моя шкала',1)}<div class="scr"><div class="scale"><div class="sm acc">Все ${ME.films.toLocaleString('ru')} оценок</div><div class="big num">${ME.avg}</div>${bars(3)}</div>
+ <div class="card l" style="margin-top:8px">${[['Чаще всего','3 — 19% оценок'],['Пятёрки',ME.fives+' · 2%'],['Ниже 2','4%'],['Щедрее всего','к финскому кино: 3,9'],['Строже всего','к блокбастерам 2020-х: 2,6']].map(([a,b])=>`<div class="row"><div class="tx">${a}</div><span class="mut">${b}</span></div>`).join('')}</div>
+ <div class="sm m3" style="margin-top:8px">Шкала пересчитывается после каждой новой оценки</div></div>`}
+
+function vLife(){const isB=S.mode==='book';const H=(a,arr)=>`<h2>${a}</h2><div class="card">${arr.map(([n,v,w])=>`<div class="hbar"><span>${n}</span><b style="width:${w}%"></b><span class="num m3" style="text-align:right">${v}</span></div>`).join('')}</div>`;
+ return`${top('Моя киножизнь',1)}<div class="scr">${seg()}<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${(isB?[['24','книги'],['7 840','страниц'],['26','стр./день'],['4,1','средняя']]:[['108','фильмов'],['196','часов'],['16','пересм.'],['3,15','средняя']]).map(([a,b])=>`<div class="card" style="padding:12px"><div class="num" style="font-size:16px;font-weight:500">${a}</div><div class="sm m3">${b}</div></div>`).join('')}</div>
+ <div class="sm m3" style="margin-top:8px">Кино в часах, книги в страницах — отдельно</div>
+ <div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between" class="sm"><span>Цель на 2026: ${isB?'30 книг':'150 фильмов'}</span><span class="num">${isB?'80%':'72%'}</span></div><div class="prog" style="margin-top:8px"><i style="width:${isB?80:72}%"></i></div></div>
+ <h2>Челленджи</h2><div class="card l"><div class="row"><div class="tx">Все фильмы Каурисмяки<div class="prog" style="margin-top:8px"><i style="width:24%"></i></div></div><span class="num sm m3">5/21</span></div><div class="row"><div class="tx">По фильму из каждого десятилетия<div class="prog" style="margin-top:8px"><i style="width:70%"></i></div></div><span class="num sm m3">7/10</span></div><div class="row"><div class="tx">С Азизом: «Финское кино для зимы»<div class="sm m3">ты 4 · Азиз 7 из 12</div></div></div></div>
+ ${isB?H('Авторы',[['Мураками','4 книги',100],['Стругацкие','3',75],['Мёрдок','2',50]]):H('Режиссёры',[['Каурисмяки','5',100],['Тарковский','5',100],['Джармуш','6',100],['Бергман','4',66]])+H('Страны',[['США','41',100],['Франция','12',30],['Финляндия','8',20],['СССР','7',17]])+H('Десятилетия',[['1980-е','22',100],['2020-е','31',100],['1970-е','14',45],['1950-е','6',20]])}
+ <h2>Привычки</h2><div class="card l">${[['Любимый день','среда — 28 фильмов из 108'],['Длина','чаще 90–120 минут'],['В год выхода','50 фильмов'],['Старше 25 лет','20 фильмов'],['Самая длинная неделя','9 фильмов в конце августа']].map(([a,b])=>`<div class="row"><div class="tx">${a}</div><span class="mut sm" style="text-align:right">${b}</span></div>`).join('')}</div>
+ <h2>Открытия</h2><div class="card l"><div class="row"><div style="width:36px">${poster(by('drift'))}</div><div class="tx">С «Вдаль уплывают облака» начался Каурисмяки — теперь он в любимых</div></div><div class="row"><div style="width:36px">${poster(by('wild'))}</div><div class="tx">Самое редкое: «Земляничная поляна» — у 3% пользователей</div></div></div>
+ <h2>Твои споры с большинством</h2><div class="card l">${[['dhard','ты 3,5 · все 3,8'],['twin','ты 4,5 · все 4,3']].map(([id,t])=>`<button class="row" data-go="item:${id}"><div style="width:36px">${poster(by(id))}</div><div class="tx">${esc(by(id).t)}<div class="sm m3">${t}</div></div></button>`).join('')}</div>
+ <h2>Выросли и упали</h2><div class="card l"><button class="row" data-go="item:stalker"><div style="width:36px">${poster(by('stalker'))}</div><div class="tx">Сталкер<div class="sm acc">4,5 → 5 при пересмотре</div></div></button></div>
+ <h2>Сравнение <small>со всеми в Ташкенте</small></h2><div class="card mut">Ты смотришь в 2,4 раза больше и ставишь на 0,6 строже</div></div>`}
+
+function vGold(){return`${top('Золотая полка',1)}<div class="scr"><div class="mut"><span class="num">${ME.fives}</span> пятёрок · 2% твоих оценок · больше всего из 1970-х</div><div class="seg" style="margin-top:12px"><button class="on">Пятёрки</button><button data-toast="4,5 — 141 фильм">4,5</button><button data-toast="Любимые — 542">Любимые</button><button data-toast="Пересмотренные">Пересм.</button></div>
+ <div class="card" style="margin-bottom:12px"><div class="b5">В 2026 пятёрок пока нет</div><div class="sm mut">Последняя была 9 месяцев назад</div></div>
+ <div class="g4">${['stalker','wild','paterson','drift','picnic','stoner','twin','perfect'].map((id,i)=>`<button class="pc" data-go="item:${id}">${poster(by(id))}<div class="sm m3 num" style="margin-top:4px">${2025-i%4}</div></button>`).join('')}</div></div>`}
+
+function vWant(){return`${top('Хочу',1)}<div class="scr"><div class="mut"><span class="num">${ME.wl.toLocaleString('ru')}</span> фильмов</div><div class="hs" style="margin:12px -16px">${['Скорее понравится','По дате добавления','По году','По длительности'].map((v,i)=>`<button class="chip ${i?'':'on'}" data-chk>${v}</button>`).join('')}</div>
+ <div class="card"><div class="b5">Очередь во времени</div><div style="display:flex;gap:2px;align-items:flex-end;height:48px;margin-top:8px">${[4,8,12,22,30,38,44,52,60,40].map(v=>`<div style="flex:1;height:${v*.8}px;background:var(--acs);border-radius:2px"></div>`).join('')}</div><div class="sm m3" style="display:flex;justify-content:space-between"><span>1920</span><span>2026</span></div></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0"><button class="btn q" data-rnd="old">${ic('dice')}Из архива</button><button class="btn q" data-rnd="new">${ic('dice')}Новинка</button></div>
+ <div class="g4">${['perfect','manwo','leaves'].concat(['wild','drift']).map(id=>pc(by(id),{dim:0})).join('')}</div></div>`}
+
+function vLists(){return`${top('Списки',1,`<button class="ib" data-toast="Новый список" aria-label="Создать">${ic('plus')}</button>`)}<div class="scr">${[['Финское кино для зимы','12 фильмов · 1983–2023',['drift','manwo','leaves','wild'],64],['Медленное кино','40 фильмов · 1957–2023',['perfect','stalker','wild','paterson'],38],['Ташкент на экране','9 фильмов',['drift','dhard','paterson','leaves'],22]].map(([n,d,ps,p])=>`<button class="card tap" style="margin-bottom:8px;display:flex;gap:16px;align-items:center" data-toast="Внутри: Сетка · Нумерованный · На оси времени"><div style="display:flex;width:96px;flex:none">${ps.map((id,i)=>`<div style="width:44px;flex:none;margin-left:${i?-28:0}px;z-index:${4-i}">${poster(by(id))}</div>`).join('')}</div><div class="tx"><div class="b5">${n}</div><div class="sm m3">${d}</div><div class="sm acc">ты смотрел ${p}%</div></div></button>`).join('')}<div class="sm m3">Книжные полки — как в Goodreads: одна книга может стоять на нескольких</div></div>`}
+
+function vDir(id){const D=DIR[id];return`${top(D.n,1)}<div class="scr"><div style="display:flex;gap:16px;align-items:center"><span class="av" style="width:64px;height:64px;font-size:22px;background:var(--sf2);color:var(--ink)">${D.n.split(' ').map(w=>w[0]).join('')}</span><div><div style="font-size:20px;font-weight:600">${D.n}</div><div class="sm m3">${D.yrs} · ${D.co}</div></div></div>
+ <div class="scale"><div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="sm acc">Посмотрено</div><div class="big num">${D.seen}/${D.tot}</div></div><div style="text-align:right">твоя средняя ${D.avg}<div class="sm mut">${D.avg!=='—'?'выше обычной на '+fmt(Math.max(0,(parseFloat(D.avg.replace(',','.'))-3.05)).toFixed(1)):'ещё ничего'}</div></div></div><div class="prog" style="margin-top:12px;background:rgba(255,255,255,.5)"><i style="width:${D.seen/D.tot*100}%"></i></div></div>
+ <h2>Фильмография</h2><div class="g4">${D.films.map(f=>pc(by(f),{dim:!by(f).r})).join('')}${Array.from({length:Math.max(0,4-D.films.length)},(_,i)=>`<div><div class="pst dim" style="background:var(--sf2)"></div><button class="sm acc" data-toast="Добавлено в «Хочу»">+ Хочу</button></div>`).join('')}</div>
+ <h2>В «Людях»</h2><div class="card mut">${id==='kaur'?'Сообщество «Финское кино» и показ «Опавших листьев» в пятницу':'Пока ретроспектив нет'}</div>
+ <h2>Рядом с ним</h2><div class="card l">${Object.entries(DIR).filter(([k])=>k!==id).slice(0,3).map(([k,v])=>`<button class="row" data-go="dir:${k}"><div class="tx">${v.n}</div><span class="sm m3">${v.seen} из ${v.tot}</span></button>`).join('')}</div></div>`}
+
+/* ---------- Итоги года ---------- */
+const SL=[
+ {bg:['#0F6B6B','#083838'],h:'Обзор',a:'108',b:'фильмов в 2026',c:'82 дня с кино, 28 рецензий, 16 пересмотров. Средняя 3,15 — чуть щедрее, чем за все годы (3,05)',x:'Строгий, но справедливый: ни одной пятёрки'},
+ {bg:['#3C5A7A','#16263A'],h:'По дням',a:'Среда',b:'твой день кино',c:'28 фильмов из 108 — по средам',wk:1,x:'Самая длинная неделя — 9 фильмов в конце августа'},
+ {bg:['#7A6A2E','#2E2810'],h:'Оценки',a:'3,55',b:'у классики',c:'Новинкам ты ставишь 2,98. Чем старше фильм, тем ты добрее',x:'Передумал: «Сталкер» вырос с 4,5 до 5'},
+ {bg:['#6A2A2A','#260E0E'],h:'Настроения и темы',a:'Тишина',b:'главная тема года',c:'Из жанров и тем фильмов: одиночество, север, долгие планы. Мрачно — 34%, тепло — 22%, смешно — 18%',bars:[['одиночество',100],['работа',62],['север',48],['семья',30]],x:'Каурисмяки — 6 фильмов, больше всех'},
+ {bg:['#2E5E4E','#10241C'],h:'Фильмы',a:'Стена года',b:'108 постеров',c:'Верх, лайки, пересмотры, низ. Пересматриваешь боевики 80–2000-х',wall:1,x:'Первый фильм года — «Крепкий орешек», последний — «Вдаль уплывают облака»'},
+ {bg:['#5A4A3A','#221A12'],h:'Книги',a:'24',b:'книги · 7 840 страниц',c:'26 страниц в день. Книги ты оцениваешь щедрее фильмов: 4,1 против 3,15',x:'«Стоунер» и «Пикник на обочине» — по 4,5'},
+ {bg:['#3A3A5A','#16162A'],h:'Эпохи и слова',a:'679',b:'слов в рецензиях',c:'64 фильма добавил в «Хочу», 55 лайков. Год выхода чаще всего — 2020-е',x:'Меньше фильмов — строже взгляд'}
+];
+function story(){const i=S.story,s=SL[i];return`<div class="story" style="background:linear-gradient(170deg,${s.bg[0]},${s.bg[1]})"><div class="bars2">${SL.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span class="sm" style="opacity:.8">Итоги 2026 · ${s.h}</span><button class="ib" data-sclose style="color:#fff;margin:0" aria-label="Закрыть">${ic('x')}</button></div>
+ <div style="flex:1;display:flex;flex-direction:column;justify-content:center;position:relative"><button data-sprev style="position:absolute;left:-16px;top:0;bottom:0;width:35%;z-index:2" aria-label="Назад"></button><button data-snext style="position:absolute;right:-16px;top:0;bottom:0;width:65%;z-index:2" aria-label="Дальше"></button>
+ <div class="big num">${s.a}</div><div style="font-size:20px;font-weight:500;margin-top:8px">${s.b}</div><div style="margin-top:16px;opacity:.85;font-size:16px">${s.c}</div>
+ ${s.wk?`<div class="wk" style="margin-top:16px">${Array.from({length:52},(_,j)=>`<i style="background:rgba(255,255,255,${[.15,.35,.6,.9][(j*7)%4]})"></i>`).join('')}</div>`:''}
+ ${s.bars?`<div style="margin-top:16px">${s.bars.map(([n,w])=>`<div class="hbar"><span>${n}</span><b style="width:${w}%"></b><span></span></div>`).join('')}</div>`:''}
+ ${s.wall?`<div class="g4" style="margin-top:16px;grid-template-columns:repeat(8,1fr);gap:2px">${Array.from({length:24},(_,j)=>{const x=F[j%F.length];return`<div class="pst" style="background:linear-gradient(160deg,${x.c[0]},${x.c[1]});font-size:0;padding:0"></div>`}).join('')}</div>`:''}
+ <div style="margin-top:16px;padding:12px;border-radius:10px;background:rgba(255,255,255,.12)" class="sm">${s.x}</div></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" style="background:#fff;color:#111" data-toast="Картинка 1080×1920 → редактор историй Telegram">В историю</button><button class="btn" style="background:rgba(255,255,255,.18);color:#fff" data-toast="Картинка сохранена — для Instagram и других">Картинкой</button></div></div>`}
+
+/* ---------- Настройки, онбординг, импорт ---------- */
+function vSettings(){const t=(k,l,s)=>`<div class="row"><div class="tx">${l}${s?`<div class="sm m3">${s}</div>`:''}</div><button class="tog ${S.set[k]?'on':''}" data-set="${k}" aria-label="${l}"></button></div>`;const r=(l,v)=>`<button class="row" data-toast="${l}: выбор из списка"><div class="tx">${l}</div><span class="mut sm">${v}</span>${ic('chev')}</button>`;
+ return`${top('Настройки',1)}<div class="scr"><h2>Язык и вид</h2><div class="card l">${r('Язык','Русский')}${r('Узбекский алфавит','Латиница')}${r('Названия фильмов','как интерфейс')}${t('dark','Тёмная тема','По умолчанию как в Telegram')}</div>
+ <h2>Шкала</h2><div class="card l">${t('half','Половинки звёзд')}${t('pct','«Выше N%» везде','Иначе только в карточке')}</div>
+ <h2>Приватность</h2><div class="card l">${t('priv','Закрытый профиль','Дневник и оценки видят только подписчики')}${r('Кто видит итоги года','все')}${r('Кто может писать','все, незнакомые — в запросы')}${r('Кто видит, куда я иду','подписчики')}<button class="row" data-go="myprofile"><div class="tx">Анкета знакомств</div><span class="mut sm">${S.dating?'включена':'выключена'}</span>${ic('chev')}</button></div>
+ <h2>Уведомления бота</h2><div class="card l">${['Подписки, лайки, комментарии','Мероприятия: приглашения и напоминания','Сообщения и запросы','Новые серии, фильм из «Хочу» в кино','Итоги месяца 1-го числа'].map(l=>`<div class="row"><div class="tx">${l}</div><button class="tog on" data-tog aria-label="${l}"></button></div>`).join('')}</div>
+ <h2>Данные</h2><div class="card l"><button class="row" data-go="import"><div class="tx">Импорт из Letterboxd и Goodreads</div>${ic('chev')}</button><button class="row" data-toast="Архив CSV придёт в чат с ботом"><div class="tx">Скачать все мои данные</div>${ic('chev')}</button><button class="row" data-toast="Удаление подтверждается здесь же, без системных окон"><div class="tx">Удалить аккаунт</div>${ic('chev')}</button></div>
+ <h2>Прототип</h2><div class="card l"><button class="row" data-ob><div class="tx">Показать первый запуск</div>${ic('chev')}</button>${[['norm','Обычное состояние'],['empty','Новый пользователь'],['loading','Загрузка'],['offline','Нет сети']].map(([k,v])=>`<button class="row" data-state="${k}"><div class="tx">${v}</div>${S.state===k?`<span class="acc">${ic('check')}</span>`:''}</button>`).join('')}</div></div>`}
+
+function onboard(){const s=S.ob;const P=[
+ `<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="scale">${bars(4)}</div><h1 style="font-size:28px;font-weight:600;line-height:1.1;margin:24px 0 8px">Твои оценки — на твоей собственной шкале</h1><div class="mut">«4» у строгого зрителя и у доброго — разные вещи. Мы покажем, где каждая твоя оценка</div></div><button class="btn" data-obn>Дальше</button><div class="sm m3" style="text-align:center;margin-top:8px">Язык — из Telegram: русский</div>`,
+ `<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><h1 style="font-size:28px;font-weight:600;margin:0 0 8px">Что ведёшь?</h1><div style="display:grid;gap:8px;margin-top:16px">${['Фильмы и сериалы','Книги','И то, и другое'].map((v,i)=>`<button class="card tap" data-obn style="font-size:16px">${v}</button>`).join('')}</div></div>`,
+ `<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><h1 style="font-size:28px;font-weight:600;margin:0 0 8px">Перенести историю</h1><div class="mut">Файл можно отправить боту прямо из чата — импорт идёт в фоне</div><div style="display:grid;gap:8px;margin-top:16px"><button class="card tap" data-go="import" data-obx><div class="b5">Letterboxd</div><div class="sm m3">ZIP из Settings → Data → Export</div></button><button class="card tap" data-toast="Goodreads: CSV из My Books → Export"><div class="b5">Goodreads</div><div class="sm m3">CSV с полками и оценками</div></button><button class="card tap" data-obn><div class="b5">Начать с нуля</div><div class="sm m3">10 быстрых оценок</div></button></div></div>`,
+ `<div style="flex:1;display:flex;flex-direction:column"><h1 style="font-size:20px;font-weight:600;margin:8px 0">Оцени 10 фильмов</h1><div class="sm m3" style="margin-bottom:12px">ещё ${10-Object.keys(S.qr||{}).length} до твоей шкалы</div><div class="g3">${F.slice(0,9).map(x=>`<button class="pc" data-qr="${x.id}">${poster(x,S.qr&&S.qr[x.id]?'':'')}<div class="ln2">${S.qr&&S.qr[x.id]?stars(S.qr[x.id]):'<span class="sm m3">не смотрел</span>'}</div></button>`).join('')}</div></div><button class="btn" data-obn>${Object.keys(S.qr||{}).length>=3?'Показать мою шкалу':'Пропустить'}</button>`,
+ `<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="sm acc">Твоя шкала готова</div><div class="scale">${bars(3)}</div><div class="mut" style="margin-top:12px">Пока по нескольким оценкам — станет точнее с каждой новой</div><div class="card l" style="margin-top:16px"><div class="row"><div class="tx">Уведомления от бота<div class="sm m3">«Азиз оценил фильм из твоего „Хочу“»</div></div><button class="tog on" data-tog aria-label="Уведомления"></button></div></div></div><button class="btn" data-obx>Готово</button>`];
+ return`<div class="story" style="background:var(--bg);color:var(--ink)"><div class="bars2">${P.map((_,j)=>`<i style="background:${j<=s?'var(--ac)':'var(--sf2)'}"></i>`).join('')}</div><div style="display:flex;justify-content:flex-end"><button class="ib" data-obx aria-label="Пропустить" style="margin:0">${ic('x')}</button></div>${P[s]}</div>`}
+
+function vImport(){const st=S.imp||0;return`${top('Импорт из Letterboxd',1)}<div class="scr">${st===0?`<div class="card l">${['На letterboxd.com открой Settings','Data → Export your data','Пришли ZIP боту в Telegram или выбери файл здесь'].map((t,i)=>`<div class="row"><span class="num acc" style="width:20px">${i+1}</span><div class="tx">${t}</div></div>`).join('')}</div><button class="btn" style="margin-top:16px" data-imp>Выбрать ZIP</button><div class="sm m3" style="margin-top:12px">Придут: дневник, оценки, просмотренное, рецензии, «Хочу», лайки, списки с порядком, любимые. Режиссёры, страны и длительность дотянем из TMDB</div>`
+ :st===1?`<div class="card"><div class="b5">Разбираем архив</div><div class="prog" style="margin:12px 0"><i style="width:64%"></i></div><div class="sm mut num">3 733 фильма · 1 271 запись · 135 рецензий · 6 списков</div></div><div class="hs" style="margin-top:16px">${F.map(x=>`<div style="width:56px">${poster(x)}</div>`).join('')}</div><button class="btn" style="margin-top:16px" data-imp>Дальше</button>`
+ :`<div class="scale"><div class="sm acc">Твоя шкала по 3 733 оценкам</div>${bars(3)}</div><div class="card" style="margin-top:8px"><div class="b5">Пятёрку ты ставишь 2% фильмов</div><div class="sm mut">71 пятёрка за всё время — строгий зритель</div></div><h2>Любимые 4</h2><div class="g4">${F.filter(f=>f.fav).map(x=>pc(x)).join('')}</div><h2>Не распознали <small>12</small></h2><div class="card l">${['Шум ветра (1968)','Без страха (2019)'].map(t=>`<div class="row"><div class="tx">${t}</div><button class="btn s q" data-toast="Выбери фильм из TMDB вручную">Привязать</button></div>`).join('')}</div><button class="btn" style="margin-top:16px" data-impd>В профиль</button>`}</div>`}
+
+/* ---------- Рендер и события ---------- */
+const app=document.getElementById('app');
+function render(){const t=S.stack.at(-1);let h;
+ if(!t)h={home:vHome,search:vSearch,people:vPeople,profile:vProfile}[S.tab]();
+ else{const[k,a]=t.split(':');h=({item:()=>vItem(a),event:()=>vEvent(a),person:()=>vPerson(a),chat:()=>vChat(a),comm:()=>vComm(a),dir:()=>vDir(a),timer:()=>vTimer(a),inbox:vInbox,settings:vSettings,ai:vAI,diary:vDiary,scale:vScale,life:vLife,gold:vGold,want:vWant,lists:vLists,import:vImport,myprofile:vMyProfile}[k]||vHome)()}
+ if(S.sheet==='plus')h+=plusSheet();if(S.sheet==='log')h+=logSheet();if(S.sheet==='filters')h+=filterSheet();if(S.sheet&&S.sheet.startsWith('menu:'))h+=menuSheet(S.sheet.slice(5));
+ if(S.peak)h+=peak();if(S.story>=0)h+=story();if(S.ob>=0)h+=onboard();
+ if(S.toast)h+=`<div class="toast" role="status">${esc(S.toast.m)}${S.toast.u?'<button data-undo>Отменить</button>':''}</div>`;
+ const sc=app.querySelector('.ph>.scr,#app>.scr');const y=sc?sc.scrollTop:0;const ss=app.querySelector('.sheet .scr');const sy=ss?ss.scrollTop:0;
+ app.innerHTML=h;
+ if(render.keep){const n=app.querySelector('#app>.scr');if(n)n.scrollTop=y;const n2=app.querySelector('.sheet .scr');if(n2)n2.scrollTop=sy}render.keep=0;
+ const cs=document.getElementById('cs');if(cs)cs.scrollTop=1e5;
+ if(S.set.dark)document.documentElement.dataset.theme='dark';else if(render.touched)delete document.documentElement.dataset.theme}
+let tt;function toast(m,u){S.toast={m,u};render.keep=1;render();clearTimeout(tt);tt=setTimeout(()=>{S.toast=null;render.keep=1;render()},u?5000:2400)}
+const keep=()=>{render.keep=1;render()};
+const hap=k=>{try{const H=Telegram.WebApp.HapticFeedback;k==='ok'?H.notificationOccurred('success'):H.selectionChanged()}catch(e){}};
+const saveTxt=()=>{const v=document.getElementById('rv');if(v&&S.log)S.log.txt=v.value};
+let tint;
+
+app.addEventListener('click',ev=>{const el=ev.target.closest('[data-ep],[data-pg],button,[data-close],[data-stop],[data-go]');if(!el)return;const d=el.dataset;
+ if('stop'in d&&el.tagName!=='BUTTON'&&!d.go)return;
+ if('close'in d){if(ev.target===el){S.sheet=null;render()}return}
+ if('closebtn'in d){S.sheet=null;return render()}
+ if('sclose'in d){S.story=-1;return render()}
+ if('snext'in d){if(S.story<SL.length-1)S.story++;else S.story=-1;return render()}
+ if('sprev'in d){if(S.story>0)S.story--;return render()}
+ if('peakx'in d){S.peak=null;return render()}
+ if('undo'in d){const u=S.undo;if(u){by(u.id).r=u.r;S.diary.shift();S.undo=null}S.toast=null;return render()}
+ if(d.toast)return toast(d.toast);
+ if(d.tab){S.tab=d.tab;S.stack=[];return render()}
+ if('plus'in d){S.sheet='plus';return render()}
+ if(d.mode){S.mode=d.mode;return keep()}
+ if(d.pmode){S.mode=d.pmode;return keep()}
+ if('obx'in d){S.ob=-1;if(!d.go)return render()}
+ if(d.go){S.stack.push(d.go);S.sheet=null;S.cplus=0;if(d.go.startsWith('timer')){S.timer=0;clearInterval(tint);tint=setInterval(()=>{S.timer++;const e=document.getElementById('tm');if(e)e.textContent=tm(S.timer);else clearInterval(tint)},1000)}return render()}
+ if('back'in d){S.stack.pop();clearInterval(tint);return render()}
+ if(d.pt){S.ptab=d.pt;return render()}
+ if(d.pf){S.pf=d.pf;return keep()}
+ if(d.st){stype=d.st;return keep()}
+ if(d.rq){q=d.rq;return render()}
+ if(d.rdel){S.rec=S.rec.filter(r=>r!==d.rdel);return keep()}
+ if('filters'in d){S.sheet='filters';return render()}
+ if('chk'in d){el.classList.toggle('on');return}
+ if(d.rnd){const id=d.rnd==='old'?'manwo':'perfect';S.stack.push('item:'+id);return render()}
+ if(d.menu){S.sheet='menu:'+d.menu;return render()}
+ if(d.mr){S.more[d.mr]=1;return keep()}
+ if(d.sp){S.sopen[d.sp]=1;return keep()}
+ if(d.log){const x=by(d.log);S.log={id:d.log,r:0,txt:'',sp:0,w:'',lk:S.likes[d.log]?1:0,rw:x.hist?1:0,dt:'Сегодня',wh:'',tags:{}};S.sheet='log';return render()}
+ if(d.lbs){saveTxt();S.log.bs=d.lbs;return keep()}
+ if(d.lt){saveTxt();S.log[d.lt]=!S.log[d.lt];return keep()}
+ if(d.lf){saveTxt();const[k,v]=d.lf.split(':');S.log[k]=S.log[k]===v?'':v;if(k==='dt'&&v==='Выбрать')toast('Календарь — выбор даты');return keep()}
+ if(d.ltag){saveTxt();S.log.tags[d.ltag]=!S.log.tags[d.ltag];return keep()}
+ if('save'in d){saveTxt();const L=S.log,x=by(L.id);
+  if(x.k==='book'&&L.bs!=='done'){const v=+(document.getElementById('lp')||{}).value||x.read;x.read=v;x.status=L.bs==='drop'?'drop':'reading';S.sheet=null;if(v>=x.pages){x.status='reading';return toast('Последняя страница — поставь оценку')}return toast(L.bs==='drop'?`«${x.t}» — брошена на ${v} стр.`:`Страница ${v} сохранена`)}
+  if(!L.r)return;S.undo={id:x.id,r:x.r};x.r=L.r;if(L.lk)S.likes[x.id]=1;delete S.want[x.id];if(x.k==='book'){x.status='done';x.read=x.pages}
+  S.diary.unshift({f:x.id,r:L.r,day:25,rw:L.rw,lk:L.lk,rv:L.txt?1:0});S.sheet=null;hap('ok');
+  if(x.k!=='book'&&x.hist)x.hist.push(['25.11.2026',L.r]);else if(x.k!=='book')x.hist=[['25.11.2026',L.r]];
+  S.peak={five:L.r===5,t:x.t,id:x.id,r:L.r,avg:'3,6'};render();return}
+ if(d.tg){const[k,id]=d.tg.split(':');if(k==='seen'){const x=by(id);S.log={id,r:0,txt:'',sp:0,w:'',lk:S.likes[id]?1:0,rw:x.hist?1:0,dt:'Сегодня',wh:'',tags:{}};S.sheet='log';return render()}const o=k==='like'?S.likes:S.want;o[id]?delete o[id]:o[id]=1;hap();return keep()}
+ if(d.ev){const[id,k]=d.ev.split(':');S.ev[id]=S.ev[id]===k?undefined:k;if(!S.ev[id])delete S.ev[id];hap('ok');keep();return toast(S.ev[id]==='go'?'Ты идёшь. Бот напомнит за день и за час':S.ev[id]?'Добавлено в «Хочу» — тебя смогут позвать':'Убрано из твоих встреч')}
+ if(d.inv){const[id,u]=d.inv.split(':');S.inv[id+u]=1;keep();return toast(`${U[u].n} получит «Идём вместе?»`)}
+ if(d.fol){S.follow[d.fol]?delete S.follow[d.fol]:S.follow[d.fol]=1;return keep()}
+ if(d.acc){S.chats.sev=[{me:0,film:'perfect'},{me:0,t:'Идём вместе на «Идеальные дни» в среду?'},{me:1,t:'Иду'}];S.ev.e3='go';S.stack.push('chat:sev');return render()}
+ if('cplus'in d){S.cplus=!S.cplus;return keep()}
+ if(d.cp){const[u,k]=d.cp.split(':');(S.chats[u]=S.chats[u]||[]).push(k==='film'?{me:1,film:'leaves'}:{me:1,t:'Идём вместе на «Опавшие листья» в пятницу?'});S.cplus=0;return render()}
+ if(d.ep){const[id,si,e]=d.ep.split(':');const x=by(id);x.seen[si]=+e+1===x.seen[si]?+e:+e+1;hap();return keep()}
+ if(d.bs){const[id,k]=d.bs.split(':');by(id).status=k;return keep()}
+ if(d.pg){const[id,n]=d.pg.split(':');const b=by(id);b.read=Math.min(b.pages,b.read+ +n);hap();keep();return toast(`Страница ${b.read}`)}
+ if(d.tstop){clearInterval(tint);S.stack.pop();S.log={id:d.tstop,r:0,txt:'',bs:'reading',tags:{}};S.sheet='log';render();return toast(`Читал ${tm(S.timer)} — на какой странице?`)}
+ if(d.set){S.set[d.set]=!S.set[d.set];render.touched=1;return keep()}
+ if('tog'in d){el.classList.toggle('on');return}
+ if(d.ai){document.getElementById('air').innerHTML=aiRes(d.ai);return}
+ if('story'in d){S.story=0;return render()}
+ if(d.dv){S.dview=d.dv;return keep()}
+ if(d.df){S.dfil=d.df;return keep()}
+ if('dating'in d){S.dating=1;return render()}
+ if(d.state){S.state=d.state;S.stack=[];S.tab='home';return render()}
+ if('ob'in d){S.ob=0;S.qr={};return render()}
+ if('obn'in d){S.ob=Math.min(4,S.ob+1);return render()}
+ if(d.qr){S.qr[d.qr]=[4,3.5,4.5,3][Object.keys(S.qr).length%4];hap();return render()}
+ if('imp'in d){S.imp=(S.imp||0)+1;return render()}
+ if('impd'in d){S.imp=0;S.state='norm';S.stack=[];S.tab='profile';return render()}
+});
+/* звёзды: касание и ведение пальцем */
+const rateAt=(e)=>{const s=document.getElementById('stars');if(!s||!S.log)return;const st=e.target.closest('.star');if(!st)return;const b=st.getBoundingClientRect();const i=+st.dataset.si;const v=(e.clientX-b.left)<b.width/2&&S.set.half?i-.5:i;if(v!==S.log.r){saveTxt();S.log.r=v;hap();keep()}};
+let drag=0;app.addEventListener('pointerdown',e=>{if(e.target.closest('#stars')){drag=1;rateAt(e)}});
+app.addEventListener('pointermove',e=>{if(drag){const el=document.elementFromPoint(e.clientX,e.clientY);if(el&&el.closest('.star'))rateAt({clientX:e.clientX,target:el})}});
+addEventListener('pointerup',()=>drag=0);
+app.addEventListener('input',ev=>{const t=ev.target;
+ if(t.id==='q'){q=t.value;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(q.length,q.length)}
+ if(t.id==='pq')document.getElementById('pl').innerHTML=plusList(t.value);
+ if(t.id==='lp'){const v=document.getElementById('lpv');if(v)v.textContent=t.value}
+ if(t.id==='rv'&&S.log)S.log.txt=t.value;
+});
+app.addEventListener('keydown',ev=>{if(ev.target.id==='ai'&&ev.key==='Enter')document.getElementById('air').innerHTML=aiRes(ev.target.value||'Из моего «Хочу»')});
+app.addEventListener('submit',ev=>{ev.preventDefault();const u=ev.target.dataset.u,m=document.getElementById('cm').value.trim();if(!m)return;(S.chats[u]=S.chats[u]||[]).push({me:1,t:m});render()});
+render();
+}
+</script>
+</body>
+</html>

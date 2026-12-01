@@ -214,7 +214,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
       .concat(rows.rows.map((r) => [q(r.title), r.year ?? '', r.watched_on ?? '', r.rating2 == null ? '' : r.rating2 / 2, r.rewatch ? 'Yes' : '', q(r.review)].join(',')))
       .join('\n');
     const { InputFile } = await import('grammy');
-    await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(csv, 'utf8'), 'svoya-shkala-diary.csv'), {
+    await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(csv, 'utf8'), 'kinokubrik-diary.csv'), {
       caption: 'Твой дневник. Формат похож на экспорт Letterboxd',
     });
   });

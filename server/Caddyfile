@@ -1,5 +1,5 @@
 # Замените домен на свой. Caddy сам получит сертификат HTTPS.
-shkala.example.uz {
+kinokubrik.uz {
 	encode zstd gzip
 	reverse_proxy app:3000
 }

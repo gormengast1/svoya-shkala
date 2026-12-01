@@ -11,7 +11,7 @@ export function createMainBot(config: Config) {
     new InlineKeyboard().webApp('Открыть', startParam ? `${config.MINI_APP_URL}?startapp=${startParam}` : config.MINI_APP_URL);
 
   bot.command('start', (ctx) =>
-    ctx.reply('Записывай фильмы, сериалы и книги — каждая оценка встанет на твою личную шкалу', { reply_markup: open() }),
+    ctx.reply('Кинокубрик: записывай фильмы, сериалы и книги — каждая оценка встанет на твою личную шкалу', { reply_markup: open() }),
   );
 
   // Файл экспорта можно прислать прямо в чат: подсказываем открыть импорт.

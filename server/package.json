@@ -1,9 +1,9 @@
 {
-  "name": "svoya-shkala-server",
+  "name": "kinokubrik-server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Сервер «Своей шкалы»: API для Mini App и мобильного приложения, бот, фоновые задачи",
+  "description": "Сервер Кинокубрика: API для Mini App и мобильного приложения, бот, фоновые задачи",
   "engines": {
     "node": ">=22.18"
   },

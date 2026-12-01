@@ -76,8 +76,13 @@ export function parseLetterboxd(files: LetterboxdFiles): ImportedFilm[] {
   for (const r of parseCsvObjects(files['ratings.csv'] ?? '')) {
     const f = film(r);
     f.letterboxdUri ??= r['Letterboxd URI'] || null;
+    const rating = num(r['Rating']);
     if (f.entries.length === 0) {
-      f.entries.push({ watchedOn: null, rating: num(r['Rating']), rewatch: false, review: null, tags: [] });
+      f.entries.push({ watchedOn: null, rating, rewatch: false, review: null, tags: [] });
+    } else if (rating != null && f.entries.every((e) => e.rating == null)) {
+      // в дневнике просмотр без оценки, а оценка стоит на фильме — отдаём её последнему просмотру
+      const last = [...f.entries].sort((a, b) => (a.watchedOn ?? '').localeCompare(b.watchedOn ?? '')).at(-1)!;
+      last.rating = rating;
     }
   }
 

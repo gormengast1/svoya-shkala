@@ -93,3 +93,11 @@ test('сопоставление: название и год, ниже поро�
   assert.equal(bestMatch('Stalker', 1979, c)?.candidate.id, '1');
   assert.equal(bestMatch('Совсем другое кино', 1979, c), null);
 });
+
+test('Letterboxd: просмотр в дневнике без оценки получает оценку из ratings.csv', () => {
+  const [f] = parseLetterboxd({
+    'diary.csv': 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n2024-01-01,Ariel,1988,https://boxd.it/x,,,,2024-01-01\n',
+    'ratings.csv': 'Date,Name,Year,Letterboxd URI,Rating\n2024-01-02,Ariel,1988,https://boxd.it/y,4\n',
+  });
+  assert.equal(f!.entries[0]!.rating, 4);
+});

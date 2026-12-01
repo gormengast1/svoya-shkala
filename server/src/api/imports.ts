@@ -1,0 +1,78 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { and, eq } from 'drizzle-orm';
+import { unzipSync, strFromU8 } from 'fflate';
+import type { Deps } from '../app.ts';
+import { ApiError, requireUser } from '../app.ts';
+import { importRows, imports } from '../db/schema.ts';
+import { parseLetterboxd, type LetterboxdFiles } from '../import/letterboxd.ts';
+import { parseGoodreads } from '../import/goodreads.ts';
+
+// Файл разбираем сразу (это быстро), а сопоставление с каталогом идёт в фоне:
+// человек продолжает пользоваться приложением, по окончании бот пишет итог.
+export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
+  app.post('/imports', async (req, reply) => {
+    const userId = requireUser(req);
+    const file = await req.file();
+    if (!file) throw new ApiError(400, 'file', 'Прикрепите файл экспорта');
+    const buf = await file.toBuffer();
+    const name = file.filename.toLowerCase();
+
+    let source: 'letterboxd' | 'goodreads';
+    let rows: { title: string; year: number | null; payload: unknown }[];
+    if (name.endsWith('.zip')) {
+      source = 'letterboxd';
+      const files: LetterboxdFiles = {};
+      for (const [path, data] of Object.entries(unzipSync(new Uint8Array(buf)))) {
+        const base = path.split('/').pop() as keyof LetterboxdFiles;
+        // в архиве есть одноимённые файлы в подпапках (удалённые, лайки) — берём верхний уровень
+        if (!path.includes('/') || !(base in files)) files[base] = strFromU8(data);
+      }
+      if (!files['diary.csv'] && !files['watched.csv']) {
+        throw new ApiError(400, 'not-letterboxd', 'Это не похоже на экспорт Letterboxd: нет diary.csv и watched.csv');
+      }
+      rows = parseLetterboxd(files).map((f) => ({ title: f.title, year: f.year, payload: f }));
+    } else if (name.endsWith('.csv')) {
+      source = 'goodreads';
+      rows = parseGoodreads(buf.toString('utf8')).map((b) => ({ title: b.title, year: b.year, payload: b }));
+      if (!rows.length) throw new ApiError(400, 'not-goodreads', 'В файле не нашлось книг. Нужен экспорт Goodreads (CSV)');
+    } else {
+      throw new ApiError(400, 'format', 'Нужен ZIP из Letterboxd или CSV из Goodreads');
+    }
+
+    const imp = await db.transaction(async (tx) => {
+      const [i] = await tx.insert(imports).values({ userId, source, total: rows.length, status: 'queued' }).returning();
+      for (let k = 0; k < rows.length; k += 500) {
+        await tx.insert(importRows).values(rows.slice(k, k + 500).map((r) => ({ importId: i!.id, ...r })));
+      }
+      return i!;
+    });
+    await jobs.send('import.run', { importId: imp.id });
+    return reply.status(202).send({ id: imp.id, total: rows.length });
+  });
+
+  app.get('/imports/:id', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const imp = await db.query.imports.findFirst({ where: and(eq(imports.id, id), eq(imports.userId, userId)) });
+    if (!imp) throw new ApiError(404, 'import', 'Импорт не найден');
+    const notFound = await db.query.importRows.findMany({
+      where: and(eq(importRows.importId, id), eq(importRows.status, 'not-found')),
+      columns: { id: true, title: true, year: true },
+      limit: 200,
+    });
+    return { ...imp, notFound };
+  });
+
+  // «Что не нашлось»: человек сам выбирает правильный фильм.
+  app.patch('/imports/:id/rows/:rowId', async (req) => {
+    const userId = requireUser(req);
+    const p = z.object({ id: z.string().uuid(), rowId: z.string().uuid() }).parse(req.params);
+    const { workId } = z.object({ workId: z.string().uuid() }).parse(req.body);
+    const imp = await db.query.imports.findFirst({ where: and(eq(imports.id, p.id), eq(imports.userId, userId)) });
+    if (!imp) throw new ApiError(404, 'import', 'Импорт не найден');
+    await db.update(importRows).set({ workId, status: 'fixed', confidence: 1 }).where(and(eq(importRows.id, p.rowId), eq(importRows.importId, p.id)));
+    await jobs.send('import.apply-row', { rowId: p.rowId });
+    return { ok: true };
+  });
+}

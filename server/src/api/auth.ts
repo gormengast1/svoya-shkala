@@ -1,0 +1,41 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { sql } from 'drizzle-orm';
+import type { Deps } from '../app.ts';
+import { ApiError } from '../app.ts';
+import { InitDataError, validateInitData } from '../auth/initData.ts';
+import { issueSession } from '../auth/session.ts';
+import { users } from '../db/schema.ts';
+
+const LANGS = new Set(['ru', 'uz', 'en']);
+
+export async function authRoutes(app: FastifyInstance, { config, db }: Deps) {
+  // Mini App шлёт window.Telegram.WebApp.initData, получает токен сессии.
+  app.post('/auth/telegram', async (req) => {
+    const { initData } = z.object({ initData: z.string().min(1) }).parse(req.body);
+    let data;
+    try {
+      data = validateInitData(initData, config.BOT_TOKEN);
+    } catch (e) {
+      if (e instanceof InitDataError) throw new ApiError(401, `init-data-${e.code}`, 'Откройте приложение заново из Telegram');
+      throw e;
+    }
+    const tg = data.user;
+    const lang = LANGS.has(tg.language_code ?? '') ? (tg.language_code === 'uz' ? 'uz-latn' : tg.language_code!) : 'ru';
+    const name = [tg.first_name, tg.last_name].filter(Boolean).join(' ');
+
+    // Имя, фото и язык берём из Telegram только при первом входе: потом человек меняет их сам.
+    const [user] = await db
+      .insert(users)
+      .values({ tgId: tg.id, name, photoUrl: tg.photo_url ?? null, lang })
+      .onConflictDoUpdate({ target: users.tgId, set: { deletedAt: sql`null` } })
+      .returning();
+    if (!user) throw new ApiError(500, 'user', 'Не получилось войти, попробуйте ещё раз');
+
+    return {
+      token: issueSession(user.id, config.SESSION_SECRET),
+      user: { id: user.id, name: user.name, lang: user.lang },
+      startParam: data.startParam, // куда вести: фильм, показ, итоги
+    };
+  });
+}

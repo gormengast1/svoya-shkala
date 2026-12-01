@@ -1,0 +1,44 @@
+# Весь сервер на одном VPS: приложение, PostgreSQL и Caddy (HTTPS).
+# Запуск: cp .env.example .env, заполнить, docker compose up -d --build
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://shkala:${POSTGRES_PASSWORD:-shkala}@db:5432/shkala
+      NODE_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shkala
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shkala}
+      POSTGRES_DB: shkala
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shkala"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:

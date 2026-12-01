@@ -1,0 +1,36 @@
+{
+  "name": "svoya-shkala-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Сервер «Своей шкалы»: API для Mini App и мобильного приложения, бот, фоновые задачи",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file=.env src/main.ts",
+    "start": "node src/main.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node src/db/migrate.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.60.0",
+    "@fastify/cors": "^11.0.0",
+    "@fastify/multipart": "^9.0.0",
+    "drizzle-orm": "^0.44.0",
+    "fastify": "^5.4.0",
+    "fflate": "^0.8.2",
+    "grammy": "^1.37.0",
+    "pg": "^8.16.0",
+    "pg-boss": "^10.3.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/pg": "^8.15.0",
+    "drizzle-kit": "^0.31.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,89 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import cors from '@fastify/cors';
+import multipart from '@fastify/multipart';
+import { ZodError } from 'zod';
+import type { Config } from './config.ts';
+import type { Db } from './db/client.ts';
+import type { Ai } from './services/ai.ts';
+import type { TmdbClient } from './services/tmdb.ts';
+import type { Jobs } from './jobs/queue.ts';
+import { readSession } from './auth/session.ts';
+import { authRoutes } from './api/auth.ts';
+import { meRoutes } from './api/me.ts';
+import { entryRoutes } from './api/entries.ts';
+import { workRoutes } from './api/works.ts';
+import { importRoutes } from './api/imports.ts';
+import { eventRoutes } from './api/events.ts';
+import { datingRoutes } from './api/dating.ts';
+import { reportRoutes } from './api/reports.ts';
+
+export interface Deps {
+  config: Config;
+  db: Db;
+  ai: Ai;
+  tmdb: TmdbClient;
+  jobs: Jobs;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    userId: string | null;
+  }
+}
+
+// Ошибка с понятным текстом для клиента: что случилось и что делать.
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function requireUser(req: FastifyRequest): string {
+  if (!req.userId) throw new ApiError(401, 'auth', 'Войдите заново: откройте приложение из Telegram');
+  return req.userId;
+}
+
+export async function buildApp(deps: Deps): Promise<FastifyInstance> {
+  const app = Fastify({ logger: { level: deps.config.NODE_ENV === 'production' ? 'info' : 'debug' }, bodyLimit: 1_000_000 });
+  await app.register(cors, { origin: [new URL(deps.config.MINI_APP_URL).origin] });
+  await app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024, files: 1 } });
+
+  app.decorateRequest('userId', null);
+  app.addHook('onRequest', async (req) => {
+    const h = req.headers.authorization;
+    if (h?.startsWith('Bearer ')) {
+      req.userId = readSession(h.slice(7), deps.config.SESSION_SECRET)?.uid ?? null;
+    }
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });
+    if (err instanceof ZodError) {
+      return reply.status(400).send({ error: 'validation', message: 'Проверьте поля', issues: err.issues });
+    }
+    req.log.error(err);
+    return reply.status(500).send({ error: 'internal', message: 'Что-то пошло не так, запись сохранена и уйдёт позже' });
+  });
+
+  app.get('/health', async () => ({ ok: true }));
+
+  await app.register(
+    async (v1) => {
+      await authRoutes(v1, deps);
+      await meRoutes(v1, deps);
+      await entryRoutes(v1, deps);
+      await workRoutes(v1, deps);
+      await importRoutes(v1, deps);
+      await eventRoutes(v1, deps);
+      await datingRoutes(v1, deps);
+      await reportRoutes(v1, deps);
+    },
+    { prefix: '/v1' },
+  );
+
+  return app;
+}

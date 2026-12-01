@@ -1,0 +1,107 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import type { Deps } from '../app.ts';
+import { ApiError, requireUser } from '../app.ts';
+import { entries, users, works, workTexts } from '../db/schema.ts';
+import { fromRating2, getScale } from '../services/scaleStore.ts';
+import { percentile, percentileLabel, scaleState } from '../domain/scale.ts';
+
+export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
+  // Поиск: сначала наш каталог, потом TMDB (фильмы, которых у нас ещё нет).
+  app.get('/search', async (req) => {
+    requireUser(req);
+    const q = z.object({ q: z.string().min(1).max(200), kind: z.enum(['film', 'series', 'book']).optional() }).parse(req.query);
+    const like = `%${q.q}%`;
+    const local = await db
+      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: works.originalTitle, year: works.year, poster: works.posterPath })
+      .from(works)
+      .leftJoin(workTexts, eq(workTexts.workId, works.id))
+      .where(and(or(ilike(works.originalTitle, like), ilike(workTexts.title, like)), q.kind ? eq(works.kind, q.kind) : undefined))
+      .limit(20);
+
+    let external: { tmdbId: number; title: string; year: number | null }[] = [];
+    if (local.length < 5 && (!q.kind || q.kind === 'film')) {
+      try {
+        external = (await tmdb.searchMovie(q.q)).slice(0, 10).map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year }));
+      } catch (e) {
+        req.log.warn(e, 'TMDB недоступен — показываем только наш каталог');
+      }
+    }
+    return { local, external };
+  });
+
+  // Добавить фильм из TMDB в наш каталог при первом открытии.
+  app.post('/works/tmdb/:tmdbId', async (req) => {
+    requireUser(req);
+    const { tmdbId } = z.object({ tmdbId: z.coerce.number().int().positive() }).parse(req.params);
+    const existing = await db.query.works.findFirst({ where: and(eq(works.kind, 'film'), eq(works.tmdbId, tmdbId)) });
+    if (existing) return { id: existing.id };
+    const m = (await tmdb.movie(tmdbId)) as {
+      title: string; original_title: string; release_date?: string; runtime?: number; overview?: string;
+      poster_path?: string; popularity?: number; genres?: { name: string }[]; production_countries?: { iso_3166_1: string }[];
+    };
+    const [w] = await db
+      .insert(works)
+      .values({
+        kind: 'film',
+        tmdbId,
+        originalTitle: m.original_title,
+        year: m.release_date ? Number(m.release_date.slice(0, 4)) : null,
+        releaseDate: m.release_date || null,
+        runtimeMin: m.runtime ?? null,
+        posterPath: m.poster_path ?? null,
+        popularity: m.popularity ?? null,
+        genres: m.genres?.map((g) => g.name),
+        countries: m.production_countries?.map((c) => c.iso_3166_1),
+        refreshedAt: new Date(),
+      })
+      .onConflictDoNothing()
+      .returning({ id: works.id });
+    const id = w?.id ?? (await db.query.works.findFirst({ where: and(eq(works.kind, 'film'), eq(works.tmdbId, tmdbId)) }))!.id;
+    await db.insert(workTexts).values({ workId: id, lang: 'ru', title: m.title, overview: m.overview ?? null, source: 'tmdb' }).onConflictDoNothing();
+    return { id };
+  });
+
+  // Карточка: работа + твоя оценка на твоей шкале + средняя наших пользователей.
+  app.get('/works/:id', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const work = await db.query.works.findFirst({ where: eq(works.id, id) });
+    if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
+    const me = await db.query.users.findFirst({ where: eq(users.id, userId) });
+    const lang = me?.lang.startsWith('uz') ? me.lang : (me?.lang ?? 'ru');
+    const texts = await db.select().from(workTexts).where(eq(workTexts.workId, id));
+    const text = texts.find((t) => t.lang === lang) ?? texts.find((t) => t.lang === 'ru') ?? null;
+
+    const mine = await db
+      .select()
+      .from(entries)
+      .where(and(eq(entries.userId, userId), eq(entries.workId, id)))
+      .orderBy(desc(entries.watchedOn), desc(entries.createdAt));
+    const last = mine.find((e) => e.rating2 != null && e.unfinishedAtMin == null);
+    const counts = await getScale(db, userId, work.kind === 'book' ? 'book' : 'film');
+    const rating = fromRating2(last?.rating2 ?? null);
+    const p = rating != null && scaleState(counts).ready ? percentile(counts, rating) : null;
+
+    const [stats] = await db
+      .select({ avg: sql<number | null>`avg(${entries.rating2})::float / 2`, n: sql<number>`count(distinct ${entries.userId})::int` })
+      .from(entries)
+      .where(and(eq(entries.workId, id), eq(entries.hidden, false)));
+
+    return {
+      work,
+      title: text?.title ?? work.originalTitle,
+      overview: text?.overview ?? null,
+      overviewByAi: text?.source === 'ai',
+      my: {
+        rating,
+        percentile: p,
+        label: p == null ? null : percentileLabel(p),
+        history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: fromRating2(e.rating2), rewatch: e.rewatch })),
+      },
+      community: { average: stats?.avg ?? null, watchers: stats?.n ?? 0 },
+      attribution: work.tmdbId ? 'Данные TMDB' : null,
+    };
+  });
+}

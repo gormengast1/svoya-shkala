@@ -1,0 +1,133 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { and, desc, eq, lt } from 'drizzle-orm';
+import type { Deps } from '../app.ts';
+import { ApiError, requireUser } from '../app.ts';
+import { entries, reviews, works } from '../db/schema.ts';
+import { recomputeScale, toRating2, fromRating2, type ScaleKind } from '../services/scaleStore.ts';
+import { percentile, percentileLabel, scaleState, stepIndex } from '../domain/scale.ts';
+
+const rating = z.number().refine((r) => {
+  try {
+    stepIndex(r);
+    return true;
+  } catch {
+    return false;
+  }
+}, 'Оценка от 0,5 до 5 с шагом 0,5');
+
+const entryBody = z.object({
+  workId: z.string().uuid(),
+  editionId: z.string().uuid().optional(),
+  watchedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  rating: rating.nullable().optional(),
+  rewatch: z.boolean().optional(),
+  liked: z.boolean().optional(),
+  inCinema: z.boolean().optional(),
+  unfinishedAtMin: z.number().int().min(0).nullable().optional(),
+  festival: z.string().max(120).nullable().optional(),
+  hidden: z.boolean().optional(),
+  tags: z.array(z.string().max(40)).max(20).optional(),
+  review: z.object({ body: z.string().min(1).max(20_000), spoiler: z.boolean().default(false), draft: z.boolean().default(false) }).optional(),
+  clientId: z.string().max(64).optional(), // повторная отправка после обрыва связи не создаёт дубль
+});
+
+const scaleKindOf = (kind: string): ScaleKind => (kind === 'book' ? 'book' : 'film');
+
+export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
+  // «Записать»: создаёт запись, пересчитывает шкалу и сразу отдаёт место оценки на кривой.
+  app.post('/entries', async (req, reply) => {
+    const userId = requireUser(req);
+    const b = entryBody.parse(req.body);
+    const work = await db.query.works.findFirst({ where: eq(works.id, b.workId) });
+    if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
+
+    // Нельзя отметить до премьеры, кроме фестиваля или предпоказа.
+    if (work.releaseDate && work.releaseDate > new Date().toISOString().slice(0, 10) && !b.festival) {
+      throw new ApiError(400, 'not-released', 'Ещё не вышло. Если смотрел на фестивале, отметь фестиваль');
+    }
+    // Рецензия живёт только внутри записи: без отметки «смотрел» её не написать.
+    if (b.clientId) {
+      const dup = await db.query.entries.findFirst({ where: and(eq(entries.userId, userId), eq(entries.clientId, b.clientId)) });
+      if (dup) return reply.status(200).send({ id: dup.id, duplicate: true });
+    }
+
+    const id = await db.transaction(async (tx) => {
+      const [e] = await tx
+        .insert(entries)
+        .values({
+          userId,
+          workId: b.workId,
+          editionId: b.editionId,
+          watchedOn: b.watchedOn ?? new Date().toISOString().slice(0, 10),
+          rating2: b.rating == null ? null : toRating2(b.rating),
+          rewatch: b.rewatch ?? false,
+          liked: b.liked ?? false,
+          inCinema: b.inCinema ?? false,
+          unfinishedAtMin: b.unfinishedAtMin ?? null,
+          festival: b.festival ?? null,
+          hidden: b.hidden ?? (b.unfinishedAtMin != null), // «не досмотрел» видно только мне
+          tags: b.tags,
+          clientId: b.clientId,
+        })
+        .returning({ id: entries.id });
+      if (b.review && e) await tx.insert(reviews).values({ entryId: e.id, ...b.review });
+      return e!.id;
+    });
+
+    const counts = await recomputeScale(db, userId, scaleKindOf(work.kind));
+    const state = scaleState(counts);
+    const p = b.rating != null && state.ready && b.unfinishedAtMin == null ? percentile(counts, b.rating) : null;
+    return reply.status(201).send({
+      id,
+      scale: state,
+      percentile: p,
+      label: p == null ? null : percentileLabel(p),
+    });
+  });
+
+  app.patch('/entries/:id', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { rating: r, ...rest } = entryBody.partial().omit({ workId: true, clientId: true, review: true }).parse(req.body);
+    const [e] = await db
+      .update(entries)
+      .set({
+        ...rest,
+        rating2: r === undefined ? undefined : r === null ? null : toRating2(r),
+      })
+      .where(and(eq(entries.id, id), eq(entries.userId, userId)))
+      .returning();
+    if (!e) throw new ApiError(404, 'entry', 'Запись не найдена');
+    const work = await db.query.works.findFirst({ where: eq(works.id, e.workId) });
+    await recomputeScale(db, userId, scaleKindOf(work?.kind ?? 'film'));
+    return { ok: true };
+  });
+
+  app.delete('/entries/:id', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const [e] = await db.delete(entries).where(and(eq(entries.id, id), eq(entries.userId, userId))).returning();
+    if (!e) throw new ApiError(404, 'entry', 'Запись не найдена');
+    const work = await db.query.works.findFirst({ where: eq(works.id, e.workId) });
+    await recomputeScale(db, userId, scaleKindOf(work?.kind ?? 'film'));
+    return { ok: true };
+  });
+
+  // Дневник: новые сверху, курсор — дата создания последней записи.
+  app.get('/me/diary', async (req) => {
+    const userId = requireUser(req);
+    const q = z.object({ before: z.string().datetime().optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
+    const rows = await db
+      .select({ e: entries, title: works.originalTitle, kind: works.kind, year: works.year, poster: works.posterPath })
+      .from(entries)
+      .innerJoin(works, eq(works.id, entries.workId))
+      .where(and(eq(entries.userId, userId), q.before ? lt(entries.createdAt, new Date(q.before)) : undefined))
+      .orderBy(desc(entries.createdAt))
+      .limit(q.limit);
+    return {
+      items: rows.map((r) => ({ ...r.e, rating: fromRating2(r.e.rating2), title: r.title, kind: r.kind, year: r.year, poster: r.poster })),
+      next: rows.length === q.limit ? rows.at(-1)!.e.createdAt.toISOString() : null,
+    };
+  });
+}

@@ -34,6 +34,7 @@ export async function datingRoutes(app: FastifyInstance, { db, jobs }: Deps) {
         enabled: z.boolean(),
         lookingFor: z.array(z.enum(['friends', 'book-club', 'relationship', 'talk'])).min(1),
         phrase: z.string().max(60).optional(),
+        about: z.string().trim().max(300).optional(),
         birthYear: z.number().int().min(1940),
         district: z.string().max(60).optional(),
         hideAge: z.boolean().default(false),
@@ -106,8 +107,8 @@ export async function datingRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     const left = Math.max(0, DAILY_CARDS - n);
     if (!left) return { cards: [], left: 0 };
 
-    const rows = await db.execute<{ user_id: string; phrase: string | null; birth_year: number | null; hide_age: boolean; district: string | null; hide_district: boolean; looking_for: string[] | null }>(sql`
-      select p.user_id, p.phrase, p.birth_year, p.hide_age, p.district, p.hide_district, p.looking_for
+    const rows = await db.execute<{ user_id: string; phrase: string | null; about: string | null; birth_year: number | null; hide_age: boolean; district: string | null; hide_district: boolean; looking_for: string[] | null }>(sql`
+      select p.user_id, p.phrase, p.about, p.birth_year, p.hide_age, p.district, p.hide_district, p.looking_for
       from dating_profiles p join users u on u.id = p.user_id
       left join match_scores m on (m.a = ${userId} and m.b = p.user_id) or (m.b = ${userId} and m.a = p.user_id)
       where p.enabled and p.approved and not p.paused and p.user_id <> ${userId} and u.deleted_at is null
@@ -120,7 +121,7 @@ export async function datingRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     const now = new Date();
     const cards = [];
     for (const r of rows.rows) {
-      const p: ProfileRow = { userId: r.user_id, phrase: r.phrase, birthYear: r.birth_year, hideAge: r.hide_age, district: r.district, hideDistrict: r.hide_district, lookingFor: r.looking_for };
+      const p: ProfileRow = { userId: r.user_id, phrase: r.phrase, about: r.about, birthYear: r.birth_year, hideAge: r.hide_age, district: r.district, hideDistrict: r.hide_district, lookingFor: r.looking_for };
       cards.push(buildCard(await loadCardSource(db, p, u?.lang ?? 'ru', await storedMatch(db, userId, p.userId)), now));
     }
     return { cards, left };

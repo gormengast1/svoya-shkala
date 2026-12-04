@@ -178,7 +178,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
   await jobs.work('moderation.dating-profile', async ({ userId }) => {
     const p = await db.query.datingProfiles.findFirst({ where: eq(datingProfiles.userId, str(userId)) });
     const u = await db.query.users.findFirst({ where: eq(users.id, str(userId)) });
-    if (p && u) await admin.askDating(u.id, `${u.name}, ${p.birthYear ?? '?'}\n«${p.phrase ?? ''}»\nИщет: ${(p.lookingFor ?? []).join(', ')}`);
+    if (p && u) await admin.askDating(u.id, `${u.name}, ${p.birthYear ?? '?'}\n«${p.phrase ?? ''}»\n${p.about ?? ''}\nИщет: ${(p.lookingFor ?? []).join(', ')}`);
   });
 
   await jobs.work('moderation.report', async ({ reportId }) => {

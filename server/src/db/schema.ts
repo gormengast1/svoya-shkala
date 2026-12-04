@@ -282,6 +282,7 @@ export const datingProfiles = pgTable('dating_profiles', {
   approved: boolean('approved').notNull().default(false), // проверка до показа другим
   lookingFor: text('looking_for').array(),
   phrase: text('phrase'),
+  about: text('about'), // «о себе», до 300 знаков
   birthYear: smallint('birth_year'),
   district: text('district'),
   hideAge: boolean('hide_age').notNull().default(false),

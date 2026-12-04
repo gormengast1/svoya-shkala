@@ -7,6 +7,7 @@ const w = (i: number) => ({ workId: `w${i}`, title: `Фильм ${i}`, year: 200
 const base = (over: Partial<CardSource> = {}): CardSource => ({
   userId: 'u1',
   phrase: 'ищу, с кем помолчать после трёхчасового фильма',
+  about: 'Медленное кино, ночные сеансы и тишина после.',
   birthYear: 2006,
   hideAge: false,
   district: 'Чиланзар',
@@ -33,6 +34,7 @@ test('карточка: возраст, средняя, совпадение в 
   assert.equal(c.compatibility, 93);
   assert.equal(c.favorites.length, 4);
   assert.equal(c.wantCount, 47);
+  assert.equal(c.about, 'Медленное кино, ночные сеансы и тишина после.');
 });
 
 test('карточка: скрытые возраст и район не уходят клиенту', () => {

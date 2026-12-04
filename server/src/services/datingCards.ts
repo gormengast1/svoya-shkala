@@ -15,6 +15,7 @@ async function works(db: Db, q: ReturnType<typeof sql>): Promise<CardWork[]> {
 export interface ProfileRow {
   userId: string;
   phrase: string | null;
+  about: string | null;
   birthYear: number | null;
   hideAge: boolean;
   district: string | null;
@@ -79,6 +80,7 @@ export async function loadCardSource(
   return {
     userId: uid,
     phrase: p.phrase,
+    about: p.about,
     birthYear: p.birthYear,
     hideAge: p.hideAge,
     district: p.district,

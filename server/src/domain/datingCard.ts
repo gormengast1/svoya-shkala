@@ -16,6 +16,7 @@ export interface CardWork {
 export interface CardSource {
   userId: string;
   phrase: string | null;
+  about: string | null; // «о себе»
   birthYear: number | null;
   hideAge: boolean;
   district: string | null;
@@ -44,10 +45,11 @@ export interface Vibe {
 export interface DatingCard {
   userId: string;
   phrase: string | null;
+  about: string | null;
   age: number | null;
   district: string | null;
   lookingFor: string[];
-  favorites: CardWork[]; // ровно до 4
+  favorites: CardWork[]; // до 4, клиент рисует постерами (posterPath из TMDB)
   stats: { films: number; reviews: number; mean: number | null };
   recent: CardSource['recent'];
   vibe: Vibe | null;
@@ -95,6 +97,7 @@ export function buildCard(src: CardSource, now: Date): DatingCard {
   return {
     userId: src.userId,
     phrase: src.phrase,
+    about: src.about,
     age: src.hideAge ? null : ageOf(src.birthYear, now),
     district: src.hideDistrict ? null : src.district,
     lookingFor: src.lookingFor,

@@ -137,7 +137,7 @@ async def main():
             ok(f'Состояние {s}', expect[s] in t)
             if s in ('normal', 'empty', 'limit'):
                 await pg2.evaluate("document.getElementById('ph').scrollIntoView()")
-                el = pg2.locator('#ph'); path = fSHOTS + f'/st_{s}.png'
+                el = pg2.locator('#ph'); path = SHOTS + f'/st_{s}.png'
                 await el.screenshot(path=path); shots.append(path)
         # тёмная тема
         await pg2.evaluate("document.getElementById('td').click()"); await pg2.evaluate("document.querySelector('[data-pstate=\"normal\"]').click()"); await pg2.wait_for_timeout(150)

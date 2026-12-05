@@ -95,6 +95,8 @@ export async function datingRoutes(app: FastifyInstance, { db, jobs }: Deps) {
   // Лента анкет: карточка как в ролике, без имени и фото.
   app.get('/dating/cards', async (req) => {
     const userId = requireUser(req);
+    // ?event=… — только те, кто идёт на этот показ («Идёте вместе?»), и только если иду я сам
+    const { event } = z.object({ event: z.string().uuid().optional() }).parse(req.query);
     const me = await db.query.datingProfiles.findFirst({ where: eq(datingProfiles.userId, userId) });
     if (!me?.enabled) throw new ApiError(403, 'no-profile', 'Сначала заполните анкету');
     if (!me.approved) throw new ApiError(403, 'moderation', 'Анкету ещё проверяют');
@@ -113,6 +115,12 @@ export async function datingRoutes(app: FastifyInstance, { db, jobs }: Deps) {
       left join match_scores m on (m.a = ${userId} and m.b = p.user_id) or (m.b = ${userId} and m.a = p.user_id)
       where p.enabled and p.approved and not p.paused and p.user_id <> ${userId} and u.deleted_at is null
         and not exists (select 1 from swipes s where s.from_id = ${userId} and s.to_id = p.user_id)
+        and (not p.only_same_event or exists (
+          select 1 from event_rsvps a join event_rsvps b on a.event_id = b.event_id
+          where a.user_id = ${userId} and b.user_id = p.user_id and a.status = 'going' and b.status = 'going'))
+        and (${event ?? null}::uuid is null or (
+          exists (select 1 from event_rsvps r where r.event_id = ${event ?? null}::uuid and r.user_id = p.user_id and r.status = 'going')
+          and exists (select 1 from event_rsvps r where r.event_id = ${event ?? null}::uuid and r.user_id = ${userId} and r.status = 'going')))
         and not exists (select 1 from blocks b where (b.blocker_id = ${userId} and b.blocked_id = p.user_id)
                                               or (b.blocker_id = p.user_id and b.blocked_id = ${userId}))
       order by m.score desc nulls last, random()

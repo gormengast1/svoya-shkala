@@ -9,7 +9,10 @@ import { eventAttendeesView } from '../domain/privacy.ts';
 export async function eventRoutes(app: FastifyInstance, { db, jobs }: Deps) {
   app.get('/events', async (req) => {
     requireUser(req);
-    return db.select().from(events).where(and(eq(events.status, 'published'), gte(events.startsAt, new Date()))).orderBy(asc(events.startsAt)).limit(50);
+    const { kind } = z.object({ kind: z.enum(['screening', 'book', 'talk']).optional() }).parse(req.query);
+    const where = [eq(events.status, 'published'), gte(events.startsAt, new Date())];
+    if (kind) where.push(eq(events.kind, kind));
+    return db.select().from(events).where(and(...where)).orderBy(asc(events.startsAt)).limit(50);
   });
 
   // Кто идёт: до своего «иду» — только число людей с похожим вкусом,

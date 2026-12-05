@@ -254,6 +254,7 @@ export const events = pgTable('events', {
   id: id(),
   organizerId: uuid('organizer_id').notNull().references(() => users.id),
   workId: uuid('work_id').references(() => works.id),
+  kind: text('kind').notNull().default('screening'), // screening | book | talk
   title: text('title').notNull(),
   place: text('place').notNull(),
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),

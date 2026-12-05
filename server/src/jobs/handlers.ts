@@ -8,6 +8,9 @@ import { bestMatch } from '../import/matching.ts';
 import type { ImportedFilm } from '../import/letterboxd.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
 import { spareTicketAudience } from '../domain/eventLifecycle.ts';
+import type { Ai } from '../services/ai.ts';
+import { MAX_FAILURES, pollSource } from '../services/eventSources.ts';
+import { eventSources } from '../db/schema.ts';
 
 interface Ctx {
   db: Db;
@@ -15,11 +18,12 @@ interface Ctx {
   tmdb: TmdbClient;
   bot: MainBot;
   admin: AdminBot;
+  ai?: Ai;
 }
 
 const str = (v: unknown) => String(v);
 
-export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
+export async function registerHandlers({ db, jobs, tmdb, bot, admin, ai }: Ctx) {
   const tgIdOf = async (userId: string) => (await db.query.users.findFirst({ where: eq(users.id, userId) }))?.tgId;
 
   // ── Импорт: сопоставление с TMDB и запись в дневник ──
@@ -266,6 +270,20 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
     });
   });
 
+  // ── Автосбор афиши из каналов организаторов ──
+  await jobs.work('sources.poll', async ({ channel }) => {
+    if (!ai) return;
+    const list = await db.query.eventSources.findMany({ where: channel ? eq(eventSources.channel, str(channel)) : eq(eventSources.enabled, true) });
+    for (const src of list) {
+      const r = await pollSource(db, ai, src);
+      if (r.publishedIds.length) for (const id of r.publishedIds) await jobs.send('events.big-screen', { eventId: id });
+      if (r.reviewIds.length) await admin.askEvents(r.reviewIds, `Из канала @${src.channel}: ${r.reviewIds.length} сеансов (проверь и одобри)`);
+      if (r.error && src.failures + 1 >= MAX_FAILURES) await admin.notifyText(`@${src.channel}: ${MAX_FAILURES} ошибок подряд (${r.error}) — канал выключен. Включить: /source_on ${src.channel}`);
+      await new Promise((ok) => setTimeout(ok, 2000)); // вежливо: не чаще запроса в 2 секунды
+    }
+  });
+
   // Расписание (по Ташкенту).
   await jobs.schedule('series.autopause', '15 4 * * *');
+  await jobs.schedule('sources.poll', '7 * * * *'); // раз в час, в :07
 }

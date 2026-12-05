@@ -27,10 +27,10 @@ const main = createMainBot(config, async (tgId, text) => {
   const r = await importPost(db, ai, u.id, text);
   return { text: botSummary(r) + '\nПроверь и опубликуй:', draftId: r.sessions.length ? r.draftId : null };
 });
-const admin = createAdminBot(config, db);
+const admin = createAdminBot(config, db, (channel) => jobs.send('sources.poll', channel ? { channel } : {}));
 await Promise.all([main.bot.init(), admin.bot.init()]);
 
-await registerHandlers({ db, jobs, tmdb, bot: main, admin });
+await registerHandlers({ db, jobs, tmdb, bot: main, admin, ai });
 
 const app = await buildApp({ config, db, ai, tmdb, jobs });
 app.post('/tg/webhook', webhookCallback(main.bot, 'fastify', { secretToken: config.WEBHOOK_SECRET }));

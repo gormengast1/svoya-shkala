@@ -286,6 +286,23 @@ export const eventDrafts = pgTable('event_drafts', {
   createdAt: created(),
 });
 
+// Каналы организаторов, из которых приложение само собирает афишу (docs/events.md, «Автосбор»).
+export const eventSources = pgTable('event_sources', {
+  id: id(),
+  channel: text('channel').notNull().unique(), // имя публичного канала без @
+  title: text('title'),
+  defaultPlace: text('default_place'), // если в постах место не пишут
+  kind: text('kind').notNull().default('screening'),
+  trusted: boolean('trusted').notNull().default(false), // true — сразу в афишу, иначе через админ-бот
+  organizerId: uuid('organizer_id').references(() => users.id), // от чьего имени события; null — от админа
+  enabled: boolean('enabled').notNull().default(true),
+  lastPostId: integer('last_post_id'),
+  lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  failures: integer('failures').notNull().default(0),
+  createdAt: created(),
+});
+
 // «Хочу на большом экране» — спрос для организаторов.
 export const bigScreenWants = pgTable(
   'big_screen_wants',

@@ -16,6 +16,7 @@ export const JOBS = [
   'events.moved',
   'events.spare-ticket',
   'events.big-screen',
+  'sources.poll',
   'match.rebuild',
   'series.autopause',
   'recap.month',

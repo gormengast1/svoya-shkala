@@ -28,7 +28,10 @@ export function startsAtOf(s: { date: string; time: string }): Date {
   return new Date(`${s.date}T${s.time}:00${TZ_OFFSET}`);
 }
 
-export async function importPost(db: Db, ai: Ai, userId: string, text: string, now = new Date()): Promise<ImportResult> {
+export type Parsed = Omit<ImportResult, 'draftId'>;
+
+/** Разбор поста без сохранения: правила + ИИ + поиск повторов. place — подсказка (место канала по умолчанию). */
+export async function parseAnnouncement(db: Db, ai: Ai, text: string, now = new Date(), placeHint: string | null = null): Promise<Parsed> {
   const rules = parsePost(text, now);
   let aiPost: AiPost | null = null;
   if (ai.enabled) {
@@ -39,7 +42,7 @@ export async function importPost(db: Db, ai: Ai, userId: string, text: string, n
     }
   }
   const merged = mergeAi(rules, aiPost);
-  const place = merged.place;
+  const place = merged.place ?? placeHint;
   const sessions = [];
   for (const s of merged.sessions) {
     let duplicateOf: string | null = null;
@@ -50,7 +53,7 @@ export async function importPost(db: Db, ai: Ai, userId: string, text: string, n
     }
     sessions.push({ ...s, duplicateOf });
   }
-  const parsed = {
+  return {
     place,
     kind: (aiPost?.kind as ParsedPost['kind'] | undefined) ?? rules.kind,
     price: rules.price ?? aiPost?.price ?? null,
@@ -62,6 +65,10 @@ export async function importPost(db: Db, ai: Ai, userId: string, text: string, n
     sessions,
     usedAi: aiPost != null,
   };
+}
+
+export async function importPost(db: Db, ai: Ai, userId: string, text: string, now = new Date()): Promise<ImportResult> {
+  const parsed = await parseAnnouncement(db, ai, text, now);
   const [d] = await db.insert(eventDrafts).values({ userId, text, parsed }).returning({ id: eventDrafts.id });
   return { draftId: d!.id, ...parsed };
 }

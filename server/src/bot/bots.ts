@@ -2,7 +2,8 @@ import { Bot, InlineKeyboard } from 'grammy';
 import { eq } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
-import { auditLog, datingProfiles, events, reports } from '../db/schema.ts';
+import { auditLog, datingProfiles, eventSources, events, reports } from '../db/schema.ts';
+import { normalizeChannel } from '../domain/telegramPreview.ts';
 import { inArray } from 'drizzle-orm';
 
 // Основной бот: вход в Mini App, уведомления со ссылками startapp, приём файлов импорта.
@@ -44,7 +45,7 @@ export function createMainBot(config: Config, importer?: PostImporter) {
 }
 
 // Админ-бот: модерация анкет и жалоб. Отвечает только владельцу (ADMIN_TG_ID).
-export function createAdminBot(config: Config, db: Db) {
+export function createAdminBot(config: Config, db: Db, poll?: (channel?: string) => Promise<void>) {
   const bot = new Bot(config.ADMIN_BOT_TOKEN);
   bot.use(async (ctx, next) => {
     if (ctx.from?.id !== config.ADMIN_TG_ID) return;
@@ -59,6 +60,39 @@ export function createAdminBot(config: Config, db: Db) {
     await log(`dating.${action}`, { userId });
     await ctx.editMessageReplyMarkup();
     await ctx.answerCallbackQuery(action === 'approve' ? 'Одобрено' : 'Отклонено');
+  });
+
+  // Каналы для автосбора афиши:
+  // /source @ilhom_theatre [trusted] [Место по умолчанию] · /sources · /source_off канал · /source_on канал · /poll [канал]
+  bot.command('source', async (ctx) => {
+    const [raw, ...rest] = (ctx.match ?? '').trim().split(/\s+/);
+    const channel = raw ? normalizeChannel(raw) : null;
+    if (!channel) return ctx.reply('Формат: /source @канал [trusted] [место по умолчанию]');
+    const trusted = rest[0] === 'trusted';
+    const place = (trusted ? rest.slice(1) : rest).join(' ') || null;
+    await db.insert(eventSources).values({ channel, trusted, defaultPlace: place })
+      .onConflictDoUpdate({ target: eventSources.channel, set: { trusted, defaultPlace: place, enabled: true, failures: 0 } });
+    await log('source.add', { channel, trusted, place });
+    await ctx.reply(`@${channel} добавлен${trusted ? ' — сразу в афишу' : ' — через проверку'}${place ? `, место: ${place}` : ''}. Первый сбор сейчас`);
+    if (poll) await poll(channel);
+  });
+  bot.command('sources', async (ctx) => {
+    const list = await db.query.eventSources.findMany();
+    if (!list.length) return ctx.reply('Каналов нет. Добавить: /source @канал');
+    await ctx.reply(list.map((s) => `${s.enabled ? '●' : '○'} @${s.channel}${s.trusted ? ' · доверенный' : ''}${s.defaultPlace ? ` · ${s.defaultPlace}` : ''}${s.lastCheckedAt ? ` · проверен ${s.lastCheckedAt.toISOString().slice(5, 16).replace('T', ' ')}` : ''}${s.lastError ? ` · ошибка: ${s.lastError}` : ''}`).join('\n'));
+  });
+  bot.command(['source_off', 'source_on'], async (ctx) => {
+    const channel = normalizeChannel((ctx.match ?? '').trim());
+    if (!channel) return ctx.reply('Укажите канал');
+    const on = ctx.message?.text?.startsWith('/source_on') ?? false;
+    await db.update(eventSources).set({ enabled: on, failures: 0 }).where(eq(eventSources.channel, channel));
+    await log(on ? 'source.on' : 'source.off', { channel });
+    await ctx.reply(on ? `@${channel} снова собираем` : `@${channel} выключен`);
+  });
+  bot.command('poll', async (ctx) => {
+    const channel = normalizeChannel((ctx.match ?? '').trim()) ?? undefined;
+    if (poll) await poll(channel);
+    await ctx.reply('Собираю — новые сеансы придут сюда на проверку');
   });
 
   bot.callbackQuery(/^event:(approve|reject):(.+)$/, async (ctx) => {
@@ -93,6 +127,9 @@ export function createAdminBot(config: Config, db: Db) {
         });
         if (i >= 9) break;
       }
+    },
+    async notifyText(text: string) {
+      await bot.api.sendMessage(config.ADMIN_TG_ID, text);
     },
     async askReport(reportId: string, summary: string) {
       await bot.api.sendMessage(config.ADMIN_TG_ID, `Жалоба\n${summary}`, {

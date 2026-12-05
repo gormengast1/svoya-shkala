@@ -87,6 +87,42 @@ async def main():
         await pg.click('.pf[data-s="people"] .tgb button'); await pg.wait_for_timeout(100)
         ok('«Люди» → «Назад» → Главная', await screen(pg) == 'home')
 
+        # добавление события: Люди → Добавить → Переслать → Открыть → проверить → Опубликовать
+        await pg.evaluate("hist=[];show('people',false);document.getElementById('pfSc').scrollTop=0"); await pg.wait_for_timeout(100)
+        await pg.click('.pf[data-s="people"] .addb'); await pg.wait_for_timeout(120)
+        ok('Люди → «Добавить событие»: 1', await screen(pg) == 'padd')
+        await pg.click('.pf[data-s="padd"] [data-pf="scr:pbot"]'); await pg.wait_for_timeout(120)
+        ok('Добавить → чат с ботом', await screen(pg) == 'pbot' and 'Нашёл 3 показа' in await pg.locator('.pf[data-s="pbot"]').inner_text())
+        await pg.click('.pf[data-s="pbot"] .bbtn'); await pg.wait_for_timeout(120)
+        txt = await pg.locator('.pf[data-s="pdraft"]').inner_text()
+        ok('Черновик: пометка «проверь» и повтор', 'Проверь название' in txt and 'уже в афише' in txt)
+        await pg.click('.pf[data-s="pdraft"] [data-pf="fix"] >> nth=0'); await pg.wait_for_timeout(120)
+        ok('«Проверь» снимается выбором', 'Проверь название' not in await pg.locator('.pf[data-s="pdraft"]').inner_text())
+        await pg.click('.pf[data-s="pdraft"] [data-pf="publish"]'); await pg.wait_for_timeout(150)
+        ok('Опубликовать → Люди, новые показы видны автору', await screen(pg) == 'people' and 'Асако' in await pg.locator('.pf[data-s="people"]').inner_text())
+        # домашний показ
+        await pg.click('.pf[data-s="people"] .addb'); await pg.click('.pf[data-s="padd"] [data-pf="scr:phome"]'); await pg.wait_for_timeout(120)
+        ok('Домашний показ: адрес скрыт до 3 часов', 'гости увидят' in await pg.locator('.pf[data-s="phome"]').inner_text())
+        await pg.click('.pf[data-s="phome"] [data-pf="g:t"]'); await pg.wait_for_timeout(100)
+        ok('Гость подтверждается', 'занято 2' in await pg.locator('.pf[data-s="phome"]').inner_text())
+        await pg.click('.pf[data-s="phome"] .tgb button'); await pg.wait_for_timeout(100)
+        ok('Домашний → «Назад» → Добавить', await screen(pg) == 'padd')
+        await pg.click('.pf[data-s="padd"] .tgb button'); await pg.wait_for_timeout(100)
+        ok('Добавить → «Назад» → Люди', await screen(pg) == 'people')
+        # после показа и показ с языком
+        await pg.evaluate("document.querySelector('[data-pscn=\"pafter\"]').click()"); await pg.wait_for_timeout(120)
+        txt = await pg.locator('.pf[data-s="pafter"]').inner_text()
+        ok('После показа: «был», шкала зала, «зал разделился», «вы оба были»', all(x in txt for x in ['ТЫ БЫЛ', 'ШКАЛА ЗАЛА', 'ЗАЛ РАЗДЕЛИЛСЯ', 'ВЫ ОБА БЫЛИ']))
+        await pg.click('.pf[data-s="pafter"] [data-pf="dating"]'); await pg.wait_for_timeout(120)
+        ok('«Вы оба были» → анкеты', await screen(pg) == 'dating')
+        await pg.evaluate("document.querySelector('[data-pscn=\"pevent\"]').click()"); await pg.wait_for_timeout(120)
+        txt = await pg.locator('.pf[data-s="pevent"]').inner_text()
+        ok('Показ: язык и «лишний билет»', 'язык оригинала' in txt and 'лишний билет' in txt)
+        # спрос «хочу на большом экране»
+        await pg.evaluate("hist=[];show('people',false)"); await pg.wait_for_timeout(100)
+        bb = pg.locator('.pf[data-s="people"] [data-pf="big"]'); await bb.scroll_into_view_if_needed(); await bb.click(); await pg.wait_for_timeout(120)
+        ok('«Хочу на большом экране»: счётчик растёт', '43 человек' in await pg.locator('.pf[data-s="people"]').inner_text())
+
         # состояния из боковой панели + снимки в обеих темах
         states = ['normal', 'noprofile', 'moderation', 'limit', 'nobody', 'blocked', 'empty']
         expect = {'normal': 'Смотреть 9 анкет', 'noprofile': 'Создать анкету', 'moderation': 'анкету проверяют', 'limit': 'на сегодня всё',
@@ -101,7 +137,7 @@ async def main():
             ok(f'Состояние {s}', expect[s] in t)
             if s in ('normal', 'empty', 'limit'):
                 await pg2.evaluate("document.getElementById('ph').scrollIntoView()")
-                el = pg2.locator('#ph'); path = SHOTS + f'/st_{s}.png'
+                el = pg2.locator('#ph'); path = fSHOTS + f'/st_{s}.png'
                 await el.screenshot(path=path); shots.append(path)
         # тёмная тема
         await pg2.evaluate("document.getElementById('td').click()"); await pg2.evaluate("document.querySelector('[data-pstate=\"normal\"]').click()"); await pg2.wait_for_timeout(150)
@@ -111,6 +147,10 @@ async def main():
         await pg2.locator('#ph').screenshot(path=SHOTS + '/st_dark2.png')
         await pg2.evaluate("document.getElementById('tl').click();show('pevent',false)"); await pg2.wait_for_timeout(150)
         await pg2.locator('#ph').screenshot(path=SHOTS + '/st_event.png')
+        for sc in ['pbot', 'pdraft', 'phome', 'pafter']:
+            await pg2.evaluate("(sc) => { if (sc === 'pbot') document.querySelector('[data-pscn=pbot]').click(); else show(sc, false); }", sc)
+            await pg2.wait_for_timeout(150)
+            await pg2.locator('#ph').screenshot(path=SHOTS + f'/st_{sc}.png')
         await b.close()
     passed = sum(1 for c in res['checks'] if c[1])
     for n, c, e in res['checks']:

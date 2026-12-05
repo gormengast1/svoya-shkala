@@ -89,6 +89,7 @@ const css=`.pf{--tomato:#FF5A3C;--lilac:#8C7CFF;--butter:#FFD24A;--lime:#C6F36B;
 .pf .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .pf .mp{width:40px;height:60px;flex:none;border-radius:6px;overflow:hidden;border:1.5px solid var(--tx)}
 .pf .mp .pst{box-shadow:none;border-radius:0}
+.pf .pst{position:relative;overflow:hidden;width:100%;height:100%;display:block}.pf .pst svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pf .go{flex:none;height:36px;min-width:64px;padding:0 12px;border-radius:999px;border:1.5px solid var(--tx);background:var(--sf);font-size:12px}
 .pf .go.on{background:var(--lime);color:var(--on)}
 .pf .av{width:36px;height:36px;border-radius:18px;background:var(--rs);display:grid;place-items:center;font:700 13px Oswald,sans-serif;flex:none}
@@ -158,23 +159,26 @@ function feed(){
  const gk=goingKeys[0];
  const datingOK=['normal','limit','blocked'].includes(pstate);
  let h=`<div><span class="lb">СУББОТА · 5 ДЕКАБРЯ</span><h1 class="D h1">ЛЮДИ</h1></div>
- <div class="chips"><button class="ch on" data-pf="chip:top">Всё</button><button class="ch" data-pf="chip:pfShows">Показы</button><button class="ch" data-pf="chip:pfBooks">Книги</button><button class="ch" data-pf="chip:pfDat">Знакомства</button></div>`;
+ <button class="addb" data-pf="scr:padd">${ic('plus',18)} Добавить событие</button><div class="chips"><button class="ch on" data-pf="chip:top">Всё</button><button class="ch" data-pf="chip:pfShows">Показы</button><button class="ch" data-pf="chip:pfBooks">Книги</button><button class="ch" data-pf="chip:pfDat">Знакомства</button></div>`;
  if(empty){h+=`<div class="cd" style="background:var(--butter);color:var(--on)"><span class="lb" style="color:var(--on)">С ЧЕГО НАЧАТЬ</span><div class="D h2" style="margin:6px 0">ПОКА ЗДЕСЬ ТИХО</div><div class="sm">Здесь появятся показы, книжные встречи, друзья и знакомства. Начните с одного.</div><div style="display:flex;gap:8px;margin-top:12px"><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="ev:drive">Ближайший показ</button><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Анкета: фраза, «о себе», четыре любимых">Создать анкету</button></div></div>`;return h+dcard()}
  if(gk){const e=EV[gk];h+=`<button class="cd" data-pf="ev:${gk}" style="background:var(--butter);color:var(--on);display:flex;gap:14px;text-align:left"><span class="mp" style="width:72px;height:108px">${poster(e.f)}</span><span style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="lb" style="color:var(--on)">ТЫ ИДЁШЬ · ${kesc(e.when.toUpperCase())}</span><span class="D h2">${kesc(e.t)}</span><span class="sm">${kesc(e.place)} · ${e.going} идут · ${e.sim} с похожим вкусом</span><span style="display:flex;gap:6px;align-items:center;font-weight:700;margin-top:auto">${ic('ticket',16)} Билет</span></span></button>`;
   if(datingOK){const list=MINI.slice(0,pstate==='blocked'?2:3);h+=`<div><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb">ИДЁТЕ ВМЕСТЕ? · ${kesc(e.t.toUpperCase())}</span><span class="sm t3">${list.length} из ${e.going}</span></div><div class="strip" style="margin-top:8px">${list.map(mini).join('')}</div>${pstate==='blocked'?'<div class="sm t3" style="margin-top:6px">1 человек скрыт: вы заблокировали друг друга</div>':''}</div>`}}
- h+=`<span class="lb" id="pfShows">БЛИЖАЙШИЕ ПОКАЗЫ</span><div>${['cure','day','mood','drive'].filter(k=>k!==gk).slice(0,3).map(evRow).join('')}</div>`;
+ h+=`<span class="lb" id="pfShows">БЛИЖАЙШИЕ ПОКАЗЫ</span><div>${[...['cure','day','mood','drive'].filter(k=>k!==gk).slice(0,3),...(typeof pubDone!=='undefined'&&pubDone?['asako','happy']:[])].map(evRow).join('')}</div>${typeof pubDone!=='undefined'&&pubDone?'<div class="sm t3">«Асако» и «Счастливый час» — на проверке, видны только тебе</div>':''}`;
+ h+=`<div class="cd" style="background:var(--lilac);color:var(--on)"><span class="lb" style="color:var(--on)">ХОЧУ НА БОЛЬШОМ ЭКРАНЕ</span><div style="display:flex;gap:12px;align-items:center;margin-top:8px"><span class="mp">${poster(['Сталкер','1979','#3a4a2a','#e8e0c0','field'])}</span><span style="flex:1"><span class="D h2" style="display:block">СТАЛКЕР</span><span class="sm">${bigN} человек хотят посмотреть в зале — организаторы видят спрос</span></span></div><button class="go${bigMe?' on':''}" data-pf="big" style="margin-top:10px">${bigMe?'Я тоже ✓':'Я тоже'}</button></div>`;
  h+=`<span class="lb" id="pfBooks">КНИЖНЫЕ ВСТРЕЧИ</span><div>${['norw','pale'].map(evRow).join('')}</div>`;
  h+=`<span class="lb">ДРУЗЬЯ ЗА НЕДЕЛЮ</span><div>${FR.map(f=>`<div class="row"><span class="av">${f[0]}</span><span style="flex:1;min-width:0"><span class="ell">${kesc(f[2])}</span><span class="sm t3">${f[1]} · ${'★'.repeat(f[3])}</span></span><span class="mp" style="width:32px;height:48px">${poster(f[4])}</span></div>`).join('')}</div>`;
  h+=`<span class="lb">ЗНАКОМСТВА</span>`+dcard();
- h+=`<button class="note" data-pf="toast:Организаторы создают показ сами, остальные пишут админ-боту" style="border:0;text-align:left">${ic('plus',16)} Предложить показ или встречу</button>`;
+ h+=`<button class="note" data-pf="scr:padd" style="border:0;text-align:left">${ic('plus',16)} Добавить показ или встречу — можно просто переслать анонс боту</button>`;
  return h}
 function evScreen(k){const e=EV[k],isBook=!!e.host,g=!!going[k];
+ const langs=(e.langs||[]).map(l=>`<span class="tg2">${{original:'язык оригинала',subtitles:'русские субтитры',uz:'на узбекском',ru:'на русском'}[l]}</span>`).join('');
+ const extra=(g&&!isBook?`<button class="note" data-pf="toast:Отправили 20 людям с похожим вкусом, у кого фильм в «Хочу»" style="border:1.5px dashed var(--ln);text-align:left">${ic('ticket',16)} Есть лишний билет? Отдадим тем, кто хочет этот фильм</button>`:'')+(isBook&&e.pct?`<div class="note"><b>Успеваешь к встрече:</b> осталось 140 стр. — по 18 стр. в день до ${kesc(e.when.split(' · ')[0])}</div>`:'');
  let who;
  if(!g)who=`<div class="note"><b>${e.going} идут</b>, из них ${e.sim} с похожим вкусом.<br><span class="t2">Кто именно — увидишь, когда нажмёшь «Иду». Так тебя тоже видят только те, кто идёт.</span></div>`;
  else if(isBook)who=`<div class="note"><b>${e.going} идут</b> · ${e.host}<div class="bar"><i style="width:${e.pct||0}%"></i></div><span class="sm t2">${e.pct?`прочитано ${e.pct}% — до встречи успеваешь`:'книга в «Хочу» — начни сегодня'}</span></div>`;
  else who=`<div class="cd" style="background:#22396f;color:#f3f6ff;border-color:var(--tx)"><span class="lb" style="color:#c9d6ff">ИДЁТЕ ВМЕСТЕ?</span><div style="display:flex;align-items:center;gap:12px;margin-top:8px"><span class="lock"><span>${ic('lock',14)}</span><span>${ic('lock',14)}</span><span>${ic('lock',14)}</span></span><span class="sm" style="flex:1">${pstate==='noprofile'||pstate==='moderation'||pstate==='empty'?'анкеты видны, когда твоя анкета открыта':'3 анкеты с похожим вкусом идут на этот показ'}</span></div><button class="go" data-pf="${pstate==='noprofile'||pstate==='empty'?'toast:Анкета: фраза, «о себе», четыре любимых':pstate==='moderation'?'toast:Анкету проверяют, обычно до суток':'dating'}" style="margin-top:12px;background:#3fe08a;color:#0e3b22;border:0;font-weight:700">${pstate==='noprofile'||pstate==='empty'?'Создать анкету':pstate==='moderation'?'Анкета на проверке':'Смотреть анкеты'}</button></div>`;
- return `<div class="hero">${poster(e.f)}</div><span class="lb">${e.kind.toUpperCase()}</span><h1 class="D h1" style="margin-top:-8px">${kesc(e.t)}</h1><span class="sm t2">${kesc(e.mine)}</span>
- <div class="meta"><div><span class="lb">КОГДА</span><br>${kesc(e.when)}</div><div><span class="lb">ГДЕ</span><br>${kesc(e.place)}</div><div><span class="lb">ЦЕНА</span><br>${kesc(e.price)}</div><div><span class="lb">МЕСТА</span><br>${kesc(e.seats)}</div></div>${who}`}
+ return `<div class="hero">${poster(e.f)}</div>${langs?`<div style="display:flex;gap:6px;flex-wrap:wrap">${langs}</div>`:''}<span class="lb">${e.kind.toUpperCase()}</span><h1 class="D h1" style="margin-top:-8px">${kesc(e.t)}</h1><span class="sm t2">${kesc(e.mine)}</span>
+ <div class="meta"><div><span class="lb">КОГДА</span><br>${kesc(e.when)}</div><div><span class="lb">ГДЕ</span><br>${kesc(e.place)}</div><div><span class="lb">ЦЕНА</span><br>${kesc(e.price)}</div><div><span class="lb">МЕСТА</span><br>${kesc(e.seats)}</div></div>${who}${extra}`}
 
 const sec=document.createElement('section');sec.className='scr pf';sec.dataset.s='people';sec.dataset.t='any';
 const sec2=document.createElement('section');sec2.className='scr pf';sec2.dataset.s='pevent';sec2.dataset.t='any';
@@ -212,6 +216,83 @@ if(side){const old8=side.querySelector('[data-jump="people"]');if(old8)old8.remo
   if(k==='ld'){pstate='normal';kdReset();return show('dating',false)}
   pstate=k;going=k==='empty'?{}:{drive:true};render();document.getElementById('pfSc').scrollTop=0;show('people',false)});
 }
+
+/* ---------- добавление событий и фишки (docs/events.md) ---------- */
+let bigN=42,bigMe=false,pubDone=false,draftFix=false,guests={t:false,m:true,n:false};
+const css2=`.pf .addb{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border-radius:16px;border:1.5px solid var(--tx);background:var(--lime);color:var(--on);font-weight:700}
+.pf .tg2{display:inline-flex;height:24px;align-items:center;padding:0 10px;border-radius:999px;background:var(--rs);font-size:11px}
+.pf .opt{display:flex;gap:12px;align-items:flex-start;text-align:left;border-radius:20px;border:1.5px solid var(--tx);padding:14px;background:var(--sf)}
+.pf .opt .ico{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;flex:none;border:1.5px solid var(--tx)}
+.pf .chat{background:#9db8d6;margin:-16px -16px 0;padding:16px;display:flex;flex-direction:column;gap:10px;min-height:560px}
+.pf.dk .chat{background:#0e1621}
+.pf .bub{max-width:86%;background:#fff;color:#161615;border-radius:14px 14px 14px 4px;padding:8px 10px;font:13px/1.4 system-ui,sans-serif;white-space:pre-line}
+.pf.dk .bub{background:#182533;color:#f2f2f2}
+.pf .bub.me{align-self:flex-end;background:#e2ffc7;border-radius:14px 14px 4px 14px}.pf.dk .bub.me{background:#2b5278}
+.pf .fwd{font-size:12px;color:#3a7bd5;margin-bottom:4px}
+.pf .bbtn{align-self:flex-start;margin-top:-4px;min-height:40px;padding:0 14px;border-radius:10px;border:0;background:rgba(255,255,255,.75);color:#2a5a9a;font:600 13px system-ui,sans-serif}
+.pf .fl{display:flex;flex-direction:column;gap:4px;background:var(--sf);border:1.5px solid var(--ln);border-radius:16px;padding:10px 12px}
+.pf .flag{background:var(--butter);color:var(--on);border-radius:12px;padding:8px 10px;font-size:12px;margin-top:6px}
+.pf .flag button{margin:6px 6px 0 0;min-height:36px;padding:0 10px;border-radius:999px;border:1.5px solid var(--on);background:transparent;font-size:12px}
+.pf .dup{opacity:.55}
+.pf .big{font:700 56px/1 Oswald,sans-serif}
+.pf .hb{display:flex;align-items:flex-end;gap:4px;height:70px}.pf .hb i{flex:1;background:var(--tomato);border-radius:4px 4px 0 0}`;
+const st2=document.createElement('style');st2.textContent=css2;document.head.appendChild(st2);
+EV.asako={t:'Асако',f:['Асако','2018','#e9d8c8','#2a2a2a','pair'],place:'Ilhom, фойе',when:'чт, 8 янв · 19:30',price:'45 000 сум',seats:'40 мест',going:3,sim:1,mine:'в «Хочу»',kind:'Показ',langs:['original','subtitles']};
+EV.happy={t:'Счастливый час',f:['Счастливый час','2015','#2a3a5a','#f0e6d0','city'],place:'Ilhom, фойе',when:'чт, 15 янв · 19:30',price:'45 000 сум',seats:'40 мест',going:1,sim:1,mine:'ещё не смотрел',kind:'Показ',langs:['original','subtitles']};
+EV.drive.langs=['original','subtitles'];EV.mood.langs=['original','subtitles'];
+const POST='Хамагути в Ilhom: 8 января в 19:30 — «Асако», 15 января в 19:30 — «Счастливый час», 22 января в 19:30 — «Зло не существует». Язык оригинала, русские субтитры. 45 000 сум за вечер.';
+const mk=(id)=>{const x=document.createElement('section');x.className='scr pf';x.dataset.s=id;x.dataset.t='any';ph.insertBefore(x,ph.querySelector('.hs'));return x};
+const S={padd:mk('padd'),pbot:mk('pbot'),pdraft:mk('pdraft'),phome:mk('phome'),pafter:mk('pafter')};
+const mb=(btns)=>`<div class="mb">${btns}</div>`;
+function draw(){
+ const dk=typeof theme!=='undefined'&&theme==='dark';Object.values(S).forEach(x=>x.classList.toggle('dk',dk));
+ S.padd.innerHTML=`<div class="w">${tgbar('people','Новое событие')}<div class="sc"><div><span class="lb">ДОБАВИТЬ</span><h1 class="D h1">ПОКАЗ ИЛИ ВСТРЕЧУ</h1></div>
+ <button class="opt" data-pf="scr:pbot"><span class="ico" style="background:var(--lime)">${ic('people')}</span><span><b>Переслать анонс боту</b><br><span class="sm t2">Перешли пост из канала в @kinokubrik_bot — соберём афишу на все сеансы сразу. Даты, время, цену и запись найдём сами.</span></span></button>
+ <button class="opt" data-pf="toast:Форма: фильм или книга из поиска, место из недавних, дата, цена, места. Повтор «каждую неделю» — серия"><span class="ico" style="background:var(--butter)">${ic('plus')}</span><span><b>Заполнить форму</b><br><span class="sm t2">Один показ или серия «каждую среду, 8 недель». Поля из прошлого события подставятся сами.</span></span></button>
+ <button class="opt" data-pf="scr:phome"><span class="ico" style="background:var(--lilac)">${ic('home')}</span><span><b>Домашний показ</b><br><span class="sm t2">Закрыто, по ссылке. Гостей подтверждаешь ты, адрес они увидят за 3 часа до начала.</span></span></button>
+ <div class="note">Проверенные организаторы публикуют сразу. Остальные события смотрит админ — обычно в течение часа.</div></div>${nav}</div>`;
+ S.pbot.innerHTML=`<div class="w">${tgbar('padd','Кинокубрик')}<div class="sc"><div class="chat">
+ <div class="bub me"><div class="fwd">Переслано из Ilhom Theatre</div>${kesc(POST)}</div>
+ <div class="bub">Нашёл 3 показа · Ilhom · 08.01–22.01
+45 000 сум · язык оригинала, субтитры
+проверь: 1 — название
+уже есть в афише: 1 — не задвоим
+Проверь и опубликуй:</div>
+ <button class="bbtn" data-pf="scr:pdraft">Открыть</button></div></div>${nav}</div>`;
+ const row=(k,t,d,flag,dup)=>`<div class="row${dup?' dup':''}" style="align-items:flex-start"><span class="mp">${poster(EV[k]?EV[k].f:['Зло не существует','2023','#d8e0d0','#1d2a24','field'])}</span><span style="flex:1;min-width:0"><span style="font-weight:700">${kesc(t)}</span><br><span class="sm t2">${d}</span>${dup?'<br><span class="sm">уже в афише — добавим источник, второе событие не создаём</span>':''}${flag&&!draftFix?`<div class="flag">Проверь название: правила прочитали «Счастливый час», ИИ — «Happy Hour»<br><button data-pf="fix">Счастливый час</button><button data-pf="fix">Happy Hour</button></div>`:''}</span></div>`;
+ S.pdraft.innerHTML=`<div class="w">${tgbar('pbot','Черновик')}<div class="sc"><div><span class="lb">ИЗ ПОСТА · 3 ПОКАЗА</span><h1 class="D h1">ХАМАГУТИ В ILHOM</h1></div>
+ <div class="meta"><div class="fl"><span class="lb">МЕСТО</span>Ilhom, фойе</div><div class="fl"><span class="lb">ЦЕНА</span>45 000 сум</div><div class="fl"><span class="lb">ЯЗЫК</span>оригинал, субтитры</div><div class="fl"><span class="lb">ЗАПИСЬ</span>не указана</div></div>
+ <div>${row('asako','Асако','чт, 8 января · 19:30',false,false)}${row('happy','Счастливый час','чт, 15 января · 19:30',true,false)}${row('zlo','Зло не существует','чт, 22 января · 19:30',false,true)}</div>
+ <div class="note sm">Разбор: правила + ИИ. Правила находят даты, время и цену; ИИ не может их переписать — только пометить «проверь».</div></div>
+ ${mb(`<button class="s" data-pf="toast:Черновик удалён">Удалить</button><button class="p" data-pf="publish">Опубликовать 2</button>`)}</div>`;
+ const gst=(k,n,a)=>`<div class="row"><span class="av">${a}</span><span style="flex:1"><b>${n}</b><br><span class="sm t3">${guests[k]?'подтверждён — увидит адрес за 3 часа':'ждёт подтверждения'}</span></span>${guests[k]?`<button class="go on" data-pf="g:${k}">✓</button>`:`<button class="go" data-pf="g:${k}">Принять</button>`}</div>`;
+ S.phome.innerHTML=`<div class="w">${tgbar('padd','Домашний показ')}<div class="sc"><div class="hero" style="height:200px">${poster(['Сталкер','1979','#3a4a2a','#e8e0c0','field'])}</div><span class="lb">ДОМАШНИЙ ПОКАЗ · ЗАКРЫТО</span><h1 class="D h1" style="margin-top:-8px">СТАЛКЕР У МЕНЯ</h1>
+ <div class="meta"><div><span class="lb">КОГДА</span><br>сб, 20 дек · 19:00</div><div><span class="lb">МЕСТ</span><br>6, занято ${Object.values(guests).filter(Boolean).length}</div><div style="grid-column:span 2"><span class="lb">АДРЕС</span><br>${ic('lock',14)} Юнусабад, 11-й квартал — гости увидят в 16:00 в день показа</div></div>
+ <button class="opt" data-pf="toast:Ссылка скопирована: по ней не найти показ в афише — только по приглашению"><span class="ico" style="background:var(--lime)">${ic('ticket')}</span><span><b>Ссылка-приглашение</b><br><span class="sm t2">t.me/kinokubrik_bot?startapp=join_…</span></span></button>
+ <span class="lb">ГОСТИ</span><div>${gst('t','Тимур','Т')}${gst('m','Мадина','М')}${gst('n','Нигора','Н')}</div></div>${nav}</div>`;
+ S.pafter.innerHTML=`<div class="w">${tgbar('people','После показа')}<div class="sc"><span class="lb">ВЧЕРА · MAGIC CINEMA</span><h1 class="D h1">ЛЮБОВНОЕ НАСТРОЕНИЕ</h1>
+ <div class="cd" style="background:var(--lime);color:var(--on)"><span class="lb" style="color:var(--on)">ТЫ БЫЛ ✓ · ОТМЕТКА ПО QR</span><div style="margin:6px 0 10px">Записать в дневник: 16 декабря, Magic Cinema, «в зале»</div><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Записано · 5 — выше 94% твоих">Оценить и записать</button></div>
+ <div class="cd" style="background:var(--sf)"><span class="lb">ШКАЛА ЗАЛА · 19 ОТМЕТИЛИСЬ</span><div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="big">4,4</span><span class="sm t2">зал оценил выше всех зрителей Кинокубрика (3,9) на 0,5</span></div><div class="hb" style="margin-top:10px">${[1,1,0,2,1,3,2,4,5,7].map(v=>`<i style="height:${8+v*9}%"></i>`).join('')}</div><div style="display:flex;justify-content:space-between" class="sm t3"><span>0,5</span><span>5</span></div></div>
+ <div class="cd" style="background:var(--butter);color:var(--on)"><span class="lb" style="color:var(--on)">ЗАЛ РАЗДЕЛИЛСЯ</span><div style="margin:6px 0 10px">7 поставили 5, а 4 — не выше 2. Обсуждение открыто сутки — только для тех, кто был.</div><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Обсуждение: 11 сообщений">Обсудить</button></div>
+ <button class="cd" data-pf="dating" style="background:#22396f;color:#f3f6ff;text-align:left"><span class="lb" style="color:#c9d6ff">ВЫ ОБА БЫЛИ</span><br>2 человека с открытой анкетой тоже отметились — «вы оба были на «Любовном настроении» сильнее, чем «оба нажали Иду»</button></div>${nav}</div>`;
+}
+ph.addEventListener('click',ev=>{const b=ev.target.closest('.pf [data-pf]');if(!b)return;const a=b.dataset.pf;
+ if(a.startsWith('scr:')){draw();const id=a.slice(4);S[id].querySelector('.sc').scrollTop=0;return show(id)}
+ if(a==='fix'){draftFix=true;draw();return say('Название: «'+b.textContent+'»')}
+ if(a==='publish'){pubDone=true;hist=[];render();show('people',false);return say('На проверке у админа — обычно в течение часа. 1 показ уже был в афише — не задвоили')}
+ if(a==='big'){bigMe=!bigMe;bigN+=bigMe?1:-1;render();return say(bigMe?'Сообщим, как только «Сталкер» появится в зале':'Убрали')}
+ if(a.startsWith('g:')){const k=a.slice(2);guests[k]=!guests[k];draw();return say(guests[k]?'Гость подтверждён — адрес откроется за 3 часа':'Убрали из гостей')}
+ if(['padd','pbot','pdraft','phome','pafter'].includes(a)){draw();return show(a,false)}
+});
+const _show2=window.show;window.show=function(s,p){if(S[s])draw();return _show2(s,p)};
+['tl','td'].forEach(id=>{const b=document.getElementById(id);if(b)b.addEventListener('click',()=>draw())});
+if(side){const box2=document.createElement('div');box2.style.cssText='display:flex;flex-direction:column;gap:10px';
+ box2.innerHTML='<p style="margin-top:8px"><b>События</b></p>'+[['pbot','16. Переслать анонс → афиша'],['phome','17. Домашний показ'],['pafter','18. После показа'],['pevent','19. Показ: язык и лишний билет']].map(([k,t])=>`<button data-pscn="${k}">${t}</button>`).join('');
+ side.appendChild(box2);
+ box2.addEventListener('click',e=>{const b=e.target.closest('[data-pscn]');if(!b)return;hist=[];pstate='normal';going={drive:true};const k=b.dataset.pscn;
+  if(k==='pevent'){curEv='drive';render();return show('pevent',false)}
+  draw();show(k,false)});}
+
 render();
 }
 }

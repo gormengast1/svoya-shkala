@@ -4,7 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 // Провайдер — Claude; сменить можно здесь, не трогая остальной код.
 // Провайдеру уходят названия и оценки, без имён, фото и переписки. Тексты запросов не храним.
 
-export type AiFeature = 'advisor' | 'describe-search' | 'portrait' | 'translate';
+export type AiFeature = 'advisor' | 'describe-search' | 'portrait' | 'translate' | 'event-parse';
 
 export interface AiUsage {
   feature: AiFeature;
@@ -22,6 +22,9 @@ const SYSTEM: Record<AiFeature, string> = {
     'Если не уверен — меньше вариантов. Ничего, кроме JSON.',
   portrait:
     'Опиши вкус человека одним абзацем по его оценкам. У каждого утверждения — 1–2 фильма-доказательства из данных. Без комплиментов и общих слов.',
+  'event-parse':
+    'Это анонс показа фильма, книжной встречи или разговора в Ташкенте. Верни JSON {"place":"","kind":"screening|book|talk","price":0,"langs":[],"sessions":[{"date":"YYYY-MM-DD","time":"HH:MM","title":""}]}. ' +
+    'Каждый сеанс отдельно. Год выбирай ближайший к дате поста. Название — как в тексте, без кавычек и года. Не выдумывай: чего нет в тексте — не пиши. Ничего, кроме JSON.',
   translate:
     'Переведи описание фильма или книги на узбекский. Верни JSON {"latn":"","cyrl":""} — латиница и кириллица. Имена и названия не переводи, если у них нет принятого узбекского варианта.',
 };

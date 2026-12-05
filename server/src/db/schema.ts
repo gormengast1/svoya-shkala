@@ -261,9 +261,41 @@ export const events = pgTable('events', {
   price: text('price'),
   ticketUrl: text('ticket_url'),
   seats: integer('seats'),
-  status: text('status').notNull().default('published'), // draft | published | cancelled | past
+  status: text('status').notNull().default('published'), // draft | review | published | cancelled | past
+  visibility: text('visibility').notNull().default('public'), // public | invite (домашний показ)
+  inviteToken: text('invite_token').unique(),
+  homeAddress: text('home_address'), // только для домашнего показа; гостям — за 3 часа
+  hall: text('hall'),
+  langs: text('langs').array().notNull().default([]), // ru | uz | en | original | subtitles
+  durationMin: integer('duration_min'),
+  registration: text('registration'), // link | phone
+  seriesId: uuid('series_id'),
+  dedupKey: text('dedup_key'),
+  sources: jsonb('sources').notNull().default([]), // откуда пришёл анонс: [{by, at, text?}]
+  movedFrom: timestamp('moved_from', { withTimezone: true }),
+  checkinSecret: text('checkin_secret'),
   createdAt: created(),
 });
+
+// Черновик из пересланного поста: разбор хранится, пока человек не опубликует или не удалит.
+export const eventDrafts = pgTable('event_drafts', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+  parsed: jsonb('parsed').notNull(),
+  createdAt: created(),
+});
+
+// «Хочу на большом экране» — спрос для организаторов.
+export const bigScreenWants = pgTable(
+  'big_screen_wants',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    workId: uuid('work_id').notNull().references(() => works.id, { onDelete: 'cascade' }),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.workId] })],
+);
 
 export const eventRsvps = pgTable(
   'event_rsvps',
@@ -271,6 +303,8 @@ export const eventRsvps = pgTable(
     eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     status: rsvpEnum('status').notNull(),
+    confirmed: boolean('confirmed').notNull().default(true), // домашний показ: хозяин подтверждает гостя
+    checkedInAt: timestamp('checked_in_at', { withTimezone: true }), // «был» по QR
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.eventId, t.userId] })],

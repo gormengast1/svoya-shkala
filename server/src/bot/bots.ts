@@ -2,10 +2,13 @@ import { Bot, InlineKeyboard } from 'grammy';
 import { eq } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
-import { auditLog, datingProfiles, reports } from '../db/schema.ts';
+import { auditLog, datingProfiles, events, reports } from '../db/schema.ts';
+import { inArray } from 'drizzle-orm';
 
 // Основной бот: вход в Mini App, уведомления со ссылками startapp, приём файлов импорта.
-export function createMainBot(config: Config) {
+export type PostImporter = (tgId: number, text: string) => Promise<{ text: string; draftId: string | null }>;
+
+export function createMainBot(config: Config, importer?: PostImporter) {
   const bot = new Bot(config.BOT_TOKEN);
   const open = (startParam?: string) =>
     new InlineKeyboard().webApp('Открыть', startParam ? `${config.MINI_APP_URL}?startapp=${startParam}` : config.MINI_APP_URL);
@@ -19,9 +22,17 @@ export function createMainBot(config: Config) {
     ctx.reply('Чтобы перенести историю, открой «Импорт» в приложении и выбери этот файл', { reply_markup: open('import') }),
   );
 
-  bot.on('message:text', (ctx) =>
-    ctx.reply('Я присылаю новые серии, показы и итоги. Всё остальное — в приложении', { reply_markup: open() }),
-  );
+  // Пересланный пост или вставленный анонс → черновики событий (docs/events.md).
+  const looksLikeAnnounce = (t: string) => /«[^»]+»|—\s*[A-Z]/.test(t) && /\d{1,2}:\d{2}|\d\s*[ap]\.?m/i.test(t);
+  bot.on(['message:text', 'message:caption'], async (ctx) => {
+    const text = ctx.message.text ?? ctx.message.caption ?? '';
+    const forwarded = Boolean(ctx.message.forward_origin);
+    if (importer && ctx.from && (forwarded || looksLikeAnnounce(text))) {
+      const r = await importer(ctx.from.id, text);
+      return ctx.reply(r.text, { reply_markup: r.draftId ? open(`draft_${r.draftId}`) : open('event-new') });
+    }
+    return ctx.reply('Я присылаю новые серии, показы и итоги. Перешли мне анонс показа — соберу афишу. Всё остальное — в приложении', { reply_markup: open() });
+  });
 
   return {
     bot,
@@ -50,6 +61,15 @@ export function createAdminBot(config: Config, db: Db) {
     await ctx.answerCallbackQuery(action === 'approve' ? 'Одобрено' : 'Отклонено');
   });
 
+  bot.callbackQuery(/^event:(approve|reject):(.+)$/, async (ctx) => {
+    const [, action, ids] = ctx.match;
+    const list = ids!.split(',');
+    await db.update(events).set({ status: action === 'approve' ? 'published' : 'cancelled' }).where(inArray(events.id, list));
+    await log(`event.${action}`, { ids: list });
+    await ctx.editMessageReplyMarkup();
+    await ctx.answerCallbackQuery(action === 'approve' ? 'В афише' : 'Отклонено');
+  });
+
   bot.callbackQuery(/^report:(close|act):(.+)$/, async (ctx) => {
     const [, action, reportId] = ctx.match;
     await db.update(reports).set({ status: action === 'act' ? 'acted' : 'closed' }).where(eq(reports.id, reportId!));
@@ -64,6 +84,15 @@ export function createAdminBot(config: Config, db: Db) {
       await bot.api.sendMessage(config.ADMIN_TG_ID, `Новая анкета\n${summary}`, {
         reply_markup: new InlineKeyboard().text('Одобрить', `dating:approve:${userId}`).text('Отклонить', `dating:reject:${userId}`),
       });
+    },
+    async askEvents(ids: string[], summary: string) {
+      // callback_data до 64 байт: одобряем пачкой по первым двум id, остальное — по одному
+      for (let i = 0; i < ids.length; i += 1) {
+        await bot.api.sendMessage(config.ADMIN_TG_ID, i === 0 ? `События на проверку\n${summary}` : `+ ещё сеанс ${i + 1}`, {
+          reply_markup: new InlineKeyboard().text('Одобрить', `event:approve:${ids[i]}`).text('Отклонить', `event:reject:${ids[i]}`),
+        });
+        if (i >= 9) break;
+      }
     },
     async askReport(reportId: string, summary: string) {
       await bot.api.sendMessage(config.ADMIN_TG_ID, `Жалоба\n${summary}`, {

@@ -8,6 +8,9 @@ import { createTmdb } from './services/tmdb.ts';
 import { createAi } from './services/ai.ts';
 import { createAdminBot, createMainBot } from './bot/bots.ts';
 import { buildApp } from './app.ts';
+import { eq } from 'drizzle-orm';
+import { users } from './db/schema.ts';
+import { botSummary, importPost } from './services/eventImport.ts';
 
 // Один процесс: API, оба бота (вебхуки) и фоновые задачи.
 const config = loadConfig();
@@ -18,7 +21,12 @@ const ai = createAi(config.ANTHROPIC_API_KEY, config.AI_MODEL, (u) => {
   // считаем расход ИИ без текста запросов
   void db.insert(aiCalls).values(u).catch(() => {});
 });
-const main = createMainBot(config);
+const main = createMainBot(config, async (tgId, text) => {
+  const u = await db.query.users.findFirst({ where: eq(users.tgId, tgId) });
+  if (!u) return { text: 'Сначала открой приложение один раз — потом пересылай анонсы', draftId: null };
+  const r = await importPost(db, ai, u.id, text);
+  return { text: botSummary(r) + '\nПроверь и опубликуй:', draftId: r.sessions.length ? r.draftId : null };
+});
 const admin = createAdminBot(config, db);
 await Promise.all([main.bot.init(), admin.bot.init()]);
 

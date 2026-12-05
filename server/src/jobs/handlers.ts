@@ -7,6 +7,7 @@ import { datingProfiles, entries, events, importRows, imports, reports, reviews,
 import { bestMatch } from '../import/matching.ts';
 import type { ImportedFilm } from '../import/letterboxd.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
+import { spareTicketAudience } from '../domain/eventLifecycle.ts';
 
 interface Ctx {
   db: Db;
@@ -158,6 +159,52 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
     const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
     const tg = await tgIdOf(str(userId));
     if (ev && tg) await bot.notify(tg, `Был на «${ev.title}»? Оцени — запись встанет в дневник с пометкой «в зале»`, `event-${ev.id}-after`);
+  });
+
+  // ── События: проверка, перенос/отмена, лишний билет, «хочу на большом экране» ──
+  const when = (d: Date) => d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
+
+  await jobs.work('events.review', async ({ eventIds, by }) => {
+    const ids = (eventIds as string[]) ?? [];
+    const first = ids[0] ? await db.query.events.findFirst({ where: eq(events.id, ids[0]) }) : null;
+    const u = await db.query.users.findFirst({ where: eq(users.id, str(by)) });
+    if (first) await admin.askEvents(ids, `${u?.name ?? '?'}: ${ids.length} × ${first.place}\nпервый: «${first.title}», ${when(first.startsAt)}`);
+  });
+
+  await jobs.work('events.moved', async ({ eventId, kind }) => {
+    const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
+    if (!ev) return;
+    const going = await db.execute<{ tg_id: number }>(sql`select u.tg_id from event_rsvps r join users u on u.id = r.user_id where r.event_id = ${ev.id} and r.status = 'going'`);
+    const text = kind === 'cancelled'
+      ? `Отменили: «${ev.title}», ${ev.place}. Жаль — посмотри другие показы в «Людях»`
+      : `Перенесли: «${ev.title}» теперь ${when(ev.startsAt)}, ${ev.place}. Твоё «Иду» сохранилось`;
+    for (const r of going.rows) await bot.notify(r.tg_id, text, kind === 'cancelled' ? 'people' : `event-${ev.id}`);
+  });
+
+  await jobs.work('events.spare-ticket', async ({ eventId, from, count }) => {
+    const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
+    if (!ev?.workId) return;
+    const rows = await db.execute<{ user_id: string; tg_id: number; score: number | null; going: boolean; blocked: boolean }>(sql`
+      select u.id as user_id, u.tg_id, m.score,
+        exists (select 1 from event_rsvps r where r.event_id = ${ev.id} and r.user_id = u.id and r.status = 'going') as going,
+        exists (select 1 from blocks b where (b.blocker_id = ${str(from)} and b.blocked_id = u.id) or (b.blocker_id = u.id and b.blocked_id = ${str(from)})) as blocked
+      from user_works uw join users u on u.id = uw.user_id
+      left join match_scores m on (m.a = ${str(from)} and m.b = u.id) or (m.b = ${str(from)} and m.a = u.id)
+      where uw.work_id = ${ev.workId} and uw.status = 'want' and u.id <> ${str(from)} and u.deleted_at is null`);
+    const audience = spareTicketAudience(rows.rows.map((r) => ({ ...r, wants: true })));
+    for (const p of audience) await bot.notify(p.tg_id, `Есть лишний билет (${Number(count)}) на «${ev.title}» — он у тебя в «Хочу». ${when(ev.startsAt)}, ${ev.place}`, `event-${ev.id}`);
+  });
+
+  await jobs.work('events.big-screen', async ({ eventId }) => {
+    const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
+    if (!ev?.workId || ev.status !== 'published') return;
+    const rows = await db.execute<{ tg_id: number }>(sql`
+      select distinct u.tg_id from users u
+      where u.deleted_at is null and (
+        exists (select 1 from big_screen_wants b where b.user_id = u.id and b.work_id = ${ev.workId})
+        or exists (select 1 from user_works uw where uw.user_id = u.id and uw.work_id = ${ev.workId} and uw.status = 'want'))
+      limit 500`);
+    for (const r of rows.rows) await bot.notify(r.tg_id, `«${ev.title}» из твоего «Хочу» — в зале: ${when(ev.startsAt)}, ${ev.place}`, `event-${ev.id}`);
   });
 
   // ── Сериалы: 60 дней без отметок — тихо на паузу ──

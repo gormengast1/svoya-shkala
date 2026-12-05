@@ -67,7 +67,7 @@ export async function peopleRoutes(app: FastifyInstance, { db }: Deps) {
 
     // 4–5. Ближайшие показы и книжные встречи, кроме тех, куда уже иду
     const upcoming = (kind: string) => db.execute<EventRow>(sql`${evSelect}
-      where e.status = 'published' and e.kind = ${kind} and e.starts_at between now() and ${until}
+      where e.status = 'published' and e.visibility = 'public' and e.kind = ${kind} and e.starts_at between now() and ${until}
         and not exists (select 1 from event_rsvps mine where mine.event_id = e.id and mine.user_id = ${me} and mine.status = 'going')
       order by e.starts_at limit 3`);
     const screenings = (await upcoming('screening')).rows;

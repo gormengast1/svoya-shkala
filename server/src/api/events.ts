@@ -5,14 +5,16 @@ import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { datingProfiles, eventRsvps, events, users } from '../db/schema.ts';
 import { eventAttendeesView } from '../domain/privacy.ts';
+import { publicEvent } from './eventManage.ts';
 
 export async function eventRoutes(app: FastifyInstance, { db, jobs }: Deps) {
   app.get('/events', async (req) => {
     requireUser(req);
     const { kind } = z.object({ kind: z.enum(['screening', 'book', 'talk']).optional() }).parse(req.query);
-    const where = [eq(events.status, 'published'), gte(events.startsAt, new Date())];
+    const where = [eq(events.status, 'published'), eq(events.visibility, 'public'), gte(events.startsAt, new Date())];
     if (kind) where.push(eq(events.kind, kind));
-    return db.select().from(events).where(and(...where)).orderBy(asc(events.startsAt)).limit(50);
+    const list = await db.select().from(events).where(and(...where)).orderBy(asc(events.startsAt)).limit(50);
+    return list.map(publicEvent);
   });
 
   // Кто идёт: до своего «иду» — только число людей с похожим вкусом,
@@ -23,6 +25,9 @@ export async function eventRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     const ev = await db.query.events.findFirst({ where: eq(events.id, id) });
     if (!ev) throw new ApiError(404, 'event', 'Показ не найден');
     const mine = await db.query.eventRsvps.findFirst({ where: and(eq(eventRsvps.eventId, id), eq(eventRsvps.userId, userId)) });
+    const host = ev.organizerId === userId;
+    // домашний показ и непроверенные события видят только хозяин и его гости
+    if ((ev.visibility === 'invite' || ev.status !== 'published') && !host && !mine) throw new ApiError(404, 'event', 'Показ не найден');
     const [counts] = await db
       .select({
         going: sql<number>`count(*) filter (where ${eventRsvps.status} = 'going')::int`,
@@ -43,7 +48,7 @@ export async function eventRoutes(app: FastifyInstance, { db, jobs }: Deps) {
         .limit(50);
       people = people.filter((p) => p.id !== userId);
     }
-    return { event: ev, my: mine?.status ?? null, counts, attendees: { view, people } };
+    return { event: host ? { ...publicEvent(ev), inviteToken: ev.inviteToken } : publicEvent(ev), my: mine?.status ?? null, confirmed: mine?.confirmed ?? null, counts, attendees: { view, people } };
   });
 
   app.put('/events/:id/rsvp', async (req) => {

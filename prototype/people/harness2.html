@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;display:flex;gap:20px;font-family:sans-serif}.side{width:260px;display:flex;flex-direction:column;gap:6px}.phone{width:393px;height:852px;position:relative;overflow:hidden;flex:none}
+.scr{display:none}.scr.on{display:block}.hs{position:absolute;background:transparent;border:0;z-index:5}
+.toast{position:absolute;left:16px;right:16px;bottom:110px;z-index:9;background:#161615;color:#fff;padding:10px;opacity:0;pointer-events:none}.toast.on{opacity:1}
+</style></head><body>
+<div class="side"><button id="tl">Светлая</button><button id="td">Тёмная</button><button data-jump="people">8. Знакомства как в видео</button></div>
+<div class="phone" id="ph"><section class="scr" data-s="home" data-t="light"><div style="height:852px;background:#F4F1E8">HOME</div></section><section class="scr" data-s="year" data-t="light"><div>YEAR</div></section><button class="hs" data-on="home" data-go="people" aria-label="Люди" style="left:162px;top:760px;width:74px;height:64px"></button><div class="toast" id="toast"></div></div>
+<script>
+let cur='home',theme='light',hist=[];const ph=document.getElementById('ph'),toast=document.getElementById('toast');
+function show(s,push=true){if(push&&s!==cur)hist.push(cur);cur=s;document.querySelectorAll('.scr').forEach(e=>e.classList.toggle('on',e.dataset.s===cur&&(e.dataset.t===theme||e.dataset.t==='any')));document.querySelectorAll('.hs').forEach(e=>e.style.display=e.dataset.on===cur?'block':'none');}
+function say(t){toast.textContent=t;toast.classList.add('on');}
+document.querySelectorAll('.hs').forEach(b=>b.onclick=()=>show(b.dataset.go));
+document.getElementById('td').onclick=()=>{theme='dark';show(cur,false)};document.getElementById('tl').onclick=()=>{theme='light';show(cur,false)};
+document.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{hist=[];show(b.dataset.jump,false)});
+show('home',false);
+</script><script src="kd.js"></script></body></html>

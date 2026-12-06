@@ -37,10 +37,10 @@ async def main():
             ok(name, await screen(pg) == expect, await screen(pg))
 
         await from_feed('button.cd[data-pf^="ev:"]', 'pevent', 'Люди → «Ты идёшь» (показ): 1')
-        await from_feed('.mini', 'dating', 'Люди → «Идёте вместе?» анкеты: 1')
+        await from_feed('.mini', 'ldate', 'Люди → «Идёте вместе?» анкеты: 1')
         await from_feed('.row .rb[data-pf="ev:cure"]', 'pevent', 'Люди → ближайший показ: 1')
         await from_feed('.row .rb[data-pf="ev:norw"]', 'pevent', 'Люди → книжная встреча: 1')
-        await from_feed('#pfDat .cta', 'dating', 'Люди → знакомства (letterdate): 1')
+        await from_feed('#pfDat .cta', 'ldate', 'Люди → знакомства (letterdate): 1')
 
         # «Иду» прямо в строке
         await pg.evaluate("show('people',false)"); await pg.wait_for_timeout(100)
@@ -77,7 +77,7 @@ async def main():
         ok('Чат → «Назад» ×3 → «Люди» (нет тупика)', await screen(pg) == 'people', await screen(pg))
 
         # у каждого экрана раздела есть выход
-        for s in ['people', 'pevent', 'dating']:
+        for s in ['people', 'pevent', 'ldate']:
             await pg.evaluate(f"show('{s}',false)"); await pg.wait_for_timeout(100)
             has = await pg.locator(f'.scr[data-s="{s}"].on .tgb button, .scr[data-s="{s}"].on #kdBack').count()
             ok(f'Экран {s}: есть «Назад»', has > 0)
@@ -114,7 +114,7 @@ async def main():
         txt = await pg.locator('.pf[data-s="pafter"]').inner_text()
         ok('После показа: «был», шкала зала, «зал разделился», «вы оба были»', all(x in txt for x in ['ТЫ БЫЛ', 'ШКАЛА ЗАЛА', 'ЗАЛ РАЗДЕЛИЛСЯ', 'ВЫ ОБА БЫЛИ']))
         await pg.click('.pf[data-s="pafter"] [data-pf="dating"]'); await pg.wait_for_timeout(120)
-        ok('«Вы оба были» → анкеты', await screen(pg) == 'dating')
+        ok('«Вы оба были» → анкеты', await screen(pg) == 'ldate')
         await pg.evaluate("document.querySelector('[data-pscn=\"pevent\"]').click()"); await pg.wait_for_timeout(120)
         txt = await pg.locator('.pf[data-s="pevent"]').inner_text()
         ok('Показ: язык и «лишний билет»', 'язык оригинала' in txt and 'лишний билет' in txt)

@@ -62,10 +62,10 @@ $k('kdForm').addEventListener('submit',e=>{e.preventDefault();const v=$k('kdIn')
   $k('kdCs').textContent='недоступен';$k('kdCs').classList.add('off');$k('kdCp').classList.add('dead');$k('kdIn').disabled=true;$k('kdIn').placeholder='Ну и…';$k('kdTp').textContent='этот пользователь больше недоступен'},2600)});
 kreset();const kj=document.querySelector('[data-jump="people"]');if(kj)kj.addEventListener('click',kreset);
 
-/* Раздел «Люди»: лента событий и людей в Ретро-комиксе; letterdate (data-s="dating") — одна из частей. */
+/* Раздел «Люди»: лента событий и людей в Ретро-комиксе; letterdate (data-s="ldate") — одна из частей. */
 {
 const ph=document.getElementById('ph');
-const dsec=document.querySelector('.kd[data-s="people"]');if(dsec)dsec.dataset.s='dating';
+const dsec=document.querySelector('.kd[data-s="people"]');if(dsec)dsec.dataset.s='ldate';
 const css=`.pf{--tomato:#FF5A3C;--lilac:#8C7CFF;--butter:#FFD24A;--lime:#C6F36B;--ice:#9FD8F5;--on:#161615;--bg:#F4F1E8;--sf:#FFFDF7;--rs:#E9E5D8;--ln:#D6D1C2;--tx:#161615;--t2:#3D3C38;--t3:#66645D;--limeInk:#3F6B00;--butterInk:#7A5A00}
 .pf.dk{--bg:#161615;--sf:#222220;--rs:#2E2E2B;--ln:#3A3A36;--tx:#F4F1E8;--t2:#C9C6BC;--t3:#9C9A92;--limeInk:#C6F36B;--butterInk:#FFD24A}
 .pf .w{width:393px;height:852px;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:13px/18px 'JetBrains Mono',monospace;position:relative;overflow:hidden}
@@ -73,7 +73,7 @@ const css=`.pf{--tomato:#FF5A3C;--lilac:#8C7CFF;--butter:#FFD24A;--lime:#C6F36B;
 .pf .tgb{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font:15px system-ui,sans-serif;border-bottom:1px solid var(--ln);background:var(--bg)}
 .pf .tgb button{background:none;border:0;padding:0;font:15px system-ui,sans-serif;min-height:44px;display:flex;align-items:center;gap:2px}
 .pf .dots{display:inline-flex;width:32px;height:32px;border-radius:16px;border:1.5px solid var(--tx);align-items:center;justify-content:center;font-weight:700}
-.pf .sc{flex:1;overflow-y:auto;overflow-x:hidden;padding:16px 16px 24px;display:flex;flex-direction:column;gap:14px;scrollbar-width:none}.pf .sc::-webkit-scrollbar{display:none}
+.pf .sc{flex:1;overflow-y:auto;overflow-x:hidden;padding:16px 16px 24px;display:flex;flex-direction:column;gap:16px;scrollbar-width:none}.pf .sc::-webkit-scrollbar{display:none}
 .pf .sc>*{flex-shrink:0}
 .pf .D{font-family:Oswald,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.01em}
 .pf .h1{font-size:34px;line-height:34px;margin:0}.pf .h2{font-size:22px;line-height:24px;margin:0}
@@ -83,9 +83,9 @@ const css=`.pf{--tomato:#FF5A3C;--lilac:#8C7CFF;--butter:#FFD24A;--lime:#C6F36B;
 .pf .ch{flex:none;height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--ln);background:var(--sf);font-size:12px}
 .pf .ch.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
 .pf .cd{border-radius:24px;padding:16px;border:1.5px solid var(--tx);position:relative;overflow:hidden}
-.pf .row{display:flex;align-items:center;gap:12px;min-height:64px;border-bottom:1px solid var(--ln);padding:8px 0}
+.pf .row{display:flex;align-items:center;gap:16px;min-height:64px;border-bottom:1px solid var(--ln);padding:8px 0}
 .pf .row:last-child{border-bottom:0}
-.pf .rb{flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;display:flex;align-items:center;gap:12px}
+.pf .rb{flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;display:flex;align-items:center;gap:16px}
 .pf .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .pf .mp{width:40px;height:60px;flex:none;border-radius:6px;overflow:hidden;border:1.5px solid var(--tx)}
 .pf .mp .pst{box-shadow:none;border-radius:0}
@@ -93,33 +93,33 @@ const css=`.pf{--tomato:#FF5A3C;--lilac:#8C7CFF;--butter:#FFD24A;--lime:#C6F36B;
 .pf .go{flex:none;height:36px;min-width:64px;padding:0 12px;border-radius:999px;border:1.5px solid var(--tx);background:var(--sf);font-size:12px}
 .pf .go.on{background:var(--lime);color:var(--on)}
 .pf .av{width:36px;height:36px;border-radius:18px;background:var(--rs);display:grid;place-items:center;font:700 13px Oswald,sans-serif;flex:none}
-.pf .bar{height:6px;border-radius:3px;background:var(--rs);overflow:hidden;margin-top:6px}.pf .bar i{display:block;height:100%;background:var(--lilac)}
-.pf .strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;margin:0 -16px;padding:2px 16px;scrollbar-width:none}.pf .strip::-webkit-scrollbar{display:none}
+.pf .bar{height:6px;border-radius:3px;background:var(--rs);overflow:hidden;margin-top:8px}.pf .bar i{display:block;height:100%;background:var(--lilac)}
+.pf .strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;margin:0 -16px;padding:2px 16px;scrollbar-width:none}.pf .strip::-webkit-scrollbar{display:none}
 .pf .mini{scroll-snap-align:start;flex:none;width:228px;border-radius:16px;overflow:hidden;background:#2a4a98;color:#f3f6ff;border:1.5px solid var(--tx);text-align:left;padding:0}
-.pf .mini .hd{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;font:800 8px Inter,sans-serif;letter-spacing:.15em;background:repeating-linear-gradient(-55deg,rgba(255,255,255,.07) 0 2px,transparent 2px 22px),linear-gradient(90deg,#5b62f0,#9a68d8)}
-.pf .mini .bd{padding:8px 10px 10px;font:700 11px/1.35 Inter,sans-serif}
+.pf .mini .hd{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;font:800 8px Inter,sans-serif;letter-spacing:.15em;background:repeating-linear-gradient(-55deg,rgba(255,255,255,.07) 0 2px,transparent 2px 22px),linear-gradient(90deg,#5b62f0,#9a68d8)}
+.pf .mini .bd{padding:8px 16px 10px;font:700 11px/1.35 Inter,sans-serif}
 .pf .mini .ps4{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}
 .pf .mini .pc{display:flex;justify-content:space-between;margin-top:8px;font-size:10px;color:#c9d6ff}.pf .mini .pc b{color:#3fe08a}
 .pf .ld{background:linear-gradient(180deg,#1c2d59,#22396f);color:#f3f6ff;border-color:var(--tx)}
 .pf .ld .lg{display:inline-flex}.pf .ld .lg i{width:16px;height:16px;border-radius:50%;margin-left:-5px}.pf .ld .lg i:first-child{margin:0;background:#ff8a3d}.pf .ld .lg i:nth-child(2){background:#3fe08a;mix-blend-mode:screen}.pf .ld .lg i:nth-child(3){background:#45c8f0;mix-blend-mode:screen;border-radius:30%}
 .pf .ld .t{font:900 22px/1.05 'Inter Tight',Inter,sans-serif;letter-spacing:-.045em;margin:10px 0 4px}.pf .ld .t em{font-style:normal;color:#3fe08a}
 .pf .ld .s{font:700 12px Inter,sans-serif;color:#b8c7f0}
-.pf .ld .cta{margin-top:12px;min-height:44px;padding:0 18px;border-radius:999px;border:0;background:#3fe08a;color:#0e3b22;font:800 13px Inter,sans-serif}
+.pf .ld .cta{margin-top:16px;min-height:44px;padding:0 18px;border-radius:999px;border:0;background:#3fe08a;color:#0e3b22;font:800 13px Inter,sans-serif}
 .pf .ld .bdg{position:absolute;right:14px;top:14px;background:#ff8a3d;color:#161615;border-radius:999px;padding:2px 9px;font:800 11px Inter,sans-serif}
 .pf .ld .ps3{display:flex;gap:4px;position:absolute;right:14px;bottom:14px;width:96px}.pf .ld .ps3>*{flex:1}
-.pf .nav{flex:none;padding:8px 16px 34px;display:flex;gap:10px;align-items:center;background:var(--bg)}
+.pf .nav{flex:none;padding:8px 16px 34px;display:flex;gap:8px;align-items:center;background:var(--bg)}
 .pf .nav nav{flex:1;height:64px;border-radius:999px;background:var(--sf);border:1.5px solid var(--tx);display:flex;justify-content:space-around;align-items:center}
 .pf .nav nav button,.pf .nav nav span{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;width:64px;font-size:11px;color:var(--t3)}
 .pf .nav nav .on{color:var(--tx);font-weight:700}
 .pf svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .pf .plus{width:64px;height:64px;border-radius:32px;border:1.5px solid var(--tx);background:var(--tomato);color:var(--on);display:grid;place-items:center}
 .pf .hero{height:300px;margin:-16px -16px 0;border-bottom:1.5px solid var(--tx);position:relative}.pf .hero .pst{border-radius:0;height:100%;aspect-ratio:auto;box-shadow:none}
-.pf .meta{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pf .meta div{background:var(--sf);border:1.5px solid var(--ln);border-radius:16px;padding:10px 12px}
-.pf .mb{flex:none;padding:8px 16px 34px;display:flex;gap:10px;background:var(--bg)}
+.pf .meta{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pf .meta div{background:var(--sf);border:1.5px solid var(--ln);border-radius:16px;padding:16px}
+.pf .mb{flex:none;padding:8px 16px 34px;display:flex;gap:8px;background:var(--bg)}
 .pf .mb button{flex:1;min-height:52px;border-radius:16px;border:1.5px solid var(--tx);font:700 15px 'JetBrains Mono',monospace}
 .pf .mb .p{background:var(--tomato);color:var(--on)}.pf .mb .p.on{background:var(--lime)}.pf .mb .s{background:var(--sf)}
 .pf .lock{display:flex;gap:-8px}.pf .lock span{width:34px;height:34px;border-radius:17px;background:#33508f;border:2px solid var(--bg);margin-left:-8px;display:grid;place-items:center;color:#c9d6ff}.pf .lock span:first-child{margin:0}
-.pf .note{background:var(--rs);border-radius:16px;padding:12px;font-size:12px}
+.pf .note{background:var(--rs);border-radius:16px;padding:16px;font-size:12px}
 .pf button:focus-visible{outline:3px solid var(--tomato);outline-offset:2px}`;
 const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
 
@@ -140,7 +140,7 @@ const FR=[['Т','Тимур','Ramayana: Rise of a Legend',3,['Ramayana','2026','
 const MINI=[['existentialcrisis','«ищу, с кем помолчать после трёхчасового фильма.»',98,2],['kino_kafe','«плачу на титрах, не стыжусь»',87,0],['hamaguchi_fan','«уходи с показа только со мной»',81,1]];
 let going={drive:true},pstate='normal',goT=false;
 const poster=f=>kposter(f);
-function mini(m){const p=KP[m[3]];return `<button class="mini" data-pf="dating"><div class="hd"><span>ИДЁТ НА ПОКАЗ</span><span>${m[2]}%</span></div><div class="bd"><div style="display:flex;gap:8px;align-items:center"><span style="width:28px;height:28px;border-radius:50%;background:#33508f;border:2px solid #fff;display:grid;place-items:center;color:#c9d6ff">${ic('lock',13)}</span><span class="ell" style="font:900 14px 'Inter Tight',Inter,sans-serif;letter-spacing:-.04em">${kesc(m[0])}</span></div><div style="margin-top:6px">${kesc(m[1])}</div><div class="ps4">${p.f.map(poster).join('')}</div><div class="pc"><span>совпадение вкусов</span><b>${m[2]}%</b></div></div></button>`}
+function mini(m){const p=KP[m[3]];return `<button class="mini" data-pf="dating"><div class="hd"><span>ИДЁТ НА ПОКАЗ</span><span>${m[2]}%</span></div><div class="bd"><div style="display:flex;gap:8px;align-items:center"><span style="width:28px;height:28px;border-radius:50%;background:#33508f;border:2px solid #fff;display:grid;place-items:center;color:#c9d6ff">${ic('lock',13)}</span><span class="ell" style="font:900 14px 'Inter Tight',Inter,sans-serif;letter-spacing:-.04em">${kesc(m[0])}</span></div><div style="margin-top:8px">${kesc(m[1])}</div><div class="ps4">${p.f.map(poster).join('')}</div><div class="pc"><span>совпадение вкусов</span><b>${m[2]}%</b></div></div></button>`}
 function dcard(){
  const lg='<span class="lg"><i></i><i></i><i></i></span>';
  const V={
@@ -160,11 +160,11 @@ function feed(){
  const datingOK=['normal','limit','blocked'].includes(pstate);
  let h=`<div><span class="lb">СУББОТА · 5 ДЕКАБРЯ</span><h1 class="D h1">ЛЮДИ</h1></div>
  <button class="addb" data-pf="scr:padd">${ic('plus',18)} Добавить событие</button><div class="chips"><button class="ch on" data-pf="chip:top">Всё</button><button class="ch" data-pf="chip:pfShows">Показы</button><button class="ch" data-pf="chip:pfBooks">Книги</button><button class="ch" data-pf="chip:pfDat">Знакомства</button></div>`;
- if(empty){h+=`<div class="cd" style="background:var(--butter);color:var(--on)"><span class="lb" style="color:var(--on)">С ЧЕГО НАЧАТЬ</span><div class="D h2" style="margin:6px 0">ПОКА ЗДЕСЬ ТИХО</div><div class="sm">Здесь появятся показы, книжные встречи, друзья и знакомства. Начните с одного.</div><div style="display:flex;gap:8px;margin-top:12px"><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="ev:drive">Ближайший показ</button><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Анкета: фраза, «о себе», четыре любимых">Создать анкету</button></div></div>`;return h+dcard()}
- if(gk){const e=EV[gk];h+=`<button class="cd" data-pf="ev:${gk}" style="background:var(--butter);color:var(--on);display:flex;gap:14px;text-align:left"><span class="mp" style="width:72px;height:108px">${poster(e.f)}</span><span style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="lb" style="color:var(--on)">ТЫ ИДЁШЬ · ${kesc(e.when.toUpperCase())}</span><span class="D h2">${kesc(e.t)}</span><span class="sm">${kesc(e.place)} · ${e.going} идут · ${e.sim} с похожим вкусом</span><span style="display:flex;gap:6px;align-items:center;font-weight:700;margin-top:auto">${ic('ticket',16)} Билет</span></span></button>`;
-  if(datingOK){const list=MINI.slice(0,pstate==='blocked'?2:3);h+=`<div><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb">ИДЁТЕ ВМЕСТЕ? · ${kesc(e.t.toUpperCase())}</span><span class="sm t3">${list.length} из ${e.going}</span></div><div class="strip" style="margin-top:8px">${list.map(mini).join('')}</div>${pstate==='blocked'?'<div class="sm t3" style="margin-top:6px">1 человек скрыт: вы заблокировали друг друга</div>':''}</div>`}}
- h+=`<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb" id="pfShows">БЛИЖАЙШИЕ ПОКАЗЫ</span><span class="sm t3">из 12 каналов · 18:07</span></div>`;h+=`<div>${[...['cure','day','mood','drive'].filter(k=>k!==gk).slice(0,3),...(typeof pubDone!=='undefined'&&pubDone?['asako','happy']:[])].map(evRow).join('')}</div>${typeof pubDone!=='undefined'&&pubDone?'<div class="sm t3">«Асако» и «Счастливый час» — на проверке, видны только тебе</div>':''}`;
- h+=`<div class="cd" style="background:var(--lilac);color:var(--on)"><span class="lb" style="color:var(--on)">ХОЧУ НА БОЛЬШОМ ЭКРАНЕ</span><div style="display:flex;gap:12px;align-items:center;margin-top:8px"><span class="mp">${poster(['Сталкер','1979','#3a4a2a','#e8e0c0','field'])}</span><span style="flex:1"><span class="D h2" style="display:block">СТАЛКЕР</span><span class="sm">${bigN} человек хотят посмотреть в зале — организаторы видят спрос</span></span></div><button class="go${bigMe?' on':''}" data-pf="big" style="margin-top:10px">${bigMe?'Я тоже ✓':'Я тоже'}</button></div>`;
+ if(empty){h+=`<div class="cd" style="background:var(--butter);color:var(--on)"><span class="lb" style="color:var(--on)">С ЧЕГО НАЧАТЬ</span><div class="D h2" style="margin:8px 0">ПОКА ЗДЕСЬ ТИХО</div><div class="sm">Здесь появятся показы, книжные встречи, друзья и знакомства. Начните с одного.</div><div style="display:flex;gap:8px;margin-top:16px"><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="ev:drive">Ближайший показ</button><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Анкета: фраза, «о себе», четыре любимых">Создать анкету</button></div></div>`;return h+dcard()}
+ if(gk){const e=EV[gk];h+=`<button class="cd" data-pf="ev:${gk}" style="background:var(--butter);color:var(--on);display:flex;gap:16px;text-align:left"><span class="mp" style="width:72px;height:108px">${poster(e.f)}</span><span style="display:flex;flex-direction:column;gap:8px;min-width:0"><span class="lb" style="color:var(--on)">ТЫ ИДЁШЬ · ${kesc(e.when.toUpperCase())}</span><span class="D h2">${kesc(e.t)}</span><span class="sm">${kesc(e.place)} · ${e.going} идут · ${e.sim} с похожим вкусом</span><span style="display:flex;gap:8px;align-items:center;font-weight:700;margin-top:auto">${ic('ticket',16)} Билет</span></span></button>`;
+  if(datingOK){const list=MINI.slice(0,pstate==='blocked'?2:3);h+=`<div><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb">ИДЁТЕ ВМЕСТЕ? · ${kesc(e.t.toUpperCase())}</span><span class="sm t3">${list.length} из ${e.going}</span></div><div class="strip" style="margin-top:8px">${list.map(mini).join('')}</div>${pstate==='blocked'?'<div class="sm t3" style="margin-top:8px">1 человек скрыт: вы заблокировали друг друга</div>':''}</div>`}}
+ h+=`<div class="lbrow" style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb" id="pfShows">БЛИЖАЙШИЕ ПОКАЗЫ</span><span class="sm t3">из 12 каналов · 18:07</span></div>`;h+=`<div>${[...['cure','day','mood','drive'].filter(k=>k!==gk).slice(0,3),...(typeof pubDone!=='undefined'&&pubDone?['asako','happy']:[])].map(evRow).join('')}</div>${typeof pubDone!=='undefined'&&pubDone?'<div class="sm t3">«Асако» и «Счастливый час» — на проверке, видны только тебе</div>':''}`;
+ h+=`<div class="cd" style="background:var(--lilac);color:var(--on)"><span class="lb" style="color:var(--on)">ХОЧУ НА БОЛЬШОМ ЭКРАНЕ</span><div style="display:flex;gap:16px;align-items:center;margin-top:8px"><span class="mp">${poster(['Сталкер','1979','#3a4a2a','#e8e0c0','field'])}</span><span style="flex:1"><span class="D h2" style="display:block">СТАЛКЕР</span><span class="sm">${bigN} человек хотят посмотреть в зале — организаторы видят спрос</span></span></div><button class="go${bigMe?' on':''}" data-pf="big" style="margin-top:8px">${bigMe?'Я тоже ✓':'Я тоже'}</button></div>`;
  h+=`<span class="lb" id="pfBooks">КНИЖНЫЕ ВСТРЕЧИ</span><div>${['norw','pale'].map(evRow).join('')}</div>`;
  h+=`<span class="lb">ДРУЗЬЯ ЗА НЕДЕЛЮ</span><div>${FR.map(f=>`<div class="row"><span class="av">${f[0]}</span><span style="flex:1;min-width:0"><span class="ell">${kesc(f[2])}</span><span class="sm t3">${f[1]} · ${'★'.repeat(f[3])}</span></span><span class="mp" style="width:32px;height:48px">${poster(f[4])}</span></div>`).join('')}</div>`;
  h+=`<span class="lb">ЗНАКОМСТВА</span>`+dcard();
@@ -176,8 +176,8 @@ function evScreen(k){const e=EV[k],isBook=!!e.host,g=!!going[k];
  let who;
  if(!g)who=`<div class="note"><b>${e.going} идут</b>, из них ${e.sim} с похожим вкусом.<br><span class="t2">Кто именно — увидишь, когда нажмёшь «Иду». Так тебя тоже видят только те, кто идёт.</span></div>`;
  else if(isBook)who=`<div class="note"><b>${e.going} идут</b> · ${e.host}<div class="bar"><i style="width:${e.pct||0}%"></i></div><span class="sm t2">${e.pct?`прочитано ${e.pct}% — до встречи успеваешь`:'книга в «Хочу» — начни сегодня'}</span></div>`;
- else who=`<div class="cd" style="background:#22396f;color:#f3f6ff;border-color:var(--tx)"><span class="lb" style="color:#c9d6ff">ИДЁТЕ ВМЕСТЕ?</span><div style="display:flex;align-items:center;gap:12px;margin-top:8px"><span class="lock"><span>${ic('lock',14)}</span><span>${ic('lock',14)}</span><span>${ic('lock',14)}</span></span><span class="sm" style="flex:1">${pstate==='noprofile'||pstate==='moderation'||pstate==='empty'?'анкеты видны, когда твоя анкета открыта':'3 анкеты с похожим вкусом идут на этот показ'}</span></div><button class="go" data-pf="${pstate==='noprofile'||pstate==='empty'?'toast:Анкета: фраза, «о себе», четыре любимых':pstate==='moderation'?'toast:Анкету проверяют, обычно до суток':'dating'}" style="margin-top:12px;background:#3fe08a;color:#0e3b22;border:0;font-weight:700">${pstate==='noprofile'||pstate==='empty'?'Создать анкету':pstate==='moderation'?'Анкета на проверке':'Смотреть анкеты'}</button></div>`;
- return `<div class="hero">${poster(e.f)}</div>${langs?`<div style="display:flex;gap:6px;flex-wrap:wrap">${langs}</div>`:''}<span class="lb">${e.kind.toUpperCase()}</span><h1 class="D h1" style="margin-top:-8px">${kesc(e.t)}</h1><span class="sm t2">${kesc(e.mine)}</span>
+ else who=`<div class="cd" style="background:#22396f;color:#f3f6ff;border-color:var(--tx)"><span class="lb" style="color:#c9d6ff">ИДЁТЕ ВМЕСТЕ?</span><div style="display:flex;align-items:center;gap:16px;margin-top:8px"><span class="lock"><span>${ic('lock',14)}</span><span>${ic('lock',14)}</span><span>${ic('lock',14)}</span></span><span class="sm" style="flex:1">${pstate==='noprofile'||pstate==='moderation'||pstate==='empty'?'анкеты видны, когда твоя анкета открыта':'3 анкеты с похожим вкусом идут на этот показ'}</span></div><button class="go" data-pf="${pstate==='noprofile'||pstate==='empty'?'toast:Анкета: фраза, «о себе», четыре любимых':pstate==='moderation'?'toast:Анкету проверяют, обычно до суток':'dating'}" style="margin-top:16px;background:#3fe08a;color:#0e3b22;border:0;font-weight:700">${pstate==='noprofile'||pstate==='empty'?'Создать анкету':pstate==='moderation'?'Анкета на проверке':'Смотреть анкеты'}</button></div>`;
+ return `<div class="hero">${poster(e.f)}</div>${langs?`<div style="display:flex;gap:8px;flex-wrap:wrap">${langs}</div>`:''}<span class="lb">${e.kind.toUpperCase()}</span><h1 class="D h1" style="margin-top:-8px">${kesc(e.t)}</h1><span class="sm t2">${kesc(e.mine)}</span>
  <div class="meta"><div><span class="lb">КОГДА</span><br>${kesc(e.when)}</div><div><span class="lb">ГДЕ</span><br>${kesc(e.place)}</div><div><span class="lb">ЦЕНА</span><br>${kesc(e.price)}</div><div><span class="lb">МЕСТА</span><br>${kesc(e.seats)}</div></div>${who}${extra}<button class="note" data-pf="toast:Открываем оригинальный пост в Telegram" style="border:0;text-align:left;font-size:12px">Источник: канал ${kesc(e.src||'@ilhom_theatre')} · оригинальный пост →</button>`}
 
 const sec=document.createElement('section');sec.className='scr pf';sec.dataset.s='people';sec.dataset.t='any';
@@ -193,7 +193,7 @@ function render(){
 ph.addEventListener('click',ev=>{const b=ev.target.closest('.pf [data-pf]');if(!b)return;const a=b.dataset.pf;
  if(a==='home'||a==='year'){hist=[];return show(a,false)}
  if(a==='people'){render();return show('people',false)}
- if(a==='dating'){kdReset();return show('dating')}
+ if(a==='dating'){kdReset();return show('ldate')}
  if(a.startsWith('toast:'))return say(a.slice(6));
  if(a.startsWith('ev:')){curEv=a.slice(3);render();document.querySelector('.pf[data-s="pevent"] .sc').scrollTop=0;return show('pevent')}
  if(a.startsWith('rsvp:')){const k=a.slice(5);going[k]=!going[k];render();say(going[k]?(EV[k].host?'Записали. Напомним за день и за 2 часа':'Идёшь. Напомним за день и за 2 часа — и откроем, кто идёт'):'Убрали «Иду»');return}
@@ -209,30 +209,30 @@ const _show=window.show;window.show=function(s,p){if(s==='people'||s==='pevent')
 /* сценарии в боковой панели */
 const side=document.querySelector('.side');
 if(side){const old8=side.querySelector('[data-jump="people"]');if(old8)old8.remove();
- const box=document.createElement('div');box.style.cssText='display:flex;flex-direction:column;gap:10px';
+ const box=document.createElement('div');box.style.cssText='display:flex;flex-direction:column;gap:8px';
  box.innerHTML='<p style="margin-top:8px"><b>Люди</b></p>'+[['normal','8. Лента «Люди» → показ → Идёте вместе'],['ld','9. Знакомства как в видео'],['noprofile','10. Нет своей анкеты'],['moderation','11. Анкета на проверке'],['limit','12. Лимит анкет на сегодня'],['nobody','13. Никого нет'],['blocked','14. Человек заблокирован'],['empty','15. Пустая лента']].map(([k,t])=>`<button data-pstate="${k}">${t}</button>`).join('');
  side.appendChild(box);
  box.addEventListener('click',e=>{const b=e.target.closest('[data-pstate]');if(!b)return;hist=[];const k=b.dataset.pstate;
-  if(k==='ld'){pstate='normal';kdReset();return show('dating',false)}
+  if(k==='ld'){pstate='normal';kdReset();return show('ldate',false)}
   pstate=k;going=k==='empty'?{}:{drive:true};render();document.getElementById('pfSc').scrollTop=0;show('people',false)});
 }
 
 /* ---------- добавление событий и фишки (docs/events.md) ---------- */
 let bigN=42,bigMe=false,pubDone=false,draftFix=false,guests={t:false,m:true,n:false};
-const css2=`.pf .addb{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border-radius:16px;border:1.5px solid var(--tx);background:var(--lime);color:var(--on);font-weight:700}
-.pf .tg2{display:inline-flex;height:24px;align-items:center;padding:0 10px;border-radius:999px;background:var(--rs);font-size:11px}
-.pf .opt{display:flex;gap:12px;align-items:flex-start;text-align:left;border-radius:20px;border:1.5px solid var(--tx);padding:14px;background:var(--sf)}
+const css2=`.pf .addb{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:16px;border:1.5px solid var(--tx);background:var(--lime);color:var(--on);font-weight:700}
+.pf .tg2{display:inline-flex;height:24px;align-items:center;padding:0 8px;border-radius:999px;background:var(--rs);font-size:11px}
+.pf .opt{display:flex;gap:16px;align-items:flex-start;text-align:left;border-radius:20px;border:1.5px solid var(--tx);padding:16px;background:var(--sf)}
 .pf .opt .ico{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;flex:none;border:1.5px solid var(--tx)}
-.pf .chat{background:#9db8d6;margin:-16px -16px 0;padding:16px;display:flex;flex-direction:column;gap:10px;min-height:560px}
+.pf .chat{background:#9db8d6;margin:-16px -16px 0;padding:16px;display:flex;flex-direction:column;gap:8px;min-height:560px}
 .pf.dk .chat{background:#0e1621}
-.pf .bub{max-width:86%;background:#fff;color:#161615;border-radius:14px 14px 14px 4px;padding:8px 10px;font:13px/1.4 system-ui,sans-serif;white-space:pre-line}
+.pf .bub{max-width:86%;background:#fff;color:#161615;border-radius:14px 14px 14px 4px;padding:8px 16px;font:13px/1.4 system-ui,sans-serif;white-space:pre-line}
 .pf.dk .bub{background:#182533;color:#f2f2f2}
 .pf .bub.me{align-self:flex-end;background:#e2ffc7;border-radius:14px 14px 4px 14px}.pf.dk .bub.me{background:#2b5278}
 .pf .fwd{font-size:12px;color:#3a7bd5;margin-bottom:4px}
 .pf .bbtn{align-self:flex-start;margin-top:-4px;min-height:40px;padding:0 14px;border-radius:10px;border:0;background:rgba(255,255,255,.75);color:#2a5a9a;font:600 13px system-ui,sans-serif}
-.pf .fl{display:flex;flex-direction:column;gap:4px;background:var(--sf);border:1.5px solid var(--ln);border-radius:16px;padding:10px 12px}
-.pf .flag{background:var(--butter);color:var(--on);border-radius:12px;padding:8px 10px;font-size:12px;margin-top:6px}
-.pf .flag button{margin:6px 6px 0 0;min-height:36px;padding:0 10px;border-radius:999px;border:1.5px solid var(--on);background:transparent;font-size:12px}
+.pf .fl{display:flex;flex-direction:column;gap:4px;background:var(--sf);border:1.5px solid var(--ln);border-radius:16px;padding:16px}
+.pf .flag{background:var(--butter);color:var(--on);border-radius:12px;padding:8px 16px;font-size:12px;margin-top:8px}
+.pf .flag button{margin:6px 6px 0 0;min-height:36px;padding:0 8px;border-radius:999px;border:1.5px solid var(--on);background:transparent;font-size:12px}
 .pf .dup{opacity:.55}
 .pf .big{font:700 56px/1 Oswald,sans-serif}
 .pf .hb{display:flex;align-items:flex-end;gap:4px;height:70px}.pf .hb i{flex:1;background:var(--tomato);border-radius:4px 4px 0 0}`;
@@ -271,9 +271,9 @@ function draw(){
  <button class="opt" data-pf="toast:Ссылка скопирована: по ней не найти показ в афише — только по приглашению"><span class="ico" style="background:var(--lime)">${ic('ticket')}</span><span><b>Ссылка-приглашение</b><br><span class="sm t2">t.me/kinokubrik_bot?startapp=join_…</span></span></button>
  <span class="lb">ГОСТИ</span><div>${gst('t','Тимур','Т')}${gst('m','Мадина','М')}${gst('n','Нигора','Н')}</div></div>${nav}</div>`;
  S.pafter.innerHTML=`<div class="w">${tgbar('people','После показа')}<div class="sc"><span class="lb">ВЧЕРА · MAGIC CINEMA</span><h1 class="D h1">ЛЮБОВНОЕ НАСТРОЕНИЕ</h1>
- <div class="cd" style="background:var(--lime);color:var(--on)"><span class="lb" style="color:var(--on)">ТЫ БЫЛ ✓ · ОТМЕТКА ПО QR</span><div style="margin:6px 0 10px">Записать в дневник: 16 декабря, Magic Cinema, «в зале»</div><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Записано · 5 — выше 94% твоих">Оценить и записать</button></div>
- <div class="cd" style="background:var(--sf)"><span class="lb">ШКАЛА ЗАЛА · 19 ОТМЕТИЛИСЬ</span><div style="display:flex;align-items:baseline;gap:10px;margin-top:6px"><span class="big">4,4</span><span class="sm t2">зал оценил выше всех зрителей Кинокубрика (3,9) на 0,5</span></div><div class="hb" style="margin-top:10px">${[1,1,0,2,1,3,2,4,5,7].map(v=>`<i style="height:${8+v*9}%"></i>`).join('')}</div><div style="display:flex;justify-content:space-between" class="sm t3"><span>0,5</span><span>5</span></div></div>
- <div class="cd" style="background:var(--butter);color:var(--on)"><span class="lb" style="color:var(--on)">ЗАЛ РАЗДЕЛИЛСЯ</span><div style="margin:6px 0 10px">7 поставили 5, а 4 — не выше 2. Обсуждение открыто сутки — только для тех, кто был.</div><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Обсуждение: 11 сообщений">Обсудить</button></div>
+ <div class="cd" style="background:var(--lime);color:var(--on)"><span class="lb" style="color:var(--on)">ТЫ БЫЛ ✓ · ОТМЕТКА ПО QR</span><div style="margin:8px 0 16px">Записать в дневник: 16 декабря, Magic Cinema, «в зале»</div><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Записано · 5 — выше 94% твоих">Оценить и записать</button></div>
+ <div class="cd" style="background:var(--sf)"><span class="lb">ШКАЛА ЗАЛА · 19 ОТМЕТИЛИСЬ</span><div style="display:flex;align-items:baseline;gap:8px;margin-top:8px"><span class="big">4,4</span><span class="sm t2">зал оценил выше всех зрителей Кинокубрика (3,9) на 0,5</span></div><div class="hb" style="margin-top:8px">${[1,1,0,2,1,3,2,4,5,7].map(v=>`<i style="height:${8+v*9}%"></i>`).join('')}</div><div style="display:flex;justify-content:space-between" class="sm t3"><span>0,5</span><span>5</span></div></div>
+ <div class="cd" style="background:var(--butter);color:var(--on)"><span class="lb" style="color:var(--on)">ЗАЛ РАЗДЕЛИЛСЯ</span><div style="margin:8px 0 16px">7 поставили 5, а 4 — не выше 2. Обсуждение открыто сутки — только для тех, кто был.</div><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Обсуждение: 11 сообщений">Обсудить</button></div>
  <button class="cd" data-pf="dating" style="background:#22396f;color:#f3f6ff;text-align:left"><span class="lb" style="color:#c9d6ff">ВЫ ОБА БЫЛИ</span><br>2 человека с открытой анкетой тоже отметились — «вы оба были на «Любовном настроении» сильнее, чем «оба нажали Иду»</button></div>${nav}</div>`;
 }
 ph.addEventListener('click',ev=>{const b=ev.target.closest('.pf [data-pf]');if(!b)return;const a=b.dataset.pf;
@@ -286,12 +286,76 @@ ph.addEventListener('click',ev=>{const b=ev.target.closest('.pf [data-pf]');if(!
 });
 const _show2=window.show;window.show=function(s,p){if(S[s])draw();return _show2(s,p)};
 ['tl','td'].forEach(id=>{const b=document.getElementById(id);if(b)b.addEventListener('click',()=>draw())});
-if(side){const box2=document.createElement('div');box2.style.cssText='display:flex;flex-direction:column;gap:10px';
+if(side){const box2=document.createElement('div');box2.style.cssText='display:flex;flex-direction:column;gap:8px';
  box2.innerHTML='<p style="margin-top:8px"><b>События</b></p>'+[['pbot','16. Переслать анонс → афиша'],['phome','17. Домашний показ'],['pafter','18. После показа'],['pevent','19. Показ: язык и лишний билет']].map(([k,t])=>`<button data-pscn="${k}">${t}</button>`).join('');
  side.appendChild(box2);
  box2.addEventListener('click',e=>{const b=e.target.closest('[data-pscn]');if(!b)return;hist=[];pstate='normal';going={drive:true};const k=b.dataset.pscn;
   if(k==='pevent'){curEv='drive';render();return show('pevent',false)}
   draw();show(k,false)});}
+
+
+/* ---------- отступы по 5 правилам: шкала 8/16/24 ---------- */
+const css3=`.pf{--s1:8px;--s2:16px;--s3:24px;--tap:48px}
+.pf button{padding:0}
+.pf .sc{gap:var(--s3);padding:var(--s2) var(--s2) var(--s3)}
+.pf .sc>.lb,.pf .sc>.lbrow{margin-bottom:calc(var(--s1) - var(--s3))}
+.pf .sc>div:first-child+.addb,.pf .addb{min-height:var(--tap);border-radius:var(--s2);gap:var(--s1)}
+.pf .chips{gap:var(--s1);margin:calc(var(--s1) * -1) calc(var(--s2) * -1);padding:var(--s1) var(--s2)}
+.pf .ch{height:40px;padding:0 var(--s2);position:relative}.pf .ch::after{content:'';position:absolute;inset:-4px 0}
+.pf .cd{padding:var(--s2)}
+.pf .note{padding:var(--s2)}
+.pf .opt{padding:var(--s2);gap:var(--s2)}
+.pf .fl{padding:var(--s2);gap:var(--s1)}
+.pf .meta{gap:var(--s1)}.pf .meta div{padding:var(--s2)}
+.pf .row{gap:var(--s2);min-height:72px;padding:var(--s1) 0}
+.pf .rb{gap:var(--s2)}
+.pf .go{height:var(--tap);min-width:72px;padding:0 var(--s2)}
+.pf .ld .cta{min-height:var(--tap);padding:0 var(--s3)}
+.pf .strip{gap:var(--s1)}
+.pf .flag{padding:var(--s1) var(--s2) var(--s2)}.pf .flag button{min-height:var(--tap);padding:0 var(--s2);margin:var(--s1) var(--s1) 0 0}
+.pf .mb{padding:var(--s1) var(--s2) 32px;gap:var(--s1)}.pf .mb button{min-height:var(--tap)}
+.pf .nav{padding:var(--s1) var(--s2) 32px;gap:var(--s1)}
+.pf .nav nav button,.pf .nav nav span{height:var(--tap);justify-content:center}
+.pf .tgb button{min-height:var(--tap)}
+.pf .bbtn{min-height:var(--tap);padding:0 var(--s2)}
+.pf .hero{margin:calc(var(--s2) * -1) calc(var(--s2) * -1) 0}
+.pf .lock span{margin-left:calc(var(--s1) * -1)}.pf .lock span:first-child{margin:0}`;
+const st3=document.createElement('style');st3.textContent=css3;document.head.appendChild(st3);
+
+
+/* ---------- те же 5 правил для всех экранов прототипа: 8 / 16 / 24, кнопки 48 ---------- */
+const css4=`.j button{padding:0}
+.j .cd{padding:24px}
+.j .cd2{padding:16px}
+.j .ch{gap:8px;height:40px;padding:0 16px;position:relative}.j .ch::after{content:'';position:absolute;inset:-4px 0}
+.j .row{gap:16px}
+.j [style*="gap:14px"]{gap:24px!important}
+.j [style*="gap:14px"]>.lb,.j [style*="gap:14px"]>span.lb{margin-bottom:-16px}
+.j [style*="gap:10px"]{gap:8px!important}
+.j [style*="gap:12px"]{gap:16px!important}
+.j [style*="gap:6px"]{gap:8px!important}
+.j [style*="margin-top:6px"],.j [style*="margin-top:10px"]{margin-top:8px!important}
+.j [style*="padding:10px 16px 34px"]{padding:8px 16px 32px!important}
+.j [style*="padding:8px 16px 34px"]{padding:8px 16px 32px!important}
+.j [style*="padding:12px 20px 0"]{padding:16px 24px 0!important}
+.j [style*="padding:0 12px"]{padding:0 16px!important}
+.j [style*="padding:0 14px"]{padding:0 16px!important}
+.j .lb[style*="margin"]{margin-top:8px!important}
+.kd.scr .kw button{padding:0}
+.kd.scr .pad{padding:16px 16px 0}.kd.scr .eb{gap:8px}.kd.scr .big{margin:8px 0 0}.kd.scr .sub{margin-bottom:8px}
+.kd.scr .chd{padding:0 16px}.kd.scr .who{padding:0 16px;gap:16px;margin-top:-8px}.kd.scr .q{padding:8px 16px 0}.kd.scr .ab{padding:8px 16px}
+.kd.scr .sec{padding:8px 16px 0}.kd.scr .ff{margin:0 0 8px}.kd.scr .ps{gap:8px}.kd.scr .st{margin:8px 16px 0;padding:8px 0}
+.kd.scr .rw{padding:8px 16px 0}.kd.scr .mt{padding:0 16px}.kd.scr .ac{padding:8px 8px 0}
+.kd.scr .sp.l,.kd.scr .sp.p{padding:8px}.kd.scr .pl{padding:8px 16px}.kd.scr .pa{margin-top:24px}.kd.scr .pn{margin-top:8px}
+.kd.scr #kdm .lg{margin-top:72px}.kd.scr #kdm h2{margin:24px 0 8px}.kd.scr .mb{margin-top:16px;min-height:48px;padding:0 24px}
+.kd.scr .go{min-height:48px;padding:0 16px;margin-bottom:16px}
+.kd.scr .chh{padding:8px 16px;gap:8px}.kd.scr .th{padding:16px}.kd.scr .wy{margin:8px 0 16px}.kd.scr .ms{gap:8px;margin-bottom:8px}.kd.scr .bb{padding:8px 16px}
+.kd.scr .cp{padding:8px 16px}.kd.scr .fd{padding:0 0 0 16px;min-height:48px}.kd.scr .sd{width:48px;height:48px}.kd.scr .tp{padding:8px 0 0}
+.kd.scr .nv{padding:8px 16px 32px;gap:8px}.kd.scr .kbtn{min-height:48px}.kd.scr .nv nav span{height:48px;justify-content:center}
+.kd.scr .tg button{min-height:48px}
+.kd.scr .fd input{padding:0}.kd.scr .pl{padding:8px 16px}
+.pf .mini .bd{padding:8px 16px 16px}.pf .ld .bdg{padding:0 8px}.pf .ld .t{margin:8px 0}.pf .mini .hd{padding:0 16px}`;
+const st4=document.createElement('style');st4.textContent=css4;document.head.appendChild(st4);
 
 render();
 }

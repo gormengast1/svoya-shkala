@@ -1,0 +1,12 @@
+{"_note":"Образец по устройству настоящего ответа Киноплана для Magic Cinema (6 дек. 2026): те же поля, значения сокращены. Внутреннее устройство hall и price — предположение, проверить на первом настоящем ответе.",
+ "releases":[
+  {"id":10086302,"title":"Знакомство с Факерами: Новая глава","year":2026,"age_rating":"16+","duration":115,
+   "seances":[
+    {"id":"a1","cinema_id":8211,"start_date_time":"2026-12-07T11:00:00+05:00","hall":{"id":1,"title":"Зал №1 VIP"},"formats":[{"id":1,"title":"2D"}],"price":{"min":80000,"max":80000},"free_places_count":30,"is_allowed_online_sale":true,"subtitles":null,"voiceover":null},
+    {"id":"a2","cinema_id":8211,"start_date_time":"2026-12-07T12:15:00+05:00","hall":{"id":2,"title":"Зал №2 - Премьер"},"formats":[{"id":1,"title":"2D"}],"price":{"min":60000,"max":90000},"free_places_count":101,"is_allowed_online_sale":true,"subtitles":null,"voiceover":null},
+    {"id":"bad","start_date_time":"не дата","hall":null}
+   ]},
+  {"id":1,"title":"Мазерати","year":2026,"age_rating":"18+",
+   "seances":[{"id":"b1","start_date_time":"2026-12-07T10:20:00+05:00","hall":{"title":"Зал №2 - Премьер"},"formats":[{"title":"2D"}],"price":50000,"free_places_count":0,"is_allowed_online_sale":false}]},
+  {"title":null,"seances":[]}
+ ]}

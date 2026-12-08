@@ -152,6 +152,9 @@ function dcard(){
   blocked:['найди свою пару<em>.</em>','по четырём любимым — фото после взаимного «Интересно»','Смотреть 8 анкет','',true]}[pstate==='empty'?'noprofile':pstate];
  const go=pstate==='nobody'?'ev:drive':pstate==='noprofile'||pstate==='empty'||pstate==='moderation'?'toast:Анкета: фраза, «о себе», четыре любимых, кого ищешь':'dating';
  return `<div class="cd ld" id="pfDat">${V[3]}${lg}<div class="t">${V[0]}</div><div class="s">${V[1]}</div><button class="cta" data-pf="${go}">${V[2]}</button>${V[4]?`<div class="ps3">${KP[2].f.slice(0,3).map(poster).join('')}</div>`:''}</div>`}
+function rail(keys){
+ const days=[];for(const k of keys){const d=EV[k].when.split(' · ')[0];let g=days.find(x=>x.d===d);if(!g){g={d,ks:[]};days.push(g)}g.ks.push(k)}
+ return `<div class="rail">${days.map(g=>{const [wd,dm]=g.d.split(', ');return `<div class="rday"><div class="rdate"><span class="D">${kesc(wd)}</span><span class="sm t3">${kesc(dm||'')}</span></div><div class="rlist">${g.ks.map(k=>{const e=EV[k];return `<div class="ritem"><span class="rtime">${kesc(e.when.split(' · ')[1]||'')}</span>${evRow(k)}</div>`}).join('')}</div></div>`}).join('')}</div>`}
 function evRow(k){const e=EV[k];return `<div class="row"><button class="rb" data-pf="ev:${k}"><span class="mp">${poster(e.f)}</span><span style="min-width:0"><span class="ell" style="font-weight:700">${kesc(e.t)}</span><span class="sm t2 ell">${kesc(e.place)}</span><span class="sm t3 ell">${kesc(e.when)} · ${e.going} идут${e.pct!=null&&e.pct!==undefined?` · прочитано ${e.pct}%`:''}</span>${e.pct?`<span class="bar" style="display:block"><i style="width:${e.pct}%"></i></span>`:''}</span></button><button class="go${going[k]?' on':''}" data-pf="rsvp:${k}">${going[k]?'Иду ✓':'Иду'}</button></div>`}
 function feed(){
  const empty=pstate==='empty';
@@ -163,7 +166,7 @@ function feed(){
  if(empty){h+=`<div class="cd" style="background:var(--butter);color:var(--on)"><span class="lb" style="color:var(--on)">С ЧЕГО НАЧАТЬ</span><div class="D h2" style="margin:8px 0">ПОКА ЗДЕСЬ ТИХО</div><div class="sm">Здесь появятся показы, книжные встречи, друзья и знакомства. Начните с одного.</div><div style="display:flex;gap:8px;margin-top:16px"><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="ev:drive">Ближайший показ</button><button class="go" style="background:var(--sf);color:var(--tx)" data-pf="toast:Анкета: фраза, «о себе», четыре любимых">Создать анкету</button></div></div>`;return h+dcard()}
  if(gk){const e=EV[gk];h+=`<button class="cd" data-pf="ev:${gk}" style="background:var(--butter);color:var(--on);display:flex;gap:16px;text-align:left"><span class="mp" style="width:72px;height:108px">${poster(e.f)}</span><span style="display:flex;flex-direction:column;gap:8px;min-width:0"><span class="lb" style="color:var(--on)">ТЫ ИДЁШЬ · ${kesc(e.when.toUpperCase())}</span><span class="D h2">${kesc(e.t)}</span><span class="sm">${kesc(e.place)} · ${e.going} идут · ${e.sim} с похожим вкусом</span><span style="display:flex;gap:8px;align-items:center;font-weight:700;margin-top:auto">${ic('ticket',16)} Билет</span></span></button>`;
   if(datingOK){const list=MINI.slice(0,pstate==='blocked'?2:3);h+=`<div><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb">ИДЁТЕ ВМЕСТЕ? · ${kesc(e.t.toUpperCase())}</span><span class="sm t3">${list.length} из ${e.going}</span></div><div class="strip" style="margin-top:8px">${list.map(mini).join('')}</div>${pstate==='blocked'?'<div class="sm t3" style="margin-top:8px">1 человек скрыт: вы заблокировали друг друга</div>':''}</div>`}}
- h+=`<div class="lbrow" style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb" id="pfShows">БЛИЖАЙШИЕ ПОКАЗЫ</span><span class="sm t3">из 12 каналов · 18:07</span></div>`;h+=`<div>${[...['cure','day','mood','drive'].filter(k=>k!==gk).slice(0,3),...(typeof pubDone!=='undefined'&&pubDone?['asako','happy']:[])].map(evRow).join('')}</div>${typeof pubDone!=='undefined'&&pubDone?'<div class="sm t3">«Асако» и «Счастливый час» — на проверке, видны только тебе</div>':''}`;
+ h+=`<div class="lbrow" style="display:flex;justify-content:space-between;align-items:baseline"><span class="lb" id="pfShows">БЛИЖАЙШИЕ ПОКАЗЫ</span><span class="sm t3">из 12 каналов · 18:07</span></div>`;h+=`${rail([...['cure','day','mood','drive'].filter(k=>k!==gk).slice(0,3),...(typeof pubDone!=='undefined'&&pubDone?['asako','happy']:[])])}${typeof pubDone!=='undefined'&&pubDone?'<div class="sm t3">«Асако» и «Счастливый час» — на проверке, видны только тебе</div>':''}`;
  h+=`<div class="cd" style="background:var(--lilac);color:var(--on)"><span class="lb" style="color:var(--on)">ХОЧУ НА БОЛЬШОМ ЭКРАНЕ</span><div style="display:flex;gap:16px;align-items:center;margin-top:8px"><span class="mp">${poster(['Сталкер','1979','#3a4a2a','#e8e0c0','field'])}</span><span style="flex:1"><span class="D h2" style="display:block">СТАЛКЕР</span><span class="sm">${bigN} человек хотят посмотреть в зале — организаторы видят спрос</span></span></div><button class="go${bigMe?' on':''}" data-pf="big" style="margin-top:8px">${bigMe?'Я тоже ✓':'Я тоже'}</button></div>`;
  h+=`<span class="lb" id="pfBooks">КНИЖНЫЕ ВСТРЕЧИ</span><div>${['norw','pale'].map(evRow).join('')}</div>`;
  h+=`<span class="lb">ДРУЗЬЯ ЗА НЕДЕЛЮ</span><div>${FR.map(f=>`<div class="row"><span class="av">${f[0]}</span><span style="flex:1;min-width:0"><span class="ell">${kesc(f[2])}</span><span class="sm t3">${f[1]} · ${'★'.repeat(f[3])}</span></span><span class="mp" style="width:32px;height:48px">${poster(f[4])}</span></div>`).join('')}</div>`;
@@ -177,7 +180,7 @@ function evScreen(k){const e=EV[k],isBook=!!e.host,g=!!going[k];
  if(!g)who=`<div class="note"><b>${e.going} идут</b>, из них ${e.sim} с похожим вкусом.<br><span class="t2">Кто именно — увидишь, когда нажмёшь «Иду». Так тебя тоже видят только те, кто идёт.</span></div>`;
  else if(isBook)who=`<div class="note"><b>${e.going} идут</b> · ${e.host}<div class="bar"><i style="width:${e.pct||0}%"></i></div><span class="sm t2">${e.pct?`прочитано ${e.pct}% — до встречи успеваешь`:'книга в «Хочу» — начни сегодня'}</span></div>`;
  else who=`<div class="cd" style="background:#22396f;color:#f3f6ff;border-color:var(--tx)"><span class="lb" style="color:#c9d6ff">ИДЁТЕ ВМЕСТЕ?</span><div style="display:flex;align-items:center;gap:16px;margin-top:8px"><span class="lock"><span>${ic('lock',14)}</span><span>${ic('lock',14)}</span><span>${ic('lock',14)}</span></span><span class="sm" style="flex:1">${pstate==='noprofile'||pstate==='moderation'||pstate==='empty'?'анкеты видны, когда твоя анкета открыта':'3 анкеты с похожим вкусом идут на этот показ'}</span></div><button class="go" data-pf="${pstate==='noprofile'||pstate==='empty'?'toast:Анкета: фраза, «о себе», четыре любимых':pstate==='moderation'?'toast:Анкету проверяют, обычно до суток':'dating'}" style="margin-top:16px;background:#3fe08a;color:#0e3b22;border:0;font-weight:700">${pstate==='noprofile'||pstate==='empty'?'Создать анкету':pstate==='moderation'?'Анкета на проверке':'Смотреть анкеты'}</button></div>`;
- return `<div class="hero">${poster(e.f)}</div>${langs?`<div style="display:flex;gap:8px;flex-wrap:wrap">${langs}</div>`:''}<span class="lb">${e.kind.toUpperCase()}</span><h1 class="D h1" style="margin-top:-8px">${kesc(e.t)}</h1><span class="sm t2">${kesc(e.mine)}</span>
+ return `<div class="hero">${poster(e.f)}<span class="ppill">${kesc(e.mine.split(" · ")[0])}</span></div>${langs?`<div style="display:flex;gap:8px;flex-wrap:wrap">${langs}</div>`:''}<span class="lb">${e.kind.toUpperCase()}</span><h1 class="D h1" style="margin-top:-8px">${kesc(e.t)}</h1><span class="sm t2">${kesc(e.mine)}</span>
  <div class="meta"><div><span class="lb">КОГДА</span><br>${kesc(e.when)}</div><div><span class="lb">ГДЕ</span><br>${kesc(e.place)}</div><div><span class="lb">ЦЕНА</span><br>${kesc(e.price)}</div><div><span class="lb">МЕСТА</span><br>${kesc(e.seats)}</div></div>${who}${extra}<button class="note" data-pf="toast:Открываем оригинальный пост в Telegram" style="border:0;text-align:left;font-size:12px">Источник: канал ${kesc(e.src||'@ilhom_theatre')} · оригинальный пост →</button>`}
 
 const sec=document.createElement('section');sec.className='scr pf';sec.dataset.s='people';sec.dataset.t='any';
@@ -356,6 +359,27 @@ const css4=`.j button{padding:0}
 .kd.scr .fd input{padding:0}.kd.scr .pl{padding:8px 16px}
 .pf .mini .bd{padding:8px 16px 16px}.pf .ld .bdg{padding:0 8px}.pf .ld .t{margin:8px 0}.pf .mini .hd{padding:0 16px}`;
 const st4=document.createElement('style');st4.textContent=css4;document.head.appendChild(st4);
+
+
+/* ---------- DESIGN.md: приёмы и починка контраста ---------- */
+const css5=`.pf .rail{display:flex;flex-direction:column;gap:16px}
+.pf .rday{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px}
+.pf .rdate{display:flex;flex-direction:column;align-items:flex-start;padding-top:8px}.pf .rdate .D{font-size:16px;line-height:16px}
+.pf .rlist{border-left:1.5px solid var(--tx);padding-left:16px;display:flex;flex-direction:column}
+.pf .ritem{position:relative}.pf .ritem::before{content:'';position:absolute;left:-22px;top:20px;width:9px;height:9px;border-radius:50%;background:var(--butter);border:1.5px solid var(--tx)}
+.pf .rtime{display:block;font:700 11px 'JetBrains Mono',monospace;color:var(--t3);padding-top:8px}
+.pf .ritem .row{min-height:64px;padding-top:0}
+.pf .ppill{position:absolute;left:16px;bottom:16px;background:var(--bg);color:var(--tx);border:1.5px solid var(--tx);border-radius:999px;padding:0 16px;height:32px;display:inline-flex;align-items:center;font-size:12px;font-weight:700}
+.pf .cd[style*="--butter"],.pf .cd[style*="--lilac"],.pf .cd[style*="--lime"]{background-image:radial-gradient(rgba(22,22,21,.16) 1px,transparent 1.4px);background-size:6px 6px}
+.pf .ld{background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1.4px),linear-gradient(180deg,#1c2d59,#22396f);background-size:6px 6px,auto}
+.pf .cd .go{color:var(--tx)}
+.pf .fwd{color:#1f5bb0}.pf.dk .fwd{color:#a8d4ff}
+.pf .mini .hd{font-size:11px;height:32px}.pf .mini .pc{font-size:11px}.pf .ld .bdg{font-size:11px}
+.kd.scr .chd,.kd.scr .lb,.kd.scr .eb,.kd.scr .ph,.kd.scr .act,.kd.scr .pt,.kd.scr .st span,.kd.scr .rw,.kd.scr .mt,.kd.scr .hn,.kd.scr .cs,.kd.scr .dy,.kd.scr .tp,.kd.scr .pl,.kd.scr .pn{font-size:11px}
+.kd.scr .bt{font-size:11px}.kd.scr .sec .eb,.kd.scr .lb{color:#c3d0f5}.kd.scr .st span{color:#c3d0f5}.kd.scr .bp svg{stroke:#ff8a7a}.kd.scr .sp.p{color:#ff8a7a}
+.kd.scr .pl{background:rgba(63,211,198,.38);color:#fff}.kd.scr .pl b{color:#fff}
+.kd.scr .deck{height:500px}.kd.scr .ab{-webkit-line-clamp:2;padding:8px 16px 0;border-bottom:0}.kd.scr .ab+.sec{border-top:1px solid var(--kl);margin-top:8px}`;
+const st5=document.createElement('style');st5.textContent=css5;document.head.appendChild(st5);
 
 render();
 }

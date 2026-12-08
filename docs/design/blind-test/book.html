@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кинокубрик — Книжная встреча</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#8a877d;padding:24px;font-family:"JetBrains Mono",monospace}
+  #ph{display:flex;flex-direction:column;gap:24px;align-items:center}
+
+  /* ---------- tokens ---------- */
+  .scr[data-t="light"]{
+    --bg:#F4F1E8;--surface:#FFFDF7;--raised:#E9E5D8;--line:#D6D1C2;
+    --text:#161615;--text2:#3D3C38;--text3:#66645D;
+    --ink-tomato:#B8321A;--ink-lilac:#5442D6;--ink-butter:#7A5A00;--ink-lime:#3F6B00;
+  }
+  .scr[data-t="dark"]{
+    --bg:#161615;--surface:#222220;--raised:#2E2E2B;--line:#3A3A36;
+    --text:#F4F1E8;--text2:#C9C6BC;--text3:#9C9A92;
+    --ink-tomato:#FF7A60;--ink-lilac:#ADA2FF;--ink-butter:#FFD24A;--ink-lime:#C6F36B;
+  }
+  .scr{
+    --tomato:#FF5A3C;--lilac:#8C7CFF;--butter:#FFD24A;--lime:#C6F36B;--on-accent:#161615;
+    display:block;position:relative;width:393px;height:852px;overflow:hidden;
+    background:var(--bg);color:var(--text);
+    font:400 13px/18px "JetBrains Mono",monospace;
+  }
+
+  /* grain: feTurbulence .9, multiply, .5 */
+  .grain{position:relative;isolation:isolate}
+  .grain::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    mix-blend-mode:multiply;opacity:.5;z-index:2;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  /* ---------- Telegram header (56) ---------- */
+  .tg{height:56px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 8px;background:var(--bg);border-bottom:1px solid var(--line);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;color:var(--text)}
+  .tg-btn{min-width:48px;height:48px;display:flex;align-items:center;gap:8px;padding:0 8px;
+    background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+  .tg-btn svg{width:16px;height:16px}
+  .tg-title{font-weight:600}
+  .tg-more{justify-content:center;font-size:20px;letter-spacing:0}
+
+  /* ---------- content ---------- */
+  .content{padding:16px 16px 0}
+  .h1{font:700 34px/34px "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.01em}
+  .h2{font:700 24px/24px "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.01em}
+  .kpi{font:700 36px/36px "Oswald",sans-serif}
+  .label{font:500 12px/16px "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--text3)}
+  .small{font-size:11px;line-height:14px}
+  .t2{color:var(--text2)}
+  .t3{color:var(--text3)}
+  .byline{margin-top:8px;color:var(--text2)}
+  .block{margin-top:24px}
+  .block>.label{margin-bottom:8px}
+
+  /* colored card cd — butter: meeting */
+  .cd{margin-top:24px;background:var(--butter);color:var(--on-accent);
+    border:1.5px solid var(--text);border-radius:28px;padding:24px;display:flex;gap:16px}
+  .cd>*{position:relative;z-index:3}
+  .cd .label{color:var(--on-accent)}
+  .cd-info{display:flex;flex-direction:column;gap:8px;min-width:0}
+
+  /* poster placeholder 2:3 */
+  .poster{flex:none;width:88px;height:132px;border-radius:10px;border:1.5px solid var(--on-accent);
+    background:#2F5B3F;overflow:hidden}
+  .poster svg{position:absolute;inset:0;width:100%;height:100%}
+  .poster-t{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;
+    font:700 12px/12px "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.01em;color:#F4F1E8}
+  .scr[data-t="dark"] .cd{border-color:var(--text)}
+
+  /* reading progress */
+  .prog{display:flex;align-items:flex-end;gap:16px}
+  .prog .kpi{color:var(--ink-lilac)}
+  .prog-txt{padding-bottom:2px}
+  .bar{margin-top:8px;height:16px;border-radius:999px;border:1.5px solid var(--text);
+    background:var(--raised);overflow:hidden}
+  .bar i{display:block;height:100%;width:62%;background:var(--lilac);border-right:1.5px solid var(--text)}
+
+  /* rows */
+  .row{height:72px;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line)}
+  .row:first-of-type{border-top:1px solid var(--line)}
+  .row-main{flex:1;min-width:0}
+  .ava{flex:none;width:40px;height:40px;border-radius:50%;border:1.5px solid var(--text);
+    background:var(--raised);display:flex;align-items:center;justify-content:center;
+    font:500 13px/1 "Oswald",sans-serif;color:var(--text)}
+  .stack{display:flex;flex:none}
+  .stack .ava{margin-left:-8px;width:40px}
+  .stack .ava:first-child{margin-left:0}
+  .stack .more{background:var(--surface);font-family:"JetBrains Mono",monospace;font-size:11px}
+
+  /* actions above nav */
+  .actions{position:absolute;left:16px;right:16px;bottom:112px;display:flex;gap:8px}
+  .btn{flex:1;height:48px;border-radius:16px;border:1.5px solid var(--text);
+    font:400 13px/18px "JetBrains Mono",monospace;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+  .btn-sec{background:var(--surface);color:var(--text)}
+  .btn-main{background:var(--tomato);color:var(--on-accent);border-color:var(--on-accent)}
+  .scr[data-t="dark"] .btn-main{border-color:var(--text)}
+
+  /* bottom nav: pill 64 + round + 64, 32 below for home indicator */
+  .nav{position:absolute;left:16px;right:16px;bottom:32px;height:64px;display:flex;gap:8px}
+  .pill{flex:1;height:64px;border-radius:999px;border:1.5px solid var(--text);background:var(--surface);
+    display:flex;align-items:center;justify-content:space-between;padding:0 8px}
+  .tab{height:48px;min-width:48px;padding:0 8px;border-radius:999px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:0;color:var(--text2);font-size:11px;line-height:14px}
+  .tab svg{width:18px;height:18px;margin-bottom:2px}
+  .tab.on{background:var(--text);color:var(--bg)}
+  .plus{flex:none;width:64px;height:64px;border-radius:50%;background:var(--tomato);
+    border:1.5px solid var(--text);display:flex;align-items:center;justify-content:center;color:var(--on-accent)}
+  .plus svg{width:24px;height:24px;position:relative;z-index:3}
+  .home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:999px;background:var(--text)}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 16 16"><path d="M10.5 2.5 5 8l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-home" viewBox="0 0 18 18"><path d="M2.5 8 9 2.5 15.5 8v7.5h-4.5v-5H7v5H2.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 18 18"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m12 12 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-people" viewBox="0 0 18 18"><circle cx="6.5" cy="6" r="2.75" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12.5" cy="7" r="2.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.5 15.5c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5M12 11c2.6 0 4.5 1.5 4.5 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-profile" viewBox="0 0 18 18"><circle cx="9" cy="6.5" r="3.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 16c0-3.3 2.9-5.25 6.5-5.25S15.5 12.7 15.5 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-cover" viewBox="0 0 88 132" preserveAspectRatio="none">
+      <circle cx="58" cy="34" r="16" fill="#C9473A"/>
+      <path d="M8 92 22 52 36 92Z M30 92 46 44 62 92Z M54 92 68 58 82 92Z" fill="#1E3D2A"/>
+      <rect x="0" y="92" width="88" height="1.5" fill="#F4F1E8" opacity=".6"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="ph">
+
+<!-- ================= LIGHT ================= -->
+<section class="scr" data-t="light">
+  <header class="tg">
+    <button class="tg-btn" aria-label="Назад"><svg><use href="#i-back"/></svg>Назад</button>
+    <span class="tg-title">Книжная встреча</span>
+    <button class="tg-btn tg-more" aria-label="Ещё">⋯</button>
+  </header>
+
+  <main class="content">
+    <h1 class="h1">Норвежский лес</h1>
+    <p class="byline">Харуки Мураками · книжный клуб</p>
+
+    <article class="cd grain">
+      <div class="poster grain" role="img" aria-label="Обложка: Норвежский лес">
+        <svg><use href="#i-cover"/></svg>
+        <span class="poster-t">Норвежский лес</span>
+      </div>
+      <div class="cd-info">
+        <span class="label">Встреча · вход свободный</span>
+        <span class="h2">Вс, 13 декабря</span>
+        <span class="kpi">16:00</span>
+        <span>Книжный клуб «Полка», Чиланзар</span>
+      </div>
+    </article>
+
+    <section class="block">
+      <h3 class="label">Твоё чтение</h3>
+      <div class="prog">
+        <span class="kpi">62%</span>
+        <span class="prog-txt t2">прочитано<br>осталось 140 стр.</span>
+      </div>
+      <div class="bar" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    </section>
+
+    <section class="block">
+      <h3 class="label">Кто идёт</h3>
+      <div class="row">
+        <div class="stack"><span class="ava">А</span><span class="ava">Д</span><span class="ava">Ж</span><span class="ava more">+6</span></div>
+        <div class="row-main">9 идут<br><span class="small t3">тебя пока нет в списке</span></div>
+      </div>
+      <div class="row">
+        <span class="ava">М</span>
+        <div class="row-main">Мадина<br><span class="small t3">ведущая встречи</span></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="actions">
+    <button class="btn btn-sec">Отметить страницу</button>
+    <button class="btn btn-main grain"><span style="position:relative;z-index:3">Иду</span></button>
+  </div>
+
+  <nav class="nav">
+    <div class="pill">
+      <a class="tab on"><svg><use href="#i-home"/></svg>Главная</a>
+      <a class="tab"><svg><use href="#i-search"/></svg>Поиск</a>
+      <a class="tab"><svg><use href="#i-people"/></svg>Люди</a>
+      <a class="tab"><svg><use href="#i-profile"/></svg>Профиль</a>
+    </div>
+    <button class="plus grain" aria-label="Добавить"><svg><use href="#i-plus"/></svg></button>
+  </nav>
+  <span class="home"></span>
+</section>
+
+<!-- ================= DARK ================= -->
+<section class="scr" data-t="dark">
+  <header class="tg">
+    <button class="tg-btn" aria-label="Назад"><svg><use href="#i-back"/></svg>Назад</button>
+    <span class="tg-title">Книжная встреча</span>
+    <button class="tg-btn tg-more" aria-label="Ещё">⋯</button>
+  </header>
+
+  <main class="content">
+    <h1 class="h1">Норвежский лес</h1>
+    <p class="byline">Харуки Мураками · книжный клуб</p>
+
+    <article class="cd grain">
+      <div class="poster grain" role="img" aria-label="Обложка: Норвежский лес">
+        <svg><use href="#i-cover"/></svg>
+        <span class="poster-t">Норвежский лес</span>
+      </div>
+      <div class="cd-info">
+        <span class="label">Встреча · вход свободный</span>
+        <span class="h2">Вс, 13 декабря</span>
+        <span class="kpi">16:00</span>
+        <span>Книжный клуб «Полка», Чиланзар</span>
+      </div>
+    </article>
+
+    <section class="block">
+      <h3 class="label">Твоё чтение</h3>
+      <div class="prog">
+        <span class="kpi">62%</span>
+        <span class="prog-txt t2">прочитано<br>осталось 140 стр.</span>
+      </div>
+      <div class="bar" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    </section>
+
+    <section class="block">
+      <h3 class="label">Кто идёт</h3>
+      <div class="row">
+        <div class="stack"><span class="ava">А</span><span class="ava">Д</span><span class="ava">Ж</span><span class="ava more">+6</span></div>
+        <div class="row-main">9 идут<br><span class="small t3">тебя пока нет в списке</span></div>
+      </div>
+      <div class="row">
+        <span class="ava">М</span>
+        <div class="row-main">Мадина<br><span class="small t3">ведущая встречи</span></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="actions">
+    <button class="btn btn-sec">Отметить страницу</button>
+    <button class="btn btn-main grain"><span style="position:relative;z-index:3">Иду</span></button>
+  </div>
+
+  <nav class="nav">
+    <div class="pill">
+      <a class="tab on"><svg><use href="#i-home"/></svg>Главная</a>
+      <a class="tab"><svg><use href="#i-search"/></svg>Поиск</a>
+      <a class="tab"><svg><use href="#i-people"/></svg>Люди</a>
+      <a class="tab"><svg><use href="#i-profile"/></svg>Профиль</a>
+    </div>
+    <button class="plus grain" aria-label="Добавить"><svg><use href="#i-plus"/></svg></button>
+  </nav>
+  <span class="home"></span>
+</section>
+
+</div>
+</body>
+</html>

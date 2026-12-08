@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Кинокубрик — каталог токенов</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Oswald:wght@500;700&display=swap">
+<style>
+/* Каталог токенов DESIGN.md: обе темы рядом. Значения — из фронтматтера DESIGN.md. */
+:root{--tomato:#FF5A3C;--lilac:#8C7CFF;--butter:#FFD24A;--lime:#C6F36B;--ice:#9FD8F5;--on:#161615}
+.t-light{--bg:#F4F1E8;--sf:#FFFDF7;--rs:#E9E5D8;--ln:#D6D1C2;--tx:#161615;--t2:#3D3C38;--t3:#66645D;--iTomato:#B8321A;--iLilac:#5442D6;--iButter:#7A5A00;--iLime:#3F6B00;--iIce:#1F6C93}
+.t-dark{--bg:#161615;--sf:#222220;--rs:#2E2E2B;--ln:#3A3A36;--tx:#F4F1E8;--t2:#C9C6BC;--t3:#9C9A92;--iTomato:#FF7A60;--iLilac:#ADA2FF;--iButter:#FFD24A;--iLime:#C6F36B;--iIce:#9FD8F5}
+*{box-sizing:border-box;min-width:0}body{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));font:13px/18px 'JetBrains Mono',monospace}
+.t{background:var(--bg);color:var(--tx);padding:24px;display:flex;flex-direction:column;gap:24px}
+.D{font-family:Oswald,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.01em}
+.lb{font:500 12px Oswald,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);display:block;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sw{border:1.5px solid var(--tx);border-radius:16px;padding:8px;min-height:72px;display:flex;flex-direction:column;justify-content:space-between;font-size:11px}
+.cd{border:1.5px solid var(--tx);border-radius:28px;padding:24px;background:var(--butter);color:var(--on);background-image:radial-gradient(rgba(22,22,21,.16) 1px,transparent 1.4px);background-size:6px 6px}
+.cd2{background:var(--sf);border:1.5px solid var(--ln);border-radius:20px;padding:16px}
+.row{display:flex;gap:16px;align-items:center;min-height:72px;border-bottom:1px solid var(--ln)}
+.ps{width:48px;height:72px;border:1.5px solid var(--tx);border-radius:6px;background:var(--lilac);flex:none;display:flex;align-items:flex-end;padding:4px;font:700 9px Oswald;color:var(--on)}
+.chip{height:40px;padding:0 16px;border-radius:999px;border:1.5px solid var(--ln);background:var(--sf);display:inline-flex;align-items:center;font-size:12px}
+.chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.btn{height:48px;padding:0 24px;border-radius:16px;border:1.5px solid var(--tx);font:700 15px 'JetBrains Mono';display:inline-flex;align-items:center}
+.go{height:48px;padding:0 16px;border-radius:999px;border:1.5px solid var(--tx);background:var(--sf);color:var(--tx);display:inline-flex;align-items:center}
+</style></head><body>
+<script>
+const roles=[['tomato','действие, оценка'],['lilac','время'],['butter','встречи'],['lime','«да»'],['ice','только ИИ']];
+const surf=[['bg','бумага / ночь'],['sf','карточка'],['rs','плашка'],['ln','линия'],['tx','текст'],['t2','текст 2'],['t3','метки']];
+const theme=(cls,name)=>`<section class="t ${cls}"><div><span class="lb">${name}</span><div class="D" style="font-size:34px;line-height:34px">КИНОКУБРИК</div><div style="color:var(--t2)">DESIGN.md · Ретро-комикс v2</div></div>
+<div><span class="lb">Поверхности и текст</span><div class="grid">${surf.map(([k,n])=>`<div class="sw" style="background:var(--${k});color:${k==='tx'||k==='t2'||k==='t3'?'var(--bg)':'var(--tx)'}"><b>${k}</b>${n}</div>`).join('')}</div></div>
+<div><span class="lb">Акценты — смысл; текст на них всегда чернила</span><div class="grid">${roles.map(([k,n])=>`<div class="sw" style="background:var(--${k});color:var(--on)"><b>${k}</b>${n}</div>`).join('')}</div></div>
+<div><span class="lb">Акцент как текст</span>${roles.map(([k])=>`<span style="color:var(--i${k[0].toUpperCase()+k.slice(1)});margin-right:16px;font-weight:700">${k}</span>`).join('')}</div>
+<div><span class="lb">Типографика</span><div class="D" style="font-size:34px;line-height:34px">H1 · ТВОЙ ВЕЧЕР</div><div class="D" style="font-size:24px;line-height:24px;margin-top:8px">H2 · THE ODYSSEY</div><div class="D" style="font-size:36px;margin-top:8px">108</div><span class="lb" style="margin-top:8px">МЕТКА БЛОКА</span><div>Текст 13/18 — JetBrains Mono</div><div style="font-size:11px;line-height:14px;color:var(--t3)">Мелкий 11/14 — меньше нельзя</div></div>
+<div><span class="lb">Цветная карточка · отступ 24 · зерно-полутон</span><div class="cd"><span class="lb" style="color:var(--on)">ТЫ ИДЁШЬ · ПТ 19:30</span><div class="D" style="font-size:24px;line-height:24px">СЯДЬ ЗА РУЛЬ</div><div style="font-size:11px">Magic Cinema · 14 идут</div></div></div>
+<div><span class="lb">Ряд 72 · чипы 40 · кнопки 48</span><div class="row"><span class="ps">ПОСТЕР</span><span style="flex:1"><b>Исцеление</b><br><span style="font-size:11px;color:var(--t3)">сб, 12 дек · 21:00</span></span><span class="go">Иду</span></div>
+<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><span class="chip on">Всё</span><span class="chip">Показы</span><span class="chip">Книги</span></div>
+<div style="display:flex;gap:8px;margin-top:16px"><span class="btn" style="background:var(--sf)">Билет</span><span class="btn" style="background:var(--tomato);color:var(--on);flex:1;justify-content:center">Иду</span></div></div>
+<div class="cd2">Карточка cd2 · радиус 20 · отступ 16 · рамка линия</div></section>`;
+document.body.innerHTML=theme('t-light','Светлая тема')+theme('t-dark','Тёмная тема');
+</script></body></html>

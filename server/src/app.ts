@@ -16,6 +16,8 @@ import { importRoutes } from './api/imports.ts';
 import { eventRoutes } from './api/events.ts';
 import { datingRoutes } from './api/dating.ts';
 import { reportRoutes } from './api/reports.ts';
+import { wantRoutes } from './api/want.ts';
+import { recapRoutes } from './api/recap.ts';
 
 export interface Deps {
   config: Config;
@@ -81,6 +83,8 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       await eventRoutes(v1, deps);
       await datingRoutes(v1, deps);
       await reportRoutes(v1, deps);
+      await wantRoutes(v1, deps);
+      await recapRoutes(v1, deps);
     },
     { prefix: '/v1' },
   );

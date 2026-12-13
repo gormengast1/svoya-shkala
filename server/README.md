@@ -27,7 +27,7 @@ cd server
 npm install
 cp .env.example .env        # заполнить токены
 docker compose up -d db     # только база
-npm run db:generate         # создать миграции из схемы (первый раз и после изменений схемы)
+npm run db:generate         # после изменений схемы: новая миграция в drizzle/
 npm run db:migrate
 npm run dev
 npm test
@@ -42,11 +42,10 @@ cp .env.example .env        # заполнить, PUBLIC_URL — ваш доме
 docker compose up -d --build
 ```
 
-Caddy сам получит HTTPS. В продакшене сервер сам ставит вебхуки обоим ботам.
+Caddy сам получит HTTPS и отдаст Mini App по адресу `https://<домен>/app/` (собирается из `client/` при `--build`). В продакшене сервер сам ставит вебхуки обоим ботам. В `.env` `MINI_APP_URL=https://<домен>/app/`.
 
 ## Что ещё не сделано
 
-- Миграции не сгенерированы: нужен `npm run db:generate` с установленными пакетами.
 - Импорт книг из Goodreads разбирается, но сопоставление с Google Books ещё не написано.
 - Нет: ленты друзей, списков, клубов, чата, итогов года, советника «Лампа» в API, расширения для Кинопоиска.
 - Бэкап базы: настроить ежедневный `pg_dump` на VPS (cron) в отдельное хранилище.

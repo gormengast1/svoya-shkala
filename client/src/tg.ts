@@ -1,0 +1,100 @@
+// Обёртка над Telegram WebApp (telegram-web-app.js из index.html).
+// Вне Telegram (браузер, разработка) всё работает: кнопки рисуем сами, хаптики молчат.
+
+type Haptic = {
+  impactOccurred(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'): void;
+  notificationOccurred(type: 'error' | 'success' | 'warning'): void;
+  selectionChanged(): void;
+};
+
+export type BottomButton = {
+  setParams(p: { text?: string; color?: string; text_color?: string; is_active?: boolean; is_visible?: boolean; has_shine_effect?: boolean; position?: 'left' | 'right' | 'top' | 'bottom' }): void;
+  onClick(cb: () => void): void;
+  offClick(cb: () => void): void;
+  showProgress(leaveActive?: boolean): void;
+  hideProgress(): void;
+};
+
+type WebApp = {
+  initData: string;
+  initDataUnsafe: { start_param?: string; user?: { id: number; first_name: string; last_name?: string; language_code?: string } };
+  version: string;
+  platform: string;
+  colorScheme: 'light' | 'dark';
+  isVersionAtLeast(v: string): boolean;
+  ready(): void;
+  expand(): void;
+  disableVerticalSwipes?(): void;
+  setHeaderColor(c: string): void;
+  setBackgroundColor(c: string): void;
+  setBottomBarColor?(c: string): void;
+  onEvent(e: string, cb: () => void): void;
+  offEvent(e: string, cb: () => void): void;
+  MainButton: BottomButton;
+  SecondaryButton?: BottomButton;
+  BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
+  HapticFeedback?: Haptic;
+  openLink(url: string): void;
+  showConfirm?(msg: string, cb: (ok: boolean) => void): void;
+};
+
+declare global {
+  interface Window {
+    Telegram?: { WebApp?: WebApp };
+  }
+}
+
+export const tg: WebApp | null = window.Telegram?.WebApp ?? null;
+
+// В Telegram, только если есть подписанные initData. Иначе — браузер.
+export const inTelegram = !!tg?.initData;
+
+const atLeast = (v: string) => !!tg && tg.isVersionAtLeast(v);
+
+export const hasSecondaryButton = inTelegram && atLeast('7.10') && !!tg?.SecondaryButton;
+
+// Куда вести при открытии: ссылка t.me/bot/app?startapp=film_… или кнопка бота с ?startapp=…
+export function startParam(): string | null {
+  const fromTg = tg?.initDataUnsafe.start_param;
+  if (fromTg) return fromTg;
+  const q = new URLSearchParams(location.search);
+  return q.get('startapp') ?? q.get('tgWebAppStartParam');
+}
+
+export function colorScheme(): 'light' | 'dark' {
+  if (tg && inTelegram) return tg.colorScheme;
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+// Шапка и низ Telegram в цвет фона приложения, чтобы окно было одним листом.
+export function paintChrome(bg: string) {
+  if (!tg || !inTelegram) return;
+  try {
+    tg.setHeaderColor(bg);
+    tg.setBackgroundColor(bg);
+    if (atLeast('7.10')) tg.setBottomBarColor?.(bg);
+  } catch {
+    /* старый клиент: оставим цвета Telegram */
+  }
+}
+
+export function boot(onTheme: () => void) {
+  if (!tg) return;
+  tg.ready();
+  tg.expand();
+  // свайп вниз по списку не должен закрывать приложение
+  if (atLeast('7.7')) tg.disableVerticalSwipes?.();
+  tg.onEvent('themeChanged', onTheme);
+}
+
+export const haptic = {
+  tap: () => tg?.HapticFeedback?.impactOccurred('light'),
+  select: () => tg?.HapticFeedback?.selectionChanged(),
+  ok: () => tg?.HapticFeedback?.notificationOccurred('success'),
+  fail: () => tg?.HapticFeedback?.notificationOccurred('error'),
+};
+
+export function openLink(url: string) {
+  if (tg && inTelegram) tg.openLink(url);
+  else window.open(url, '_blank', 'noopener');
+}

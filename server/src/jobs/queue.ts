@@ -35,7 +35,7 @@ export async function createJobs(databaseUrl: string): Promise<Jobs> {
   const boss = new PgBoss({ connectionString: databaseUrl, schema: 'jobs' });
   boss.on('error', (e) => console.error('[jobs]', e));
   await boss.start();
-  for (const name of JOBS) await boss.createQueue(name, { retryLimit: 3, retryDelay: 60, retryBackoff: true });
+  for (const name of JOBS) await boss.createQueue(name, { name, retryLimit: 3, retryDelay: 60, retryBackoff: true });
 
   return {
     async send(name, data, opts) {

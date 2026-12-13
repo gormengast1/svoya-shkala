@@ -1,0 +1,198 @@
+/* Кинокубрик v4 — токены «Ретро-комикс v3» с холста макетов.
+   Тема — по colorScheme Telegram: класс .dark на <html>. */
+:root {
+  --bg: #f4f1e8;
+  --surface: #fffdf7;
+  --raised: #e9e5d8;
+  --line: #d6d1c2;
+  --ink: #161615;
+  --text: #161615;
+  --text2: #3d3c38;
+  --text3: #66645d;
+  --tomato: #ff5a3c;
+  --lilac: #8c7cff;
+  --butter: #ffd24a;
+  --lime: #c6f36b;
+  --ice: #9fd8f5;
+  --on: #161615;
+  --tomatoInk: #b8321a;
+  --limeInk: #3f6b00;
+  --toastAction: #ffd24a;
+
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --display: 'Oswald', 'Arial Narrow', sans-serif;
+  --sys: -apple-system, system-ui, sans-serif;
+
+  /* высота окна — из Telegram (стабильная, без прыжков при свайпе); вне Telegram — dvh */
+  --app-h: var(--tg-viewport-stable-height, 100dvh);
+  --safe-b: var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  color-scheme: light;
+}
+:root.dark {
+  --bg: #161615;
+  --surface: #222220;
+  --raised: #2e2e2b;
+  --line: #3a3a36;
+  --ink: #f4f1e8;
+  --text: #f4f1e8;
+  --text2: #c9c6bc;
+  --text3: #9c9a92;
+  --tomatoInk: #ff7a60;
+  --limeInk: #c6f36b;
+  --toastAction: #b8321a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 20px;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+
+.app { height: var(--app-h); display: flex; flex-direction: column; overflow: hidden; }
+.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 16px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.screen > * { flex-shrink: 0; }
+
+/* Шрифты */
+.D { font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: 0; }
+.lb { font-family: var(--display); font-weight: 500; text-transform: uppercase; font-size: 13px; line-height: 16px; color: var(--text3); }
+.h1 { font-size: 34px; line-height: 36px; overflow-wrap: break-word; hyphens: auto; }
+.title-film { font-size: clamp(24px, 8vw, 30px); line-height: 1.08; overflow-wrap: break-word; hyphens: auto; min-width: 0; }
+.t2 { color: var(--text2); }
+.t3 { color: var(--text3); }
+.sm { font-size: 12px; line-height: 16px; }
+.num { font-variant-numeric: tabular-nums; }
+.seg { white-space: nowrap; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row { display: flex; align-items: center; gap: 12px; }
+.between { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.col { display: flex; flex-direction: column; }
+.grow { flex: 1; min-width: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Карточки и списки */
+.card { padding: 16px; border-radius: 20px; background: var(--surface); border: 1.5px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.card-ink { border-color: var(--ink); }
+.list-row {
+  display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0;
+  border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; text-decoration: none;
+}
+.list-row.short { min-height: 52px; }
+.section { display: flex; flex-direction: column; gap: 8px; }
+
+/* Кнопки */
+.btn {
+  height: 48px; border-radius: 12px; padding: 0 16px; font-family: var(--sys); font-size: 16px; font-weight: 600;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-main { background: var(--tomato); color: var(--on); border-color: var(--tomato); }
+.btn-quiet { background: var(--surface); }
+.btn:disabled { opacity: 0.5; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px; border-radius: 22px;
+  border: 1.5px solid var(--line); background: var(--surface); font-size: 13px; white-space: nowrap;
+}
+.chip[aria-pressed='true'] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.link-btn { border: 0; background: none; padding: 0; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Нижняя панель вкладок */
+.tabbar { flex: none; padding: 8px 16px calc(8px + var(--safe-b)); display: flex; gap: 8px; align-items: center; background: var(--bg); }
+.tabbar nav {
+  flex: 1; min-width: 0; height: 64px; border-radius: 32px; background: var(--surface); border: 1.5px solid var(--ink);
+  display: flex; justify-content: space-around; align-items: center; padding: 0 4px;
+}
+.tab {
+  flex: 1; min-width: 0; height: 56px; border: 0; background: none; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text3);
+}
+.tab[aria-current='page'] { color: var(--text); }
+.tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fab {
+  width: 64px; height: 64px; flex: none; border-radius: 32px; border: 1.5px solid var(--ink); background: var(--tomato);
+  color: var(--on); display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* Постеры-заглушки как на макетах */
+.poster { position: relative; overflow: hidden; flex: none; border: 1.5px solid var(--ink); border-radius: 8px; }
+.poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.poster .pt { position: absolute; left: 6px; right: 6px; bottom: 6px; font-size: 12px; line-height: 12px; color: var(--on); overflow-wrap: anywhere; }
+
+.rail { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; scroll-padding: 16px; }
+.rail::-webkit-scrollbar { display: none; }
+.rail > * { scroll-snap-align: start; flex: none; }
+
+/* Лист снизу */
+.sheet-back { position: absolute; inset: 0; background: rgba(22, 22, 21, 0.4); z-index: 20; animation: fade 0.18s ease-out; }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; max-height: calc(100% - 24px); overflow-y: auto;
+  border-radius: 24px 24px 0 0; background: var(--surface); border-top: 1.5px solid var(--ink);
+  padding: 8px 16px calc(16px + var(--safe-b)); display: flex; flex-direction: column; gap: 20px; animation: up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.grabber { width: 40px; height: 4px; border-radius: 2px; background: var(--text3); align-self: center; flex: none; }
+@keyframes up { from { transform: translateY(100%); } }
+@keyframes fade { from { opacity: 0; } }
+
+/* Шкала оценки: 10 полузвёзд */
+.rate { display: flex; gap: 4px; touch-action: none; user-select: none; padding: 6px 0; }
+.rate span { flex: 1; height: 32px; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--raised); }
+.rate span.on { background: var(--tomato); }
+
+/* Тост */
+.toast {
+  position: absolute; left: 16px; right: 16px; bottom: calc(96px + var(--safe-b)); z-index: 30; min-height: 56px; border-radius: 16px;
+  background: var(--ink); color: var(--bg); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; animation: up 0.2s ease-out;
+}
+.toast.low { bottom: calc(16px + var(--safe-b)); }
+.toast button { height: 44px; padding: 0 12px; border-radius: 10px; border: 0; background: transparent; color: var(--toastAction); font-size: 13px; font-weight: 500; flex: none; }
+
+.input {
+  display: flex; align-items: center; gap: 8px; height: 44px; border-radius: 12px; background: var(--surface);
+  border: 1.5px solid var(--line); padding: 0 12px;
+}
+.input input { border: 0; background: transparent; flex: 1; min-width: 0; outline: none; font-size: 16px; }
+.input:focus-within { border-color: var(--ink); }
+textarea.review { width: 100%; min-height: 96px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); padding: 12px; resize: vertical; font-size: 16px; }
+
+.skel { background: var(--raised); border-radius: 8px; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+
+/* Вне Telegram: свои «Назад» и нижние кнопки */
+.fb-back { position: absolute; top: 8px; left: 8px; z-index: 15; height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--line); background: var(--surface); font-family: var(--sys); font-size: 15px; }
+.has-fb-back .screen { padding-top: 64px; }
+.fb-bar { flex: none; display: flex; gap: 8px; padding: 8px 16px calc(8px + var(--safe-b)); background: var(--bg); border-top: 1px solid var(--line); }
+
+/* 320 px: подписи вкладок целиком */
+@media (max-width: 359px) {
+  .tabbar { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  .tabbar nav { padding: 0 2px; }
+  .tab { font-size: 11px; letter-spacing: -0.3px; }
+  .fab { width: 56px; height: 56px; }
+  .screen { padding-left: 12px; padding-right: 12px; }
+  .rail { margin: 0 -12px; padding: 0 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

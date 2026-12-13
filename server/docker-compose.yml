@@ -1,4 +1,4 @@
-# Весь сервер на одном VPS: приложение, PostgreSQL и Caddy (HTTPS).
+# Весь Кинокубрик на одном VPS: сервер, PostgreSQL и Caddy (HTTPS + Mini App).
 # Запуск: cp .env.example .env, заполнить, docker compose up -d --build
 services:
   app:
@@ -27,8 +27,11 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Caddy: HTTPS, Mini App из client/ (собирается здесь же) и прокси на сервер
   caddy:
-    image: caddy:2-alpine
+    build:
+      context: ..
+      dockerfile: client/Dockerfile
     ports:
       - "80:80"
       - "443:443"

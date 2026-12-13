@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
-import { entries, users, works, workTexts } from '../db/schema.ts';
+import { entries, users, userWorks, works, workTexts } from '../db/schema.ts';
 import { fromRating2, getScale } from '../services/scaleStore.ts';
 import { percentile, percentileLabel, scaleState } from '../domain/scale.ts';
 
@@ -89,8 +89,11 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
       .from(entries)
       .where(and(eq(entries.workId, id), eq(entries.hidden, false)));
 
+    const status = await db.query.userWorks.findFirst({ where: and(eq(userWorks.userId, userId), eq(userWorks.workId, id)) });
+
     return {
       work,
+      want: status?.status === 'want',
       title: text?.title ?? work.originalTitle,
       overview: text?.overview ?? null,
       overviewByAi: text?.source === 'ai',
@@ -98,6 +101,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
         rating,
         percentile: p,
         label: p == null ? null : percentileLabel(p),
+        scale: scaleState(counts).ready ? counts : null,
         history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: fromRating2(e.rating2), rewatch: e.rewatch })),
       },
       community: { average: stats?.avg ?? null, watchers: stats?.n ?? 0 },

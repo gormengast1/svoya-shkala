@@ -1,0 +1,42 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { and, desc, eq } from 'drizzle-orm';
+import type { Deps } from '../app.ts';
+import { ApiError, requireUser } from '../app.ts';
+import { userWorks, works } from '../db/schema.ts';
+
+// «Хочу»: список того, что человек собирается посмотреть. Свежие сверху.
+export async function wantRoutes(app: FastifyInstance, { db }: Deps) {
+  app.get('/me/want', async (req) => {
+    const userId = requireUser(req);
+    const rows = await db
+      .select({ id: works.id, kind: works.kind, title: works.originalTitle, year: works.year, poster: works.posterPath, addedAt: userWorks.updatedAt })
+      .from(userWorks)
+      .innerJoin(works, eq(works.id, userWorks.workId))
+      .where(and(eq(userWorks.userId, userId), eq(userWorks.status, 'want')))
+      .orderBy(desc(userWorks.updatedAt))
+      .limit(500);
+    return { items: rows };
+  });
+
+  app.put('/me/want/:workId', async (req) => {
+    const userId = requireUser(req);
+    const { workId } = z.object({ workId: z.string().uuid() }).parse(req.params);
+    const work = await db.query.works.findFirst({ where: eq(works.id, workId) });
+    if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
+    await db
+      .insert(userWorks)
+      .values({ userId, workId, status: 'want' })
+      .onConflictDoUpdate({ target: [userWorks.userId, userWorks.workId], set: { status: 'want', updatedAt: new Date() } });
+    return { ok: true };
+  });
+
+  app.delete('/me/want/:workId', async (req) => {
+    const userId = requireUser(req);
+    const { workId } = z.object({ workId: z.string().uuid() }).parse(req.params);
+    await db
+      .delete(userWorks)
+      .where(and(eq(userWorks.userId, userId), eq(userWorks.workId, workId), eq(userWorks.status, 'want')));
+    return { ok: true };
+  });
+}

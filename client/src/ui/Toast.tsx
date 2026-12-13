@@ -1,0 +1,44 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from './Icon.tsx';
+import type { IconName } from '../icons-data.ts';
+
+interface ToastSpec {
+  text: string;
+  icon?: IconName;
+  action?: { text: string; onClick: () => void };
+}
+
+const Ctx = createContext<(t: ToastSpec) => void>(() => {});
+export const useToast = () => useContext(Ctx);
+
+export function ToastHost({ children, low }: { children: ReactNode; low: boolean }) {
+  const [t, setT] = useState<(ToastSpec & { key: number }) | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const show = useCallback((spec: ToastSpec) => {
+    window.clearTimeout(timer.current);
+    setT({ ...spec, key: Date.now() });
+    timer.current = window.setTimeout(() => setT(null), spec.action ? 5000 : 3000);
+  }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <Ctx.Provider value={show}>
+      {children}
+      {t && (
+        <div key={t.key} role="status" className={`toast${low ? ' low' : ''}`}>
+          {t.icon && <Icon name={t.icon} size={20} />}
+          <span style={{ flex: 1, fontSize: 13, lineHeight: '18px' }}>{t.text}</span>
+          {t.action && (
+            <button
+              onClick={() => {
+                t.action!.onClick();
+                setT(null);
+              }}
+            >
+              {t.action.text}
+            </button>
+          )}
+        </div>
+      )}
+    </Ctx.Provider>
+  );
+}

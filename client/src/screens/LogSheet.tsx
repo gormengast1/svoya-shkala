@@ -2,33 +2,30 @@ import { useMemo, useState } from 'react';
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { dayLabel, rating as fmt, today } from '../format.ts';
-import { stepIndex } from '@domain/scale.ts';
+import type { IconName } from '../icons-data.ts';
 import { bump, useLoad } from '../store.ts';
 import { haptic } from '../tg.ts';
 import { Icon } from '../ui/Icon.tsx';
-import { Peers } from '../ui/Peers.tsx';
-import { Pic } from '../ui/Pic.tsx';
-import { ScaleInput } from '../ui/ScaleInput.tsx';
-import { ErrorBox } from '../ui/States.tsx';
+import { RateInput } from '../ui/Marks.tsx';
+import { Poster } from '../ui/Poster.tsx';
+import { RateNote } from '../ui/RateNote.tsx';
+import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
-import { usePosterLook } from '../ui/usePosterLook.ts';
 
 // «Записать»: лист снизу. Дата, оценка, в зале, пересмотр, нравится, рецензия.
 // Главная кнопка — MainButton Telegram «Записать».
-export function LogSheet({ workId, rating = null, onClose, onDone }: { workId: string; rating?: number | null; onClose: () => void; onDone: () => void }) {
+export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const d = useLoad(() => api.work(workId), [workId]);
   const c = d.data;
   const peers = useLoad(() => api.peers(workId), [workId]);
-  const look = usePosterLook(c?.work.posterPath);
   const seen = (c?.my.history.length ?? 0) > 0;
 
   const [date, setDate] = useState(today());
-  const [value, setValue] = useState<number | null>(rating);
+  const [value, setValue] = useState<number | null>(null);
   const [inCinema, setInCinema] = useState(false);
   const [rewatch, setRewatch] = useState<boolean | null>(null);
   const [liked, setLiked] = useState(false);
-  const [showReview, setShowReview] = useState(false);
   const [review, setReview] = useState('');
   const [spoiler, setSpoiler] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -83,89 +80,60 @@ export function LogSheet({ workId, rating = null, onClose, onDone }: { workId: s
 
   useChrome({
     back: onClose,
-    main: c ? { text: value == null ? 'Записать без оценки' : `Записать · ${fmt(value)}`, onClick: save, progress: saving, tone: 'ink' } : null,
+    main: c ? { text: value == null ? 'Записать без оценки' : `Записать · ${fmt(value)}`, onClick: save, progress: saving } : null,
   });
 
-  const same = (value != null && peers.data?.[stepIndex(value)]) || [];
-  const prev = c?.my.history.find((h) => h.rating != null);
+  const flag = (on: boolean, set: (v: boolean) => void, icon: IconName, iconOn: IconName, text: string) => (
+    <button aria-pressed={on} onClick={() => (haptic.select(), set(!on))}>
+      <Icon name={on ? iconOn : icon} size={28} />
+      {text}
+    </button>
+  );
 
   return (
     <>
       <div className="sheet-back" onClick={onClose} />
-      <section className="sheet fc" style={look.style} aria-label="Запись" role="dialog" aria-modal="true">
-        <div className="grabber" />
+      <section className="sheet" aria-label="Запись" role="dialog" aria-modal="true">
         {d.error && !c ? <ErrorBox error={d.error} retry={d.reload} /> : null}
+        {!c && !d.error ? <Skeleton rows={2} /> : null}
         {c && (
           <>
-            <div className="row" style={{ marginTop: -8 }}>
-              <Pic title={c.title} path={c.work.posterPath} w={48} />
-              <div className="col grow" style={{ gap: 2 }}>
-                <span className="name">{c.title}</span>
-                <label className="link-btn note" style={{ position: 'relative' }}>
-                  <Icon name="time" size={18} />
-                  <span className="seg">{dayLabel(date)} · изменить</span>
+            <div className="row">
+              <Poster title={c.title} path={c.work.posterPath} w={52} />
+              <div className="col grow">
+                <h2 style={{ textAlign: 'left' }}>{c.title}</h2>
+                <label className="date note">
+                  <Icon name="diary" size={18} />
+                  {dayLabel(date)}
                   <input
                     type="date"
                     value={date}
                     max={today()}
+                    onClick={(e) => e.currentTarget.showPicker?.()}
                     onChange={(e) => e.target.value && setDate(e.target.value)}
                     aria-label="Дата просмотра"
-                    style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%' }}
                   />
                 </label>
               </div>
             </div>
 
-            <div className="col">
-              <div className="row" style={{ alignItems: 'baseline', gap: 12 }}>
-                <span className={`bignum${value == null ? ' none' : ''}`}>{value == null ? 'Без оценки' : fmt(value)}</span>
-                {prev && <span className="note grow">было {fmt(prev.rating)}</span>}
-                {value != null && (
-                  <button type="button" className="link" style={{ marginLeft: 'auto' }} onClick={() => (haptic.select(), setValue(null))}>
-                    Убрать
-                  </button>
-                )}
-              </div>
-              <ScaleInput counts={c.my.scale} saved={c.my.rating} value={value} onChange={setValue} height={56} />
-              {same.length > 0 && (
-                <div style={{ marginTop: 12 }}>
-                  <h2>Наравне с</h2>
-                  <Peers items={same} w={72} animateKey={value!} sub={(x) => x.year} />
-                </div>
-              )}
+            <div className="rate">
+              <RateInput value={value} onChange={setValue} />
+              <RateNote value={value} counts={c.my.scale} peers={peers.data} />
             </div>
 
-            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <button className="chip" aria-pressed={inCinema} onClick={() => (haptic.select(), setInCinema(!inCinema))}>
-                <Icon name="ticket" size={18} />В зале
-              </button>
-              <button className="chip" aria-pressed={isRewatch} onClick={() => (haptic.select(), setRewatch(!isRewatch))}>
-                <Icon name="rewatch" size={18} />Пересмотр
-              </button>
-              <button className="chip" aria-pressed={liked} onClick={() => (haptic.select(), setLiked(!liked))}>
-                <Icon name={liked ? 'like-solid' : 'like'} size={18} />Нравится
-              </button>
-              <button className="chip" aria-pressed={showReview} onClick={() => setShowReview(!showReview)}>
-                <Icon name="review" size={18} />Рецензия
-              </button>
+            <div className="big">
+              {flag(liked, setLiked, 'like', 'like-solid', 'Нравится')}
+              {flag(isRewatch, setRewatch, 'rewatch', 'rewatch', 'Пересмотр')}
+              {flag(inCinema, setInCinema, 'ticket', 'ticket', 'В зале')}
             </div>
 
-            {showReview && (
-              <div className="col" style={{ gap: 8 }}>
-                <textarea
-                  className="review"
-                  placeholder="Пара слов для себя или друзей"
-                  aria-label="Рецензия"
-                  value={review}
-                  maxLength={20000}
-                  onChange={(e) => setReview(e.target.value)}
-                  autoFocus
-                />
-                <label className="row sm t2" style={{ minHeight: 44, gap: 8 }}>
-                  <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} style={{ width: 20, height: 20 }} />
-                  Есть спойлеры
-                </label>
-              </div>
+            <textarea placeholder="Рецензия" aria-label="Рецензия" value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />
+            {review.trim() && (
+              <label className="row" style={{ minHeight: 44 }}>
+                <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} style={{ width: 22, height: 22, accentColor: 'var(--red)' }} />
+                Есть спойлеры
+              </label>
             )}
           </>
         )}

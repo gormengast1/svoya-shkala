@@ -30,6 +30,7 @@ test('база: карточка, «наравне», правка оценки,
       if (broken.has(title)) throw new Error('TMDB 502');
       return title === 'Нет такого' ? [] : [{ id: String(title.length * 1000 + (year ?? 0)), title, originalTitle: title, year: year ?? null, posterPath: '/p.jpg' }];
     },
+    trending: async () => [{ id: '1', title: 'Новинка', originalTitle: 'New', year: 2026, posterPath: '/n.jpg' }],
   } as unknown as TmdbClient;
   const said: string[] = [];
   await registerHandlers({
@@ -81,11 +82,32 @@ test('база: карточка, «наравне», правка оценки,
   const diary = await get('/me/diary');
   assert.ok(diary.items.some((i: { title: string }) => i.title === 'Солярис'), 'в дневнике русское название');
 
+  // профиль: любимые, сетка, рецензии, «смотрел, не помню когда»
+  const send = (method: 'PUT' | 'POST', path: string, payload: object) => app.inject({ method, url: `/v1${path}`, headers: as(u!.id), payload });
+  assert.equal((await send('PUT', '/me/favorites', { ids: [solaris!.id, stalker!.id] })).statusCode, 200);
+  assert.equal((await send('PUT', '/me/favorites', { ids: [crypto.randomUUID()] })).statusCode, 404);
+  let profile = await get('/me/profile');
+  assert.deepEqual(profile.favorites.map((f: { title: string }) => f.title), ['Солярис', 'Сталкер']);
+  assert.deepEqual(profile.counts, { films: 3, diary: 5, liked: 0, reviews: 0, want: 0 });
+  type Row = { title: string; rating: number };
+  const grid = async (query: string) => (await get(`/me/films?${query}`)).items.map((f: Row) => [f.title, f.rating]);
+  assert.deepEqual(await grid('sort=rating'), [['Сталкер', 5], ['Солярис', 4.5], ['Alien', 3]]);
+  assert.deepEqual(await grid('rating=4.5'), [['Солярис', 4.5]]); // последняя оценка, а не любая из прошлых
+  const page = await get('/me/films?limit=2');
+  assert.deepEqual([page.items.length, page.total, page.next], [2, 3, 2]);
+  await send('POST', '/entries', { workId: alien!.id, watchedOn: null, rating: null, liked: true, review: { body: 'Страшно', spoiler: true } });
+  profile = await get('/me/profile');
+  assert.deepEqual(profile.counts, { films: 3, diary: 5, liked: 1, reviews: 1, want: 0 });
+  assert.deepEqual((await get('/me/reviews')).items.map((r: { title: string; body: string; spoiler: boolean }) => [r.title, r.body, r.spoiler]), [['Alien', 'Страшно', true]]);
+  const alienCard = await get(`/works/${alien!.id}`);
+  assert.equal(alienCard.my.history.at(-1).review, 'Страшно'); // без даты в конце
+  assert.equal((await get('/popular')).items[0].title, 'Новинка');
+
   // импорт: одна строка падает, вторая не находится, остальные доезжают
   const [imp] = await db.insert(imports).values({ userId: u!.id, source: 'letterboxd', total: 3 }).returning();
   const row = (title: string) => ({
     importId: imp!.id, title, year: 2001,
-    payload: { title, year: 2001, letterboxdUri: null, want: false, liked: true, entries: [
+    payload: { title, year: 2001, letterboxdUri: null, want: false, liked: true, favorite: title === 'Обычный' ? 3 : undefined, entries: [
       { watchedOn: '2020-01-01', rating: 2, rewatch: false, review: null, tags: [] },
       { watchedOn: '2021-01-01', rating: 3.5, rewatch: true, review: null, tags: [] },
     ] },
@@ -100,5 +122,6 @@ test('база: карточка, «наравне», правка оценки,
     .innerJoin(works, eq(works.id, entries.workId)).where(eq(works.originalTitle, 'Обычный')).orderBy(entries.watchedOn);
   assert.deepEqual(mine.map((e) => e.liked), [false, true]);
   const [w] = await db.select().from(works).where(eq(works.originalTitle, 'Обычный'));
+  assert.deepEqual((await get('/me/profile')).favorites.map((f: { title: string }) => f.title), ['Солярис', 'Сталкер', 'Обычный']);
   assert.equal(w!.posterPath, '/p.jpg'); // постер сразу, не дожидаясь фоновой задачи
 });

@@ -26,7 +26,7 @@ export function ToastHost({ children, low }: { children: ReactNode; low: boolean
       {t && (
         <div key={t.key} role="status" className={`toast${low ? ' low' : ''}`}>
           {t.icon && <Icon name={t.icon} size={20} />}
-          <span style={{ flex: 1, fontSize: 13, lineHeight: '18px' }}>{t.text}</span>
+          <span className="grow">{t.text}</span>
           {t.action && (
             <button
               onClick={() => {

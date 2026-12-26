@@ -1,0 +1,1 @@
+ALTER TABLE "works" ADD COLUMN "backdrop_path" text;

@@ -1,36 +1,19 @@
-// Постер TMDB или заглушка как на макетах: цвет по названию, круг и полоса, название внизу.
-const COLORS = ['var(--butter)', 'var(--lime)', 'var(--lilac)', 'var(--tomato)', 'var(--ice)'];
+import { useState } from 'react';
 
-function hash(s: string) {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
-}
-
-export const posterUrl = (path: string | null, w: 'w185' | 'w342' = 'w185') =>
+export const posterUrl = (path: string | null | undefined, w: 'w185' | 'w342' | 'w780' = 'w185') =>
   path ? (/^(https?|data):/.test(path) ? path : `https://image.tmdb.org/t/p/${w}${path}`) : null;
 
-export function Poster({ title, path, w, label = false, radius }: { title: string; path: string | null; w: number; label?: boolean; radius?: number }) {
-  const h = Math.round(w * 1.5);
-  const url = posterUrl(path, w > 120 ? 'w342' : 'w185');
-  const r = radius ?? (w <= 40 ? 4 : w <= 56 ? 6 : 8);
+// Постер во всю ширину родителя. Нет картинки или не загрузилась: видно название.
+export function Poster({ title, path, big = false, w }: { title: string; path: string | null; big?: boolean; w?: number }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  const url = posterUrl(path, big ? 'w342' : 'w185');
   return (
-    <div className="poster" style={{ width: w, height: h, borderRadius: r, background: COLORS[hash(title) % COLORS.length] }}>
-      {url ? (
-        <img src={url} alt="" loading="lazy" decoding="async" onError={(e) => (e.currentTarget.style.display = 'none')} />
-      ) : (
-        <>
-          <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0 }} aria-hidden="true">
-            <circle cx={w * 0.33} cy={h * 0.32} r={w * 0.2} fill="#161615" opacity=".85" />
-            <rect x="0" y={h * 0.55} width={w} height={h * 0.1} fill="#161615" opacity=".15" />
-          </svg>
-          {label && w >= 64 && (
-            <span className="D pt" style={w >= 100 ? { fontSize: 15, lineHeight: '15px' } : undefined}>
-              {title}
-            </span>
-          )}
-        </>
-      )}
-    </div>
+    <span className="poster" style={w ? { width: w } : undefined}>
+      {url && broken !== url ? (
+        <img src={url} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(url)} />
+      ) : (w ?? 100) >= 64 ? (
+        <span className="no" lang="ru">{title}</span>
+      ) : null}
+    </span>
   );
 }

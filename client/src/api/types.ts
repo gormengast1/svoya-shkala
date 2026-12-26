@@ -44,8 +44,40 @@ export interface WorkLite {
 }
 
 export interface SearchResult {
-  local: (WorkLite & { kind: string })[];
-  external: { tmdbId: number; title: string; year: number | null }[];
+  local: (WorkLite & { kind: string; directors?: string[] | null })[];
+  external: TmdbLite[];
+}
+
+// Фильм из TMDB, которого может ещё не быть в нашем каталоге
+export interface TmdbLite {
+  tmdbId: number;
+  title: string;
+  year: number | null;
+  poster: string | null;
+}
+
+export interface MyFilm extends WorkLite {
+  rating: number | null;
+  liked: boolean;
+}
+
+export type FilmSort = 'recent' | 'rating' | 'year' | 'title';
+export interface FilmQuery {
+  sort: FilmSort;
+  rating?: number;
+  liked?: boolean;
+}
+
+export interface MyReview extends MyFilm {
+  workId: string; // id — это запись
+  watchedOn: string | null;
+  body: string;
+  spoiler: boolean;
+}
+
+export interface MyProfile {
+  favorites: WorkLite[];
+  counts: { films: number; diary: number; liked: number; reviews: number; want: number };
 }
 
 export interface HistoryItem {
@@ -54,6 +86,9 @@ export interface HistoryItem {
   rating: number | null;
   rewatch: boolean;
   liked: boolean;
+  inCinema: boolean;
+  review: string | null;
+  spoiler: boolean;
 }
 
 export type EntryPatch = Partial<Pick<HistoryItem, 'watchedOn' | 'rating' | 'liked'>>;
@@ -65,6 +100,7 @@ export interface WorkCard {
     year: number | null;
     runtimeMin: number | null;
     posterPath: string | null;
+    backdropPath?: string | null;
     genres: string[] | null;
     countries: string[] | null;
     directors: string[] | null;
@@ -90,7 +126,7 @@ export interface WorkCard {
 
 export interface NewEntry {
   workId: string;
-  watchedOn: string;
+  watchedOn: string | null; // null — смотрел, не помню когда
   rating: number | null;
   rewatch: boolean;
   liked: boolean;
@@ -151,6 +187,11 @@ export interface Api {
   deleteEntry(id: string): Promise<void>;
   want(): Promise<{ items: WorkLite[] }>;
   setWant(workId: string, on: boolean): Promise<void>;
+  popular(): Promise<{ items: TmdbLite[] }>;
+  profile(): Promise<MyProfile>;
+  setFavorites(ids: string[]): Promise<void>;
+  films(q: FilmQuery, offset: number): Promise<{ items: MyFilm[]; total: number; next: number | null }>;
+  reviews(offset: number): Promise<{ items: MyReview[]; next: number | null }>;
   scale(): Promise<Scale>;
   recap(year: number): Promise<Recap>;
   importFile(file: File): Promise<{ id: string; total: number }>;

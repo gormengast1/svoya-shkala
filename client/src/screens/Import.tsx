@@ -73,7 +73,7 @@ export function Import() {
 
   return (
     <main className="screen">
-      <h1 className="D h1">Импорт из Letterboxd</h1>
+      <h1>Перенос из Letterboxd</h1>
 
       {!id && (
         <ol className="col" style={{ gap: 12, paddingLeft: 20, margin: 0 }}>
@@ -88,7 +88,7 @@ export function Import() {
           <li>Нажми «Выбрать ZIP» внизу. Распаковывать не нужно</li>
         </ol>
       )}
-      {!id && <p className="sm t3">Перенесём дневник, оценки, пересмотры, рецензии и «Хочу». Повторный импорт не создаёт дублей</p>}
+      {!id && <p className="note">Перенесём дневник, оценки, рецензии, любимые, «Нравится» и «Хочу». Повторный импорт не создаёт дублей</p>}
 
       <input
         ref={file}
@@ -106,17 +106,17 @@ export function Import() {
       {err ? <ErrorBox error={err} /> : null}
 
       {st && (
-        <section className="card" aria-live="polite">
-          <h2 className="lb">
+        <section className="box" aria-live="polite">
+          <h2>
             {st.status === 'done' ? 'Готово' : st.status === 'failed' ? 'Не получилось' : 'Переносим'}
           </h2>
-          <span className="D num" style={{ fontSize: 36, lineHeight: '36px' }}>
-            {num(st.matched)} <span className="t3" style={{ fontSize: 20 }}>из {num(st.total)}</span>
+          <span style={{ fontSize: '2.5rem', lineHeight: 1, fontWeight: 500 }}>
+            {num(st.matched)} <span className="note">из {num(st.total)}</span>
           </span>
-          <div style={{ height: 12, borderRadius: 6, background: 'var(--raised)', border: '1.5px solid var(--ink)', overflow: 'hidden' }}>
-            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--lime)', transition: 'width .4s' }} />
+          <div style={{ width: '100%', height: 8, borderRadius: 4, background: 'var(--raised)', overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--red)', transition: 'width .4s' }} />
           </div>
-          <p className="sm t2">
+          <p className="note">
             {st.status === 'done'
               ? 'Дневник и шкала обновлены. Бот тоже напишет итог'
               : st.status === 'failed'
@@ -128,25 +128,25 @@ export function Import() {
 
       {st && st.notFound.length > 0 && (
         <section className="col">
-          <div className="between">
-            <h2 className="lb">Не нашли</h2>
-            <span className="sm t3 num">
+          <div className="head-row">
+            <h2>Не нашли</h2>
+            <span className="note">
               {st.notFound.length} {plural(st.notFound.length, 'фильм', 'фильма', 'фильмов')}
             </span>
           </div>
           {st.notFound.slice(0, 50).map((r) => (
-            <div key={r.id} className="list-row short">
+            <div key={r.id} className="item">
               <span className="grow ell">{r.title}</span>
-              <span className="sm t3 num">{r.year ?? ''}</span>
+              <span className="note">{r.year ?? ''}</span>
             </div>
           ))}
-          <p className="sm t3" style={{ marginTop: 8 }}>Их можно найти через поиск и записать вручную</p>
+          <p className="note" style={{ marginTop: 8 }}>Их можно найти через поиск и записать вручную</p>
         </section>
       )}
 
       {st && (st.status === 'done' || st.status === 'failed') && (
         <button className="btn" onClick={again}>
-          Импортировать ещё файл
+          Перенести ещё файл
         </button>
       )}
     </main>

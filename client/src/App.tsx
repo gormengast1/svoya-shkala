@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type Me } from './api/index.ts';
 import { FallbackBottom, FallbackTop, setButtonColors, useChrome } from './chrome.tsx';
-import { setDark } from './theme.ts';
-import { ActiveCtx, NavCtx, routeFromStart, useNav as useNav, type Nav, type Route, type Tab } from './nav.tsx';
+import { NavCtx, routeFromStart, useNav, type Nav, type Route, type Tab } from './nav.tsx';
 import { boot, colorScheme, inTelegram, paintChrome, startParam } from './tg.ts';
 import { Icon } from './ui/Icon.tsx';
 import { ToastHost } from './ui/Toast.tsx';
@@ -14,21 +13,23 @@ import { Diary } from './screens/Diary.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Film } from './screens/Film.tsx';
 import { LogSheet } from './screens/LogSheet.tsx';
+import { Films } from './screens/Films.tsx';
+import { Reviews } from './screens/Reviews.tsx';
 import { Want } from './screens/Want.tsx';
 import { Import } from './screens/Import.tsx';
 import { Recap } from './screens/Recap.tsx';
 
 function applyTheme() {
   const dark = colorScheme() === 'dark';
-  setDark(dark);
+  document.documentElement.classList.toggle('dark', dark);
   const css = getComputedStyle(document.documentElement);
   const v = (n: string) => css.getPropertyValue(n).trim();
   paintChrome(v('--bg'));
-  setButtonColors({ surface: v('--surface'), text: v('--text'), bg: v('--bg') });
+  setButtonColors({ surface: v('--surface'), text: v('--text'), main: v('--red'), onMain: v('--on-red') });
 }
 
 const TABS: { id: Tab; label: string; icon: IconName; active: IconName }[] = [
-  { id: 'home', label: 'Главная', icon: 'home', active: 'home-solid' },
+  { id: 'home', label: 'Фильмы', icon: 'home', active: 'home-solid' },
   { id: 'search', label: 'Поиск', icon: 'search', active: 'search-solid' },
   { id: 'diary', label: 'Дневник', icon: 'diary', active: 'diary' },
   { id: 'profile', label: 'Профиль', icon: 'profile', active: 'profile-solid' },
@@ -39,7 +40,7 @@ export function App() {
   const [err, setErr] = useState<unknown>(null);
   const [tab, setTabState] = useState<Tab>('home');
   const [stack, setStack] = useState<Route[]>([]);
-  const [sheet, setSheet] = useState<{ id: string; rating: number | null } | null>(null);
+  const [sheet, setSheet] = useState<{ id: string } | null>(null);
 
   const start = useCallback(() => {
     setErr(null);
@@ -70,7 +71,7 @@ export function App() {
       },
       push: (r) => setStack((s) => [...s, r]),
       pop: () => setStack((s) => s.slice(0, -1)),
-      log: (id, rating = null) => setSheet({ id, rating }),
+      log: (id) => setSheet({ id }),
       quickLog: () => setStack((s) => [...s, { name: 'quick' }]),
     }),
     [tab],
@@ -80,7 +81,7 @@ export function App() {
     return (
       <div className="app">
         <main className="screen">
-          <h1 className="D h1">Кинокубрик</h1>
+          <h1>Кинокубрик</h1>
           <ErrorBox error={err} retry={start} />
         </main>
       </div>
@@ -105,14 +106,13 @@ export function App() {
             </Layer>
             {stack.map((route, i) => (
               <Layer key={i} active={i === stack.length - 1}>
-                <Screen route={route} onPaintEnd={applyTheme} />
+                <Screen route={route} />
               </Layer>
             ))}
             {sheet && (
               <LogSheet
                 key={sheet.id}
                 workId={sheet.id}
-                rating={sheet.rating}
                 onClose={() => setSheet(null)}
                 onDone={() => {
                   setSheet(null);
@@ -130,18 +130,20 @@ export function App() {
 
 function Layer({ active, children }: { active: boolean; children: ReactNode }) {
   return (
-    <ActiveCtx.Provider value={active}>
-      <div className="layer" inert={!active}>
-        {children}
-      </div>
-    </ActiveCtx.Provider>
+    <div className="layer" inert={!active}>
+      {children}
+    </div>
   );
 }
 
-function Screen({ route, onPaintEnd }: { route: Route; onPaintEnd: () => void }) {
+function Screen({ route }: { route: Route }) {
   switch (route.name) {
     case 'film':
-      return <Film id={route.id} onPaintEnd={onPaintEnd} />;
+      return <Film id={route.id} />;
+    case 'films':
+      return <Films rating={route.rating} liked={route.liked} />;
+    case 'reviews':
+      return <Reviews />;
     case 'want':
       return <Want />;
     case 'recap':
@@ -157,20 +159,19 @@ function TabBar({ tab }: { tab: Tab }) {
   const nav = useNav();
   // на вкладках MainButton скрыт
   useChrome({});
+  const item = (t: (typeof TABS)[number]) => (
+    <button key={t.id} className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => nav.setTab(t.id)}>
+      <Icon name={tab === t.id ? t.active : t.icon} />
+      {t.label}
+    </button>
+  );
   return (
-    <div className="tabbar">
-      <nav aria-label="Разделы">
-        {TABS.map((t) => (
-          <button key={t.id} className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => nav.setTab(t.id)}>
-            <Icon name={tab === t.id ? t.active : t.icon} />
-            <span>{t.label}</span>
-          </button>
-        ))}
-      </nav>
-      <button className="fab" aria-label="Записать фильм" onClick={() => nav.quickLog()}>
-        <Icon name="plus" size={28} />
+    <nav className="tabbar" aria-label="Разделы">
+      {TABS.slice(0, 2).map(item)}
+      <button className="add" aria-label="Записать фильм" onClick={() => nav.quickLog()}>
+        <Icon name="plus" size={26} />
       </button>
-    </div>
+      {TABS.slice(2).map(item)}
+    </nav>
   );
 }
-

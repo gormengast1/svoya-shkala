@@ -1,0 +1,100 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
+import type { Deps } from '../app.ts';
+import { ApiError, requireUser } from '../app.ts';
+import { entries, reviews, works } from '../db/schema.ts';
+import { FAVORITES, getFavorites, setFavorites } from '../services/favorites.ts';
+import { fromRating2 } from '../services/scaleStore.ts';
+import { shownTitle } from '../services/titles.ts';
+
+const SORTS = {
+  recent: sql`s.watched_on desc nulls last, s.created_at desc`,
+  rating: sql`s.rating2 desc nulls last, s.watched_on desc nulls last, title`,
+  year: sql`w.year desc nulls last, title`,
+  title: sql`title`,
+};
+
+// Профиль: любимые, счётчики, сетка всего просмотренного и рецензии.
+export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
+  app.get('/me/profile', async (req) => {
+    const userId = requireUser(req);
+    const r = await db.execute<{ films: number; diary: number; liked: number; reviews: number; want: number }>(sql`
+      select count(distinct e.work_id) filter (where w.kind = 'film')::int as films,
+             count(*) filter (where e.watched_on is not null)::int as diary,
+             count(distinct e.work_id) filter (where e.liked)::int as liked,
+             count(r.id)::int as reviews,
+             (select count(*)::int from user_works u where u.user_id = ${userId} and u.status = 'want') as want
+      from entries e join works w on w.id = e.work_id left join reviews r on r.entry_id = e.id
+      where e.user_id = ${userId}`);
+    return { favorites: await getFavorites(db, userId), counts: r.rows[0]! };
+  });
+
+  app.put('/me/favorites', async (req) => {
+    const userId = requireUser(req);
+    const { ids } = z.object({ ids: z.array(z.string().uuid()).max(FAVORITES) }).parse(req.body);
+    const unique = [...new Set(ids)];
+    if (unique.length) {
+      const known = await db.select({ id: works.id }).from(works).where(inArray(works.id, unique));
+      if (known.length !== unique.length) throw new ApiError(404, 'work', 'Не нашли этот фильм');
+    }
+    await setFavorites(db, userId, unique);
+    return { ok: true };
+  });
+
+  // Сетка постеров: один фильм один раз, оценка последняя (правило шкалы), дата последнего просмотра.
+  app.get('/me/films', async (req) => {
+    const userId = requireUser(req);
+    const q = z
+      .object({
+        sort: z.enum(['recent', 'rating', 'year', 'title']).default('recent'),
+        rating: z.coerce.number().min(0.5).max(5).optional(),
+        liked: z.enum(['1']).optional(),
+        offset: z.coerce.number().int().min(0).default(0),
+        limit: z.coerce.number().int().min(1).max(120).default(60),
+      })
+      .parse(req.query);
+    const rows = await db.execute<{
+      id: string; title: string; year: number | null; poster: string | null; rating2: number | null; liked: boolean; total: number;
+    }>(sql`
+      select w.id, coalesce(t.title, w.original_title) as title, w.year, w.poster_path as poster, s.rating2, s.liked, count(*) over ()::int as total
+      from (
+        select e.work_id, max(e.watched_on) as watched_on, max(e.created_at) as created_at, bool_or(e.liked) as liked,
+               (array_agg(e.rating2 order by e.watched_on desc nulls last, e.created_at desc)
+                 filter (where e.rating2 is not null and e.unfinished_at_min is null))[1] as rating2
+        from entries e where e.user_id = ${userId} group by e.work_id
+      ) s
+      join works w on w.id = s.work_id and w.kind = 'film'
+      left join work_texts t on t.work_id = w.id and t.lang = 'ru'
+      where true
+        ${q.rating == null ? sql`` : sql`and s.rating2 = ${Math.round(q.rating * 2)}`}
+        ${q.liked ? sql`and s.liked` : sql``}
+      order by ${SORTS[q.sort]}, w.id
+      limit ${q.limit} offset ${q.offset}`);
+    const total = rows.rows[0]?.total ?? 0;
+    return {
+      items: rows.rows.map(({ rating2, total: _, ...w }) => ({ ...w, rating: fromRating2(rating2) })),
+      total,
+      next: q.offset + rows.rows.length < total ? q.offset + rows.rows.length : null,
+    };
+  });
+
+  app.get('/me/reviews', async (req) => {
+    const userId = requireUser(req);
+    const { offset } = z.object({ offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
+    const LIMIT = 20;
+    const rows = await db
+      .select({
+        id: entries.id, workId: works.id, title: shownTitle, year: works.year, poster: works.posterPath, watchedOn: entries.watchedOn,
+        rating2: entries.rating2, liked: entries.liked, body: reviews.body, spoiler: reviews.spoiler,
+      })
+      .from(reviews)
+      .innerJoin(entries, eq(entries.id, reviews.entryId))
+      .innerJoin(works, eq(works.id, entries.workId))
+      .where(eq(entries.userId, userId))
+      .orderBy(sql`${entries.watchedOn} desc nulls last`, desc(entries.createdAt))
+      .limit(LIMIT)
+      .offset(offset);
+    return { items: rows.map(({ rating2, ...x }) => ({ ...x, rating: fromRating2(rating2) })), next: rows.length === LIMIT ? offset + LIMIT : null };
+  });
+}

@@ -62,7 +62,7 @@ const DIRECTORS: Record<string, string> = {
 };
 
 // Показать демо на других данных: страница кладёт их в window.KK_DEMO до загрузки приложения.
-const custom = (window as { KK_DEMO?: { films: Film[]; entries: Entry[]; want: string[]; start?: string } }).KK_DEMO;
+const custom = (window as { KK_DEMO?: { films: Film[]; entries: Entry[]; want: string[]; favorites?: string[]; start?: string } }).KK_DEMO;
 
 export const CATALOG: Film[] = custom?.films ?? [
   F('f01', 'Зло не существует', 'Evil Does Not Exist', 2023, 106, ['Драма'], ['JP'], 'Деревня у леса и глэмпинг, который хотят построить у источника.'),
@@ -121,6 +121,7 @@ interface Entry {
 interface State {
   entries: Entry[];
   want: string[];
+  favorites?: string[];
 }
 
 const KEY = custom ? 'kk.demo.custom' : 'kk.demo.v1';
@@ -151,7 +152,7 @@ function seed(): State {
       createdAt: new Date(t).toISOString(),
     });
   }
-  return { entries, want: ['f25', 'f26', 'f27', 'f21', 'f22'] };
+  return { entries, want: ['f25', 'f26', 'f27', 'f21', 'f22'], favorites: ['f29', 'f32', 'f02', 'f33'] };
 }
 
 function load(): State {
@@ -161,7 +162,7 @@ function load(): State {
   } catch {
     /* сломанные данные — начнём заново */
   }
-  return custom ? { entries: custom.entries, want: custom.want } : seed();
+  return custom ? { entries: custom.entries, want: custom.want, favorites: custom.favorites } : seed();
 }
 
 const wait = <T,>(v: T, ms = 180) => new Promise<T>((r) => setTimeout(() => r(v), ms));
@@ -203,7 +204,7 @@ export function createDemoApi(): Api {
     login: () => wait({ me: { id: 'demo', name: 'Гость', lang: 'ru' }, startParam: custom?.start ?? null }),
 
     diary(offset = 0) {
-      const all = sorted();
+      const all = sorted().filter((e) => e.watchedOn);
       const items = all.slice(offset, offset + 40).map(item);
       return wait({ items, total: all.length, next: offset + 40 < all.length ? offset + 40 : null });
     },
@@ -212,7 +213,7 @@ export function createDemoApi(): Api {
       const s = q.trim().toLowerCase();
       const local = CATALOG.filter((f) => f.title.toLowerCase().includes(s) || f.original.toLowerCase().includes(s))
         .slice(0, 20)
-        .map((f) => ({ ...lite(f), kind: 'film' }));
+        .map((f) => ({ ...lite(f), kind: 'film', directors: directors(f) }));
       return wait({ local, external: [] }, 250);
     },
 
@@ -239,7 +240,7 @@ export function createDemoApi(): Api {
           scale: c,
           ratedEntry: last?.id ?? null,
           liked: mine.some((e) => e.liked),
-          history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn || null, rating: e.rating, rewatch: e.rewatch, liked: e.liked })),
+          history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn || null, rating: e.rating, rewatch: e.rewatch, liked: e.liked, inCinema: e.inCinema, review: e.review, spoiler: false })),
         },
         community: custom ? { average: null, watchers: 1 } : { average: 3.6, watchers: 12 },
         more: CATALOG.filter((x) => x.id !== id && directors(x)?.some((d) => by?.includes(d))).map((x) => ({
@@ -271,7 +272,7 @@ export function createDemoApi(): Api {
     createEntry(e) {
       const id = `e${Date.now()}`;
       st.entries.push({
-        id, workId: e.workId, watchedOn: e.watchedOn, rating: e.rating, rewatch: e.rewatch, liked: e.liked, inCinema: e.inCinema,
+        id, workId: e.workId, watchedOn: e.watchedOn ?? '', rating: e.rating, rewatch: e.rewatch, liked: e.liked, inCinema: e.inCinema,
         review: e.review?.body ?? null, createdAt: new Date().toISOString(),
       });
       st.want = st.want.filter((w) => w !== e.workId); // записал — убираем из «Хочу»
@@ -296,6 +297,45 @@ export function createDemoApi(): Api {
       st.want = on ? [workId, ...st.want.filter((w) => w !== workId)] : st.want.filter((w) => w !== workId);
       save();
       return wait(undefined);
+    },
+
+    popular: () => wait({ items: [] }), // выдумывать популярное не будем
+
+    profile: () =>
+      wait({
+        favorites: (st.favorites ?? []).map((id) => lite(byId.get(id)!)),
+        counts: {
+          films: new Set(st.entries.map((e) => e.workId)).size,
+          diary: st.entries.filter((e) => e.watchedOn).length,
+          liked: new Set(st.entries.filter((e) => e.liked).map((e) => e.workId)).size,
+          reviews: st.entries.filter((e) => e.review).length,
+          want: st.want.length,
+        },
+      }),
+    setFavorites(ids) {
+      st.favorites = ids;
+      save();
+      return wait(undefined);
+    },
+
+    films({ sort, rating, liked }, offset) {
+      const last = new Map(lastRated().map((e) => [e.workId, e.rating]));
+      const hearts = new Set(st.entries.filter((e) => e.liked).map((e) => e.workId));
+      const all = [...new Set(sorted().map((e) => e.workId))]
+        .map((id) => ({ ...lite(byId.get(id)!), rating: last.get(id) ?? null, liked: hearts.has(id) }))
+        .filter((f) => (rating == null || f.rating === rating) && (!liked || f.liked));
+      if (sort === 'rating') all.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+      if (sort === 'year') all.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+      if (sort === 'title') all.sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+      return wait({ items: all.slice(offset, offset + 60), total: all.length, next: offset + 60 < all.length ? offset + 60 : null });
+    },
+
+    reviews(offset) {
+      const all = sorted().filter((e) => e.review);
+      return wait({
+        items: all.slice(offset, offset + 20).map((e) => ({ ...item(e), body: e.review!, spoiler: false })),
+        next: offset + 20 < all.length ? offset + 20 : null,
+      });
     },
 
     scale() {

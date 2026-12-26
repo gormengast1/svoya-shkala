@@ -24,6 +24,15 @@ test('Letterboxd: «Нравится» из likes/films.csv', () => {
   assert.deepEqual(films.map((f) => [f.title, f.liked]), [['A', false], ['B', true]]);
 });
 
+test('Letterboxd: четыре любимых из профиля, остальное из него не берём', () => {
+  const films = parseLetterboxd({
+    'watched.csv': 'Date,Name,Year,Letterboxd URI\n2023-01-01,A,2000,https://boxd.it/a\n2023-01-01,B,2001,https://boxd.it/b\n',
+    'profile.csv': 'Username,Email Address,Favorite Films\nme,me@example.com,"https://boxd.it/b, https://boxd.it/нет, https://boxd.it/a"\n',
+  });
+  assert.deepEqual(films.map((f) => [f.title, f.favorite]), [['A', 2], ['B', 0]]);
+  assert.ok(!JSON.stringify(films).includes('example.com'));
+});
+
 test('Letterboxd: удалённые записи не возвращаются, перепакованный архив читается', () => {
   const plain = pickLetterboxdFiles({ 'watched.csv': 'w', 'deleted/diary.csv': 'x', 'orphaned/reviews.csv': 'x', 'likes/films.csv': 'l' });
   assert.deepEqual(plain, { 'watched.csv': 'w', 'likes/films.csv': 'l' });

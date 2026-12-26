@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { entries, reviews, works } from '../db/schema.ts';
@@ -60,7 +60,8 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
           userId,
           workId: b.workId,
           editionId: b.editionId,
-          watchedOn: b.watchedOn ?? new Date().toISOString().slice(0, 10),
+          // null — «смотрел, не помню когда»; без поля — сегодня
+          watchedOn: b.watchedOn === undefined ? new Date().toISOString().slice(0, 10) : b.watchedOn,
           rating2: b.rating == null ? null : toRating2(b.rating),
           rewatch: b.rewatch ?? false,
           liked: b.liked ?? false,
@@ -115,21 +116,22 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
     return { ok: true };
   });
 
-  // Дневник: по дате просмотра, новые сверху; без даты (старый импорт) — в конце.
+  // Дневник: просмотры с датой, новые сверху. «Смотрел, не помню когда» живёт в сетке фильмов.
   // Курсор — смещение: записи с одной датой нельзя упорядочить по времени создания при импорте.
   app.get('/me/diary', async (req) => {
     const userId = requireUser(req);
     const q = z.object({ offset: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
+    const dated = and(eq(entries.userId, userId), isNotNull(entries.watchedOn));
     const rows = await db
       .select({ e: entries, title: shownTitle, kind: works.kind, year: works.year, poster: works.posterPath, reviewId: reviews.id })
       .from(entries)
       .innerJoin(works, eq(works.id, entries.workId))
       .leftJoin(reviews, eq(reviews.entryId, entries.id))
-      .where(eq(entries.userId, userId))
-      .orderBy(sql`${entries.watchedOn} desc nulls last`, desc(entries.createdAt))
+      .where(dated)
+      .orderBy(desc(entries.watchedOn), desc(entries.createdAt))
       .limit(q.limit)
       .offset(q.offset);
-    const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(entries).where(eq(entries.userId, userId));
+    const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(entries).where(dated);
     return {
       items: rows.map((r) => ({
         ...r.e, rating: fromRating2(r.e.rating2), title: r.title, kind: r.kind, year: r.year, poster: r.poster, hasReview: r.reviewId != null,

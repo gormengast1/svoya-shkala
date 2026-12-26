@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { Icon } from './ui/Icon.tsx';
 import { inTelegram, tg, hasSecondaryButton, haptic } from './tg.ts';
 
 // «Хром»: кнопка «Назад» и нижние кнопки. В Telegram это BackButton, MainButton и
@@ -10,7 +11,6 @@ export interface ButtonSpec {
   onClick: () => void;
   disabled?: boolean;
   progress?: boolean;
-  tone?: 'ink'; // цвета текста вместо фирменного: на экранах, где цвет даёт постер
 }
 
 interface Layer {
@@ -48,11 +48,10 @@ function remove(id: string) {
 export interface ButtonColors {
   surface: string;
   text: string;
-  bg: string;
+  main: string;
+  onMain: string;
 }
-const TOMATO = '#FF5A3C';
-const ON = '#161615';
-let colors: ButtonColors = { surface: '#FFFDF7', text: '#161615', bg: '#F4F1E8' };
+let colors: ButtonColors = { surface: '#ffffff', text: '#141415', main: '#cf2318', onMain: '#ffffff' };
 export function setButtonColors(c: ButtonColors) {
   colors = c;
   applyTelegram();
@@ -92,8 +91,8 @@ function applyTelegram() {
   if (m) {
     tg.MainButton.setParams({
       text: m.text,
-      color: m.tone === 'ink' ? colors.text : TOMATO,
-      text_color: m.tone === 'ink' ? colors.bg : ON,
+      color: colors.main,
+      text_color: colors.onMain,
       is_active: !m.disabled, is_visible: true });
     if (m.progress) tg.MainButton.showProgress(false);
     else tg.MainButton.hideProgress();
@@ -150,7 +149,7 @@ export function FallbackTop() {
   if (inTelegram || !t?.back) return null;
   return (
     <button className="fb-back" onClick={() => t.back?.()} aria-label="Назад">
-      ‹ Назад
+      <Icon name="chevron" />
     </button>
   );
 }
@@ -164,12 +163,12 @@ export function FallbackBottom() {
   return (
     <div className="fb-bar">
       {s && (
-        <button className="btn btn-quiet" style={{ flex: 1 }} disabled={s.disabled} onClick={s.onClick}>
+        <button className="btn" style={{ flex: 1 }} disabled={s.disabled} onClick={s.onClick}>
           {s.text}
         </button>
       )}
       {m && (
-        <button className={`btn btn-main${m.tone === 'ink' ? ' ink' : ''}`} style={{ flex: 2 }} disabled={m.disabled || m.progress} onClick={m.onClick}>
+        <button className="btn btn-main" style={{ flex: 2 }} disabled={m.disabled || m.progress} onClick={m.onClick}>
           {m.progress ? '…' : m.text}
         </button>
       )}

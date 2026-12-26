@@ -68,10 +68,7 @@ export function colorScheme(): 'light' | 'dark' {
 
 // Шапка и низ Telegram в цвет фона приложения, чтобы окно было одним листом.
 export function paintChrome(top: string, bottom = top) {
-  if (!tg || !inTelegram) {
-    document.documentElement.style.setProperty('--chrome', bottom); // свои нижние кнопки в браузере
-    return;
-  }
+  if (!tg || !inTelegram) return;
   try {
     tg.setHeaderColor(top);
     tg.setBackgroundColor(bottom);

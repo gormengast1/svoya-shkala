@@ -150,6 +150,14 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     setWant: async (workId, on) => {
       await call(on ? 'PUT' : 'DELETE', `/me/want/${workId}`);
     },
+    popular: () => call('GET', '/popular'),
+    profile: () => call('GET', '/me/profile'),
+    setFavorites: async (ids) => {
+      await call('PUT', '/me/favorites', { ids });
+    },
+    films: ({ sort, rating, liked }, offset) =>
+      call('GET', `/me/films?sort=${sort}&offset=${offset}${rating ? `&rating=${rating}` : ''}${liked ? '&liked=1' : ''}`),
+    reviews: (offset) => call('GET', `/me/reviews?offset=${offset}`),
     scale: () => call('GET', '/me/scale?kind=film'),
     recap: (year) => call('GET', `/me/recap?year=${year}`),
     importFile(file) {

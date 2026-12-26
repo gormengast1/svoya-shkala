@@ -6,6 +6,7 @@ const BASE = 'https://api.themoviedb.org/3';
 
 export interface TmdbClient {
   searchMovie(query: string, year?: number | null, lang?: string): Promise<Candidate[]>;
+  trending(lang?: string): Promise<Candidate[]>;
   movie(id: number, lang?: string): Promise<Record<string, unknown>>;
   tv(id: number, lang?: string): Promise<Record<string, unknown>>;
   season(tvId: number, season: number, lang?: string): Promise<Record<string, unknown>>;
@@ -41,21 +42,23 @@ export function createTmdb(token: string, fetchImpl: typeof fetch = fetch, pause
     }
   }
 
+  interface Found {
+    results: { id: number; title: string; original_title: string; release_date?: string; popularity: number; poster_path?: string | null }[];
+  }
+  const candidates = (r: Found): Candidate[] =>
+    r.results.map((m) => ({
+      id: String(m.id),
+      title: m.title,
+      originalTitle: m.original_title,
+      year: m.release_date ? Number(m.release_date.slice(0, 4)) : null,
+      popularity: m.popularity,
+      posterPath: m.poster_path ?? null,
+    }));
+
   return {
-    async searchMovie(query, year, lang = 'ru-RU') {
-      const r = await get<{ results: { id: number; title: string; original_title: string; release_date?: string; popularity: number; poster_path?: string | null }[] }>(
-        '/search/movie',
-        { query, year: year ?? undefined, language: lang },
-      );
-      return r.results.map((m) => ({
-        id: String(m.id),
-        title: m.title,
-        originalTitle: m.original_title,
-        year: m.release_date ? Number(m.release_date.slice(0, 4)) : null,
-        popularity: m.popularity,
-        posterPath: m.poster_path ?? null,
-      }));
-    },
+    searchMovie: async (query, year, lang = 'ru-RU') =>
+      candidates(await get<Found>('/search/movie', { query, year: year ?? undefined, language: lang })),
+    trending: async (lang = 'ru-RU') => candidates(await get<Found>('/trending/movie/week', { language: lang })),
     movie: (id, lang = 'ru-RU') =>
       get(`/movie/${id}`, { language: lang, append_to_response: 'credits,keywords,videos,watch/providers,release_dates' }),
     tv: (id, lang = 'ru-RU') => get(`/tv/${id}`, { language: lang, append_to_response: 'credits,keywords,watch/providers' }),

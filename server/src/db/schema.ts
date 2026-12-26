@@ -82,6 +82,7 @@ export const works = pgTable(
     directors: text('directors').array(),
     releaseDate: date('release_date'),
     posterPath: text('poster_path'),
+    backdropPath: text('backdrop_path'),
     popularity: real('popularity'),
     refreshedAt: timestamp('refreshed_at', { withTimezone: true }),
     createdAt: created(),

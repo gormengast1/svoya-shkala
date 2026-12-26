@@ -6,6 +6,7 @@ import type { MainBot, AdminBot } from '../bot/bots.ts';
 import { datingProfiles, entries, events, importRows, imports, reports, reviews, users, userWorks, works, workTexts } from '../db/schema.ts';
 import { bestMatch } from '../import/matching.ts';
 import type { ImportedFilm } from '../import/letterboxd.ts';
+import { placeFavorite } from '../services/favorites.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
 
 interface Ctx {
@@ -61,6 +62,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
     if (film.want) {
       await db.insert(userWorks).values({ userId, workId, status: 'want' }).onConflictDoNothing();
     }
+    if (film.favorite != null) await placeFavorite(db, userId, workId, film.favorite);
   }
 
   async function ensureFilm(tmdbId: number, fallbackTitle: string, year: number | null, posterPath: string | null): Promise<string> {
@@ -143,7 +145,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
     const w = await db.query.works.findFirst({ where: eq(works.id, str(workId)) });
     if (!w?.tmdbId || w.kind !== 'film') return;
     const m = (await tmdb.movie(w.tmdbId)) as {
-      title: string; overview?: string; release_date?: string; runtime?: number; poster_path?: string; popularity?: number;
+      title: string; overview?: string; release_date?: string; runtime?: number; poster_path?: string; backdrop_path?: string | null; popularity?: number;
       genres?: { name: string }[]; production_countries?: { iso_3166_1: string }[];
       credits?: { crew?: { job?: string; name?: string }[] };
     };
@@ -153,6 +155,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
         releaseDate: m.release_date || null,
         runtimeMin: m.runtime ?? null,
         posterPath: m.poster_path ?? null,
+        backdropPath: m.backdrop_path ?? null,
         popularity: m.popularity ?? null,
         genres: m.genres?.map((g) => g.name),
         countries: m.production_countries?.map((c) => c.iso_3166_1),

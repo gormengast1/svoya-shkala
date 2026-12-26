@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { and, arrayOverlaps, desc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
-import { entries, users, userWorks, works, workTexts } from '../db/schema.ts';
+import { entries, reviews, users, userWorks, works, workTexts } from '../db/schema.ts';
 import { fromRating2, getScale, type ScaleKind } from '../services/scaleStore.ts';
 import { lastRated } from '../services/lastRated.ts';
 import { shownTitle } from '../services/titles.ts';
@@ -18,21 +18,36 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const q = z.object({ q: z.string().min(1).max(200), kind: z.enum(['film', 'series', 'book']).optional() }).parse(req.query);
     const like = `%${q.q}%`;
     const local = await db
-      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: works.posterPath })
+      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: works.posterPath, directors: works.directors })
       .from(works)
       .leftJoin(workTexts, eq(workTexts.workId, works.id))
       .where(and(or(ilike(works.originalTitle, like), ilike(workTexts.title, like)), q.kind ? eq(works.kind, q.kind) : undefined))
       .limit(20);
 
-    let external: { tmdbId: number; title: string; year: number | null }[] = [];
+    let external: { tmdbId: number; title: string; year: number | null; poster: string | null }[] = [];
     if (local.length < 5 && (!q.kind || q.kind === 'film')) {
       try {
-        external = (await tmdb.searchMovie(q.q)).slice(0, 10).map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year }));
+        external = (await tmdb.searchMovie(q.q)).slice(0, 10).map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year, poster: c.posterPath ?? null }));
       } catch (e) {
         req.log.warn(e, 'TMDB недоступен — показываем только наш каталог');
       }
     }
     return { local, external };
+  });
+
+  // «Популярно на неделе»: список один на всех, у TMDB спрашиваем раз в шесть часов.
+  let popular: { at: number; items: { tmdbId: number; title: string; year: number | null; poster: string | null }[] } | null = null;
+  app.get('/popular', async (req) => {
+    requireUser(req);
+    if (!popular || Date.now() - popular.at > 6 * 3600_000) {
+      try {
+        const found = await tmdb.trending();
+        popular = { at: Date.now(), items: found.filter((c) => c.posterPath).map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year, poster: c.posterPath ?? null })) };
+      } catch (e) {
+        req.log.warn(e, 'TMDB недоступен: показываем прошлый список');
+      }
+    }
+    return { items: popular?.items ?? [] };
   });
 
   // Добавить фильм из TMDB в наш каталог при первом открытии.
@@ -43,7 +58,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     if (existing) return { id: existing.id };
     const m = (await tmdb.movie(tmdbId)) as {
       title: string; original_title: string; release_date?: string; runtime?: number; overview?: string;
-      poster_path?: string; popularity?: number; genres?: { name: string }[]; production_countries?: { iso_3166_1: string }[];
+      poster_path?: string; backdrop_path?: string | null; popularity?: number; genres?: { name: string }[]; production_countries?: { iso_3166_1: string }[];
       credits?: { crew?: { job?: string; name?: string }[] };
     };
     const [w] = await db
@@ -56,6 +71,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
         releaseDate: m.release_date || null,
         runtimeMin: m.runtime ?? null,
         posterPath: m.poster_path ?? null,
+        backdropPath: m.backdrop_path ?? null,
         popularity: m.popularity ?? null,
         genres: m.genres?.map((g) => g.name),
         countries: m.production_countries?.map((c) => c.iso_3166_1),
@@ -80,11 +96,13 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const texts = await db.select().from(workTexts).where(eq(workTexts.workId, id));
     const text = texts.find((t) => t.lang === lang) ?? texts.find((t) => t.lang === 'ru') ?? null;
 
-    const mine = await db
-      .select()
+    const rows = await db
+      .select({ e: entries, review: reviews.body, spoiler: reviews.spoiler })
       .from(entries)
+      .leftJoin(reviews, eq(reviews.entryId, entries.id))
       .where(and(eq(entries.userId, userId), eq(entries.workId, id)))
-      .orderBy(desc(entries.watchedOn), desc(entries.createdAt));
+      .orderBy(sql`${entries.watchedOn} desc nulls last`, desc(entries.createdAt));
+    const mine = rows.map((r) => ({ ...r.e, review: r.review, spoiler: r.spoiler }));
     const scaleKind: ScaleKind = work.kind === 'book' ? 'book' : 'film';
     const last = mine.find((e) => e.rating2 != null && e.unfinishedAtMin == null);
     const counts = await getScale(db, userId, scaleKind);
@@ -127,7 +145,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
         scale: counts, // готова ли шкала, решает scaleState: столбики нужны и до десяти оценок
         ratedEntry: last?.id ?? null, // чью оценку менять, когда двигают шкалу на карточке
         liked: mine.some((e) => e.liked),
-        history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: fromRating2(e.rating2), rewatch: e.rewatch, liked: e.liked })),
+        history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: fromRating2(e.rating2), rewatch: e.rewatch, liked: e.liked, inCinema: e.inCinema, review: e.review, spoiler: !!e.spoiler })),
       },
       community: { average: stats?.avg ?? null, watchers: stats?.n ?? 0 },
       more: more.map(({ rating2, ...w }) => ({ ...w, rating: fromRating2(rating2) })),

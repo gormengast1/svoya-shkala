@@ -3,6 +3,7 @@ import { parseCsvObjects } from './csv.ts';
 // Экспорт Letterboxd (Settings → Data → Export) — ZIP с CSV.
 // Берём diary.csv (просмотры с датами), reviews.csv (тексты), ratings.csv и watched.csv
 // (фильмы без записи в дневнике), watchlist.csv (→ «Хочу»), likes/films.csv (→ «Нравится»).
+// Из profile.csv нужны только четыре любимых фильма: почту, имя и город не читаем.
 
 export interface ImportedEntry {
   watchedOn: string | null; // YYYY-MM-DD или null, если дата неизвестна
@@ -20,13 +21,14 @@ export interface ImportedFilm {
   entries: ImportedEntry[];
   want: boolean;
   liked: boolean;
+  favorite?: number; // место среди четырёх любимых, с нуля
 }
 
 export type LetterboxdFiles = Partial<
-  Record<'diary.csv' | 'reviews.csv' | 'ratings.csv' | 'watched.csv' | 'watchlist.csv' | 'likes/films.csv', string>
+  Record<'diary.csv' | 'reviews.csv' | 'ratings.csv' | 'watched.csv' | 'watchlist.csv' | 'likes/films.csv' | 'profile.csv', string>
 >;
 
-const WANTED = ['diary.csv', 'reviews.csv', 'ratings.csv', 'watched.csv', 'watchlist.csv', 'likes/films.csv'] as const;
+const WANTED = ['diary.csv', 'reviews.csv', 'ratings.csv', 'watched.csv', 'watchlist.csv', 'likes/films.csv', 'profile.csv'] as const;
 
 // Нужные файлы по точному пути: в deleted/ и orphaned/ лежат одноимённые CSV, их брать нельзя.
 // Если архив перепаковали вместе с папкой, отбрасываем эту общую папку.
@@ -129,6 +131,13 @@ export function parseLetterboxd(files: LetterboxdFiles): ImportedFilm[] {
     const f = films.get(key(r['Name'] ?? '', r['Year'] ?? ''));
     if (f) f.liked = true;
   }
+
+  const favorites = (parseCsvObjects(files['profile.csv'] ?? '')[0]?.['Favorite Films'] ?? '').split(',').map((u) => u.trim()).filter(Boolean);
+  const byUri = new Map([...films.values()].map((f) => [f.letterboxdUri, f]));
+  favorites.slice(0, 4).forEach((uri, i) => {
+    const f = byUri.get(uri);
+    if (f) f.favorite = i;
+  });
 
   return [...films.values()].filter((f) => f.title);
 }

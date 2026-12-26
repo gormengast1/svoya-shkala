@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="col" style={{ gap: 12 }} aria-busy="true" aria-label="Загружаем">
+    <div className="col" style={{ gap: 16 }} role="status" aria-label="Загружаем">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="row">
-          <div className="skel" style={{ width: 32, height: 48, borderRadius: 4 }} />
-          <div className="col grow" style={{ gap: 6 }}>
-            <div className="skel" style={{ height: 14, width: `${70 - i * 8}%` }} />
-            <div className="skel" style={{ height: 10, width: '30%' }} />
+          <div className="skel" style={{ width: 44, height: 66 }} />
+          <div className="col grow" style={{ gap: 8 }}>
+            <div className="skel" style={{ height: 16, width: `${70 - (i % 4) * 10}%` }} />
+            <div className="skel" style={{ height: 12, width: '30%' }} />
           </div>
         </div>
       ))}
@@ -16,24 +16,27 @@ export function Skeleton({ rows = 4 }: { rows?: number }) {
   );
 }
 
-export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
-  const msg = error instanceof Error ? error.message : 'Что-то пошло не так';
+export function GridSkeleton() {
   return (
-    <div className="card" role="alert">
-      <p>{msg}</p>
-      {retry && (
-        <button className="btn" onClick={retry} style={{ alignSelf: 'flex-start' }}>
-          Ещё раз
-        </button>
-      )}
+    <div className="grid" role="status" aria-label="Загружаем">
+      {Array.from({ length: 16 }, (_, i) => <div key={i} className="skel" style={{ aspectRatio: '2/3' }} />)}
+    </div>
+  );
+}
+
+export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
+  return (
+    <div className="box" role="alert">
+      <p>{error instanceof Error ? error.message : 'Что-то пошло не так'}</p>
+      {retry && <button className="btn" onClick={retry}>Ещё раз</button>}
     </div>
   );
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="card" style={{ alignItems: 'flex-start', gap: 12 }}>
-      <h2 className="D" style={{ fontSize: 22, lineHeight: '24px' }}>{title}</h2>
+    <div className="box">
+      <h2>{title}</h2>
       {children}
     </div>
   );

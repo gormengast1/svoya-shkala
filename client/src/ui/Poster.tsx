@@ -8,7 +8,7 @@ function hash(s: string) {
 }
 
 export const posterUrl = (path: string | null, w: 'w185' | 'w342' = 'w185') =>
-  path ? (path.startsWith('http') ? path : `https://image.tmdb.org/t/p/${w}${path}`) : null;
+  path ? (/^(https?|data):/.test(path) ? path : `https://image.tmdb.org/t/p/${w}${path}`) : null;
 
 export function Poster({ title, path, w, label = false, radius }: { title: string; path: string | null; w: number; label?: boolean; radius?: number }) {
   const h = Math.round(w * 1.5);
@@ -17,7 +17,7 @@ export function Poster({ title, path, w, label = false, radius }: { title: strin
   return (
     <div className="poster" style={{ width: w, height: h, borderRadius: r, background: COLORS[hash(title) % COLORS.length] }}>
       {url ? (
-        <img src={url} alt="" loading="lazy" decoding="async" />
+        <img src={url} alt="" loading="lazy" decoding="async" onError={(e) => (e.currentTarget.style.display = 'none')} />
       ) : (
         <>
           <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0 }} aria-hidden="true">

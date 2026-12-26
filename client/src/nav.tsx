@@ -35,7 +35,7 @@ export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
   if (p === 'diary') return { tab: 'diary' };
   const recap = /^recap_?(\d{4})?$/.exec(p);
   if (recap) return { tab: 'profile', route: { name: 'recap', year: Number(recap[1] ?? new Date().getFullYear()) } };
-  const film = /^film_([0-9a-f-]{36})$/.exec(p);
+  const film = /^film_([\w-]{1,36})$/.exec(p);
   if (film) return { route: { name: 'film', id: film[1]! } };
   return {};
 }

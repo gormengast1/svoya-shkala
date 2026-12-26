@@ -62,7 +62,7 @@ const DIRECTORS: Record<string, string> = {
 };
 
 // Показать демо на других данных: страница кладёт их в window.KK_DEMO до загрузки приложения.
-const custom = (window as { KK_DEMO?: { films: Film[]; entries: Entry[]; want: string[] } }).KK_DEMO;
+const custom = (window as { KK_DEMO?: { films: Film[]; entries: Entry[]; want: string[]; start?: string } }).KK_DEMO;
 
 export const CATALOG: Film[] = custom?.films ?? [
   F('f01', 'Зло не существует', 'Evil Does Not Exist', 2023, 106, ['Драма'], ['JP'], 'Деревня у леса и глэмпинг, который хотят построить у источника.'),
@@ -200,7 +200,7 @@ export function createDemoApi(): Api {
 
   return {
     demo: true,
-    login: () => wait({ me: { id: 'demo', name: 'Гость', lang: 'ru' }, startParam: null }),
+    login: () => wait({ me: { id: 'demo', name: 'Гость', lang: 'ru' }, startParam: custom?.start ?? null }),
 
     diary(offset = 0) {
       const all = sorted();

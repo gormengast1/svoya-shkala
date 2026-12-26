@@ -180,7 +180,7 @@ textarea.review { width: 100%; min-height: 96px; border-radius: 12px; border: 1.
 /* Вне Telegram: свои «Назад» и нижние кнопки */
 .fb-back { position: absolute; top: 8px; left: 8px; z-index: 15; height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--line); background: var(--surface); font-family: var(--sys); font-size: 15px; }
 .has-fb-back .screen { padding-top: 64px; }
-.fb-bar { flex: none; display: flex; gap: 8px; padding: 8px 16px calc(8px + var(--safe-b)); background: var(--bg); border-top: 1px solid var(--line); }
+.fb-bar { flex: none; display: flex; gap: 8px; padding: 8px 16px calc(8px + var(--safe-b)); background: var(--chrome, var(--bg)); }
 
 /* 320 px: подписи вкладок целиком */
 @media (max-width: 359px) {

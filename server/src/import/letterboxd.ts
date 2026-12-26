@@ -2,11 +2,12 @@ import { parseCsvObjects } from './csv.ts';
 
 // Экспорт Letterboxd (Settings → Data → Export) — ZIP с CSV.
 // Берём diary.csv (просмотры с датами), reviews.csv (тексты), ratings.csv и watched.csv
-// (фильмы без записи в дневнике), watchlist.csv (→ «Хочу»).
+// (фильмы без записи в дневнике), watchlist.csv (→ «Хочу»), likes/films.csv (→ «Нравится»).
 
 export interface ImportedEntry {
   watchedOn: string | null; // YYYY-MM-DD или null, если дата неизвестна
   rating: number | null;
+  ratingThen?: number | null; // в дневнике стояла другая оценка, фильм переоценён позже
   rewatch: boolean;
   review: string | null;
   tags: string[];
@@ -18,11 +19,28 @@ export interface ImportedFilm {
   letterboxdUri: string | null;
   entries: ImportedEntry[];
   want: boolean;
+  liked: boolean;
 }
 
 export type LetterboxdFiles = Partial<
-  Record<'diary.csv' | 'reviews.csv' | 'ratings.csv' | 'watched.csv' | 'watchlist.csv', string>
+  Record<'diary.csv' | 'reviews.csv' | 'ratings.csv' | 'watched.csv' | 'watchlist.csv' | 'likes/films.csv', string>
 >;
+
+const WANTED = ['diary.csv', 'reviews.csv', 'ratings.csv', 'watched.csv', 'watchlist.csv', 'likes/films.csv'] as const;
+
+// Нужные файлы по точному пути: в deleted/ и orphaned/ лежат одноимённые CSV, их брать нельзя.
+// Если архив перепаковали вместе с папкой, отбрасываем эту общую папку.
+export function pickLetterboxdFiles(entries: Record<string, string>): LetterboxdFiles {
+  const paths = Object.keys(entries).filter((p) => !p.startsWith('__MACOSX/'));
+  const root = paths.find((p) => /^[^/]+\/(diary|watched)\.csv$/.test(p) && !/^(deleted|orphaned|likes|lists)\//.test(p));
+  const prefix = paths.includes('diary.csv') || paths.includes('watched.csv') || !root ? '' : root.slice(0, root.indexOf('/') + 1);
+  const files: LetterboxdFiles = {};
+  for (const name of WANTED) {
+    const text = entries[prefix + name];
+    if (text !== undefined) files[name] = text;
+  }
+  return files;
+}
 
 const key = (name: string, year: string) => `${name.toLowerCase()}|${year}`;
 
@@ -48,6 +66,7 @@ export function parseLetterboxd(files: LetterboxdFiles): ImportedFilm[] {
         letterboxdUri: null,
         entries: [],
         want: false,
+        liked: false,
       };
       films.set(k, f);
     }
@@ -79,10 +98,15 @@ export function parseLetterboxd(files: LetterboxdFiles): ImportedFilm[] {
     const rating = num(r['Rating']);
     if (f.entries.length === 0) {
       f.entries.push({ watchedOn: null, rating, rewatch: false, review: null, tags: [] });
-    } else if (rating != null && f.entries.every((e) => e.rating == null)) {
-      // в дневнике просмотр без оценки, а оценка стоит на фильме — отдаём её последнему просмотру
-      const last = [...f.entries].sort((a, b) => (a.watchedOn ?? '').localeCompare(b.watchedOn ?? '')).at(-1)!;
-      last.rating = rating;
+    } else if (rating != null) {
+      // ratings.csv — то, что человек видит на фильме сейчас. Дневник мог остаться без оценки
+      // или со старой: переоценка без нового просмотра в дневник не попадает.
+      const byDate = [...f.entries].sort((a, b) => (a.watchedOn ?? '').localeCompare(b.watchedOn ?? ''));
+      const current = byDate.findLast((e) => e.rating != null) ?? byDate.at(-1)!;
+      if (current.rating !== rating) {
+        if (current.rating != null) current.ratingThen = current.rating;
+        current.rating = rating;
+      }
     }
   }
 
@@ -99,6 +123,11 @@ export function parseLetterboxd(files: LetterboxdFiles): ImportedFilm[] {
     const f = film(r);
     f.letterboxdUri ??= r['Letterboxd URI'] || null;
     if (f.entries.length === 0) f.want = true;
+  }
+
+  for (const r of parseCsvObjects(files['likes/films.csv'] ?? '')) {
+    const f = films.get(key(r['Name'] ?? '', r['Year'] ?? ''));
+    if (f) f.liked = true;
   }
 
   return [...films.values()].filter((f) => f.title);

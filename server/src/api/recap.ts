@@ -5,6 +5,7 @@ import type { Deps } from '../app.ts';
 import { requireUser } from '../app.ts';
 import { entries, works } from '../db/schema.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
+import { shownTitle } from '../services/titles.ts';
 import { buildRecap } from '../domain/recap.ts';
 
 // «Итоги года»: только фильмы, «не досмотрел» не считается.
@@ -13,7 +14,7 @@ export async function recapRoutes(app: FastifyInstance, { db }: Deps) {
     const userId = requireUser(req);
     const { year } = z.object({ year: z.coerce.number().int().min(1900).max(2100).default(new Date().getFullYear()) }).parse(req.query);
     const rows = await db
-      .select({ e: entries, w: works })
+      .select({ e: entries, w: works, title: shownTitle })
       .from(entries)
       .innerJoin(works, eq(works.id, entries.workId))
       .where(
@@ -30,7 +31,7 @@ export async function recapRoutes(app: FastifyInstance, { db }: Deps) {
         .filter((r) => r.e.unfinishedAtMin == null && r.e.watchedOn)
         .map((r) => ({
           workId: r.w.id,
-          title: r.w.originalTitle,
+          title: r.title,
           poster: r.w.posterPath,
           watchedOn: r.e.watchedOn!,
           rating: fromRating2(r.e.rating2),

@@ -79,6 +79,7 @@ export const works = pgTable(
     pages: smallint('pages'),
     countries: text('countries').array(),
     genres: text('genres').array(),
+    directors: text('directors').array(),
     releaseDate: date('release_date'),
     posterPath: text('poster_path'),
     popularity: real('popularity'),

@@ -11,19 +11,39 @@ export interface TmdbClient {
   season(tvId: number, season: number, lang?: string): Promise<Record<string, unknown>>;
 }
 
-export function createTmdb(token: string, fetchImpl: typeof fetch = fetch): TmdbClient {
+const RETRIES = 4;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Сбой, который проходит сам: лимит запросов, ошибка на стороне TMDB, обрыв сети.
+const passing = (status: number) => status === 429 || status >= 500;
+
+export function createTmdb(token: string, fetchImpl: typeof fetch = fetch, pause: (ms: number) => Promise<unknown> = wait): TmdbClient {
   async function get<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
     const url = new URL(BASE + path);
     for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, String(v));
-    const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}`, accept: 'application/json' } });
-    if (res.status === 429) throw new Error('TMDB: слишком много запросов, повторим позже');
-    if (!res.ok) throw new Error(`TMDB ${res.status} на ${path}`);
-    return (await res.json()) as T;
+    for (let attempt = 0; ; attempt++) {
+      let res: Response | null = null;
+      let failure: unknown;
+      try {
+        res = await fetchImpl(url, {
+          headers: { Authorization: `Bearer ${token}`, accept: 'application/json' },
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (res.ok) return (await res.json()) as T;
+        failure = new Error(`TMDB ${res.status} на ${path}`);
+      } catch (e) {
+        failure = e;
+      }
+      if (attempt >= RETRIES || (res && !passing(res.status))) throw failure;
+      // Retry-After от TMDB важнее нашей паузы: 0,5 → 1 → 2 → 4 секунды
+      const asked = Number(res?.headers.get('retry-after')) * 1000;
+      await pause(asked > 0 ? Math.min(asked, 30_000) : 500 * 2 ** attempt);
+    }
   }
 
   return {
     async searchMovie(query, year, lang = 'ru-RU') {
-      const r = await get<{ results: { id: number; title: string; original_title: string; release_date?: string; popularity: number }[] }>(
+      const r = await get<{ results: { id: number; title: string; original_title: string; release_date?: string; popularity: number; poster_path?: string | null }[] }>(
         '/search/movie',
         { query, year: year ?? undefined, language: lang },
       );
@@ -33,6 +53,7 @@ export function createTmdb(token: string, fetchImpl: typeof fetch = fetch): Tmdb
         originalTitle: m.original_title,
         year: m.release_date ? Number(m.release_date.slice(0, 4)) : null,
         popularity: m.popularity,
+        posterPath: m.poster_path ?? null,
       }));
     },
     movie: (id, lang = 'ru-RU') =>
@@ -40,4 +61,10 @@ export function createTmdb(token: string, fetchImpl: typeof fetch = fetch): Tmdb
     tv: (id, lang = 'ru-RU') => get(`/tv/${id}`, { language: lang, append_to_response: 'credits,keywords,watch/providers' }),
     season: (tvId, season, lang = 'ru-RU') => get(`/tv/${tvId}/season/${season}`, { language: lang }),
   };
+}
+
+// Режиссёры из credits: у фильма их бывает двое и больше.
+export function directorsOf(m: { credits?: { crew?: { job?: string; name?: string }[] } }): string[] {
+  const names = (m.credits?.crew ?? []).filter((c) => c.job === 'Director' && c.name).map((c) => c.name!);
+  return [...new Set(names)];
 }

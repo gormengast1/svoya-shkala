@@ -5,6 +5,7 @@ import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { entries, reviews, works } from '../db/schema.ts';
 import { recomputeScale, toRating2, fromRating2, type ScaleKind } from '../services/scaleStore.ts';
+import { shownTitle } from '../services/titles.ts';
 import { percentile, percentileLabel, scaleState, stepIndex } from '../domain/scale.ts';
 
 const rating = z.number().refine((r) => {
@@ -120,7 +121,7 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
     const userId = requireUser(req);
     const q = z.object({ offset: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
     const rows = await db
-      .select({ e: entries, title: works.originalTitle, kind: works.kind, year: works.year, poster: works.posterPath, reviewId: reviews.id })
+      .select({ e: entries, title: shownTitle, kind: works.kind, year: works.year, poster: works.posterPath, reviewId: reviews.id })
       .from(entries)
       .innerJoin(works, eq(works.id, entries.workId))
       .leftJoin(reviews, eq(reviews.entryId, entries.id))

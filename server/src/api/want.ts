@@ -4,13 +4,14 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { userWorks, works } from '../db/schema.ts';
+import { shownTitle } from '../services/titles.ts';
 
 // «Хочу»: список того, что человек собирается посмотреть. Свежие сверху.
 export async function wantRoutes(app: FastifyInstance, { db }: Deps) {
   app.get('/me/want', async (req) => {
     const userId = requireUser(req);
     const rows = await db
-      .select({ id: works.id, kind: works.kind, title: works.originalTitle, year: works.year, poster: works.posterPath, addedAt: userWorks.updatedAt })
+      .select({ id: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: works.posterPath, addedAt: userWorks.updatedAt })
       .from(userWorks)
       .innerJoin(works, eq(works.id, userWorks.workId))
       .where(and(eq(userWorks.userId, userId), eq(userWorks.status, 'want')))

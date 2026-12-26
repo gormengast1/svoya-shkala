@@ -1,7 +1,7 @@
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import type { Jobs } from './queue.ts';
-import type { TmdbClient } from '../services/tmdb.ts';
+import { directorsOf, type TmdbClient } from '../services/tmdb.ts';
 import type { MainBot, AdminBot } from '../bot/bots.ts';
 import { datingProfiles, entries, events, importRows, imports, reports, reviews, users, userWorks, works, workTexts } from '../db/schema.ts';
 import { bestMatch } from '../import/matching.ts';
@@ -14,15 +14,30 @@ interface Ctx {
   tmdb: TmdbClient;
   bot: MainBot;
   admin: AdminBot;
+  pause?: (ms: number) => Promise<unknown>;
 }
 
 const str = (v: unknown) => String(v);
 
-export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
+const IMPORT_PARALLEL = 8; // запросов к TMDB одновременно
+const IMPORT_PASSES = 4; // сколько раз возвращаться к строкам, на которых TMDB не ответил
+
+async function inParallel<T>(items: readonly T[], n: number, fn: (x: T) => Promise<void>) {
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) await fn(items[i++]!);
+    }),
+  );
+}
+
+export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }: Ctx) {
   const tgIdOf = async (userId: string) => (await db.query.users.findFirst({ where: eq(users.id, userId) }))?.tgId;
 
   // ── Импорт: сопоставление с TMDB и запись в дневник ──
   async function applyFilmRow(userId: string, workId: string, film: ImportedFilm) {
+    // «Нравится» в Letterboxd стоит на фильме, у нас — на записи: отдаём последнему просмотру
+    const last = [...film.entries].sort((a, b) => (a.watchedOn ?? '').localeCompare(b.watchedOn ?? '')).at(-1);
     for (const e of film.entries) {
       await db
         .insert(entries)
@@ -32,6 +47,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
           watchedOn: e.watchedOn,
           rating2: e.rating == null ? null : toRating2(e.rating),
           rewatch: e.rewatch,
+          liked: !!film.liked && e === last,
           tags: e.tags,
           source: 'import',
           clientId: `lb:${workId}:${e.watchedOn ?? 'nodate'}:${e.rewatch ? 'r' : 'f'}`, // повторный импорт не дублирует
@@ -47,16 +63,16 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
     }
   }
 
-  async function ensureFilm(tmdbId: number, fallbackTitle: string, year: number | null): Promise<string> {
+  async function ensureFilm(tmdbId: number, fallbackTitle: string, year: number | null, posterPath: string | null): Promise<string> {
     const found = await db.query.works.findFirst({ where: and(eq(works.kind, 'film'), eq(works.tmdbId, tmdbId)) });
     if (found) return found.id;
     const [w] = await db
       .insert(works)
-      .values({ kind: 'film', tmdbId, originalTitle: fallbackTitle, year })
+      .values({ kind: 'film', tmdbId, originalTitle: fallbackTitle, year, posterPath })
       .onConflictDoNothing()
       .returning({ id: works.id });
     if (w) {
-      await jobs.send('catalog.refresh', { workId: w.id }); // подробности (постер, жанры) — отдельной задачей
+      await jobs.send('catalog.refresh', { workId: w.id }); // подробности (русское название, жанры, режиссёр) — отдельной задачей
       return w.id;
     }
     return (await db.query.works.findFirst({ where: and(eq(works.kind, 'film'), eq(works.tmdbId, tmdbId)) }))!.id;
@@ -66,27 +82,43 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
     const imp = await db.query.imports.findFirst({ where: eq(imports.id, str(importId)) });
     if (!imp) return;
     await db.update(imports).set({ status: 'running' }).where(eq(imports.id, imp.id));
-    const rows = await db.query.importRows.findMany({ where: and(eq(importRows.importId, imp.id), eq(importRows.status, 'pending')) });
-    let matched = imp.matched;
-    for (const row of rows) {
-      if (imp.source !== 'letterboxd') break; // книги: сопоставление через Google Books — следующий шаг
+    // Счёт всегда из базы: после перезапуска или повтора он не съедет.
+    const matchedNow = () => db.$count(importRows, and(eq(importRows.importId, imp.id), eq(importRows.status, 'matched')));
+    const pending = () => db.query.importRows.findMany({ where: and(eq(importRows.importId, imp.id), eq(importRows.status, 'pending')) });
+
+    let done = 0;
+    const importRow = async (row: typeof importRows.$inferSelect) => {
       const candidates = await tmdb.searchMovie(row.title, row.year, 'en-US');
       const best = bestMatch(row.title, row.year, candidates);
       if (!best) {
         await db.update(importRows).set({ status: 'not-found' }).where(eq(importRows.id, row.id));
-        continue;
+        return;
       }
-      const workId = await ensureFilm(Number(best.candidate.id), best.candidate.originalTitle ?? best.candidate.title, best.candidate.year);
+      const c = best.candidate;
+      const workId = await ensureFilm(Number(c.id), c.originalTitle ?? c.title, c.year, c.posterPath ?? null);
       await applyFilmRow(imp.userId, workId, row.payload as ImportedFilm);
       await db.update(importRows).set({ status: 'matched', workId, confidence: best.confidence }).where(eq(importRows.id, row.id));
-      matched++;
-      if (matched % 50 === 0) await db.update(imports).set({ matched }).where(eq(imports.id, imp.id));
+      if (++done % 50 === 0) await db.update(imports).set({ matched: await matchedNow() }).where(eq(imports.id, imp.id));
+    };
+
+    // Книги: сопоставление через Google Books — следующий шаг, строки остаются в ожидании.
+    let left = imp.source === 'letterboxd' ? await pending() : [];
+    for (let pass = 0; left.length && pass < IMPORT_PASSES; pass++) {
+      if (pass) await pause(pass * 30_000);
+      // Одна строка с ошибкой не останавливает остальные: она остаётся pending до следующего круга.
+      await inParallel(left, IMPORT_PARALLEL, (row) => importRow(row).catch((e) => console.error('[import]', imp.id, row.id, e)));
+      left = await pending();
     }
-    await db.update(imports).set({ status: 'done', matched }).where(eq(imports.id, imp.id));
+
+    const matched = await matchedNow();
+    const status = left.length ? 'failed' : 'done';
+    await db.update(imports).set({ status, matched }).where(eq(imports.id, imp.id));
     await recomputeScale(db, imp.userId, 'film');
     const tg = await tgIdOf(imp.userId);
-    const notFound = imp.total - matched;
-    if (tg) {
+    const notFound = imp.total - matched - left.length;
+    if (tg && left.length) {
+      await bot.notify(tg, `Перенесли ${matched} из ${imp.total}. База фильмов сейчас не отвечает: пришли тот же файл позже, повторов не будет`, 'import');
+    } else if (tg) {
       await bot.notify(
         tg,
         notFound > 0
@@ -113,6 +145,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
     const m = (await tmdb.movie(w.tmdbId)) as {
       title: string; overview?: string; release_date?: string; runtime?: number; poster_path?: string; popularity?: number;
       genres?: { name: string }[]; production_countries?: { iso_3166_1: string }[];
+      credits?: { crew?: { job?: string; name?: string }[] };
     };
     await db
       .update(works)
@@ -123,6 +156,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
         popularity: m.popularity ?? null,
         genres: m.genres?.map((g) => g.name),
         countries: m.production_countries?.map((c) => c.iso_3166_1),
+        directors: directorsOf(m),
         refreshedAt: new Date(),
       })
       .where(eq(works.id, w.id));
@@ -130,7 +164,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin }: Ctx) {
       .insert(workTexts)
       .values({ workId: w.id, lang: 'ru', title: m.title, overview: m.overview ?? null, source: 'tmdb' })
       .onConflictDoUpdate({ target: [workTexts.workId, workTexts.lang], set: { title: m.title, overview: m.overview ?? null } });
-  });
+  }, { parallel: 15, pollSec: 1 });
 
   // ── Показы: напоминания за сутки и за 2 часа, вечером — «Был на показе?» ──
   await jobs.work('events.schedule-reminders', async ({ eventId, userId }) => {

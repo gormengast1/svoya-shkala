@@ -9,6 +9,7 @@ export interface Candidate {
   originalTitle?: string;
   year: number | null;
   popularity?: number;
+  posterPath?: string | null;
 }
 
 export function normalizeTitle(s: string): string {

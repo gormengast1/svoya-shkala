@@ -5,7 +5,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { importRows, imports } from '../db/schema.ts';
-import { parseLetterboxd, type LetterboxdFiles } from '../import/letterboxd.ts';
+import { parseLetterboxd, pickLetterboxdFiles } from '../import/letterboxd.ts';
 import { parseGoodreads } from '../import/goodreads.ts';
 
 // Файл разбираем сразу (это быстро), а сопоставление с каталогом идёт в фоне:
@@ -22,12 +22,13 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     let rows: { title: string; year: number | null; payload: unknown }[];
     if (name.endsWith('.zip')) {
       source = 'letterboxd';
-      const files: LetterboxdFiles = {};
-      for (const [path, data] of Object.entries(unzipSync(new Uint8Array(buf)))) {
-        const base = path.split('/').pop() as keyof LetterboxdFiles;
-        // в архиве есть одноимённые файлы в подпапках (удалённые, лайки) — берём верхний уровень
-        if (!path.includes('/') || !(base in files)) files[base] = strFromU8(data);
+      let unpacked: Record<string, Uint8Array>;
+      try {
+        unpacked = unzipSync(new Uint8Array(buf), { filter: (f) => f.name.endsWith('.csv') });
+      } catch {
+        throw new ApiError(400, 'bad-zip', 'Архив не открывается. Скачай экспорт из Letterboxd ещё раз и пришли его как есть');
       }
+      const files = pickLetterboxdFiles(Object.fromEntries(Object.entries(unpacked).map(([p, d]) => [p, strFromU8(d)])));
       if (!files['diary.csv'] && !files['watched.csv']) {
         throw new ApiError(400, 'not-letterboxd', 'Это не похоже на экспорт Letterboxd: нет diary.csv и watched.csv');
       }

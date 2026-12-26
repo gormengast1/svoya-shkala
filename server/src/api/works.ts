@@ -1,10 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, desc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { entries, users, userWorks, works, workTexts } from '../db/schema.ts';
-import { fromRating2, getScale } from '../services/scaleStore.ts';
+import { fromRating2, getScale, type ScaleKind } from '../services/scaleStore.ts';
+import { lastRated } from '../services/lastRated.ts';
+import { shownTitle } from '../services/titles.ts';
+import { directorsOf } from '../services/tmdb.ts';
+import { peersByStep } from '../domain/peers.ts';
 import { percentile, percentileLabel, scaleState } from '../domain/scale.ts';
 
 export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
@@ -14,7 +18,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const q = z.object({ q: z.string().min(1).max(200), kind: z.enum(['film', 'series', 'book']).optional() }).parse(req.query);
     const like = `%${q.q}%`;
     const local = await db
-      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: works.originalTitle, year: works.year, poster: works.posterPath })
+      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: works.posterPath })
       .from(works)
       .leftJoin(workTexts, eq(workTexts.workId, works.id))
       .where(and(or(ilike(works.originalTitle, like), ilike(workTexts.title, like)), q.kind ? eq(works.kind, q.kind) : undefined))
@@ -40,6 +44,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const m = (await tmdb.movie(tmdbId)) as {
       title: string; original_title: string; release_date?: string; runtime?: number; overview?: string;
       poster_path?: string; popularity?: number; genres?: { name: string }[]; production_countries?: { iso_3166_1: string }[];
+      credits?: { crew?: { job?: string; name?: string }[] };
     };
     const [w] = await db
       .insert(works)
@@ -54,6 +59,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
         popularity: m.popularity ?? null,
         genres: m.genres?.map((g) => g.name),
         countries: m.production_countries?.map((c) => c.iso_3166_1),
+        directors: directorsOf(m),
         refreshedAt: new Date(),
       })
       .onConflictDoNothing()
@@ -79,8 +85,9 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
       .from(entries)
       .where(and(eq(entries.userId, userId), eq(entries.workId, id)))
       .orderBy(desc(entries.watchedOn), desc(entries.createdAt));
+    const scaleKind: ScaleKind = work.kind === 'book' ? 'book' : 'film';
     const last = mine.find((e) => e.rating2 != null && e.unfinishedAtMin == null);
-    const counts = await getScale(db, userId, work.kind === 'book' ? 'book' : 'film');
+    const counts = await getScale(db, userId, scaleKind);
     const rating = fromRating2(last?.rating2 ?? null);
     const p = rating != null && scaleState(counts).ready ? percentile(counts, rating) : null;
 
@@ -90,6 +97,22 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
       .where(and(eq(entries.workId, id), eq(entries.hidden, false)));
 
     const status = await db.query.userWorks.findFirst({ where: and(eq(userWorks.userId, userId), eq(userWorks.workId, id)) });
+
+    // В подзапросе works.id пишем словами: drizzle без join подставил бы просто "id", то есть id записи.
+    // Ещё у того же режиссёра: и виденное (с твоей оценкой), и то, что есть в каталоге.
+    const more = work.directors?.length
+      ? await db
+          .select({
+            id: works.id, title: shownTitle, year: works.year, poster: works.posterPath,
+            rating2: sql<number | null>`(select e.rating2 from entries e where e.work_id = works.id and e.user_id = ${userId}
+              and e.rating2 is not null and e.unfinished_at_min is null
+              order by e.watched_on desc nulls last, e.created_at desc limit 1)`,
+          })
+          .from(works)
+          .where(and(eq(works.kind, work.kind), ne(works.id, id), arrayOverlaps(works.directors, work.directors)))
+          .orderBy(desc(works.popularity))
+          .limit(20)
+      : [];
 
     return {
       work,
@@ -101,11 +124,23 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
         rating,
         percentile: p,
         label: p == null ? null : percentileLabel(p),
-        scale: scaleState(counts).ready ? counts : null,
-        history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: fromRating2(e.rating2), rewatch: e.rewatch })),
+        scale: counts, // готова ли шкала, решает scaleState: столбики нужны и до десяти оценок
+        ratedEntry: last?.id ?? null, // чью оценку менять, когда двигают шкалу на карточке
+        liked: mine.some((e) => e.liked),
+        history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: fromRating2(e.rating2), rewatch: e.rewatch, liked: e.liked })),
       },
       community: { average: stats?.avg ?? null, watchers: stats?.n ?? 0 },
+      more: more.map(({ rating2, ...w }) => ({ ...w, rating: fromRating2(rating2) })),
       attribution: work.tmdbId ? 'Данные TMDB' : null,
     };
+  });
+
+  // «Наравне с…»: по ряду фильмов на каждый шаг шкалы.
+  app.get('/works/:id/peers', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const work = await db.query.works.findFirst({ where: eq(works.id, id) });
+    if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
+    return { steps: peersByStep(work, await lastRated(db, userId, work.kind === 'book' ? 'book' : 'film')) };
   });
 }

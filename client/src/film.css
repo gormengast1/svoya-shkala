@@ -1,0 +1,113 @@
+/* Карточка фильма и лист записи: цвет даёт постер. Всё живёт под .fc, остальные экраны не трогает.
+   --h/--c — акцент, --bh/--bc — фон; ставит usePosterLook.
+   Размеры шрифта: 72, 32, 17, 14. Веса: 400 и 600. Отступы кратны 4. */
+.fc {
+  --bg: oklch(0.972 min(var(--bc) * 0.28, 0.014) var(--bh));
+  --text: oklch(0.22 min(var(--bc) * 0.5, 0.03) var(--bh));
+  --text2: oklch(0.44 min(var(--bc) * 0.4, 0.025) var(--bh));
+  --bar: oklch(0.635 min(var(--bc) * 0.5, 0.03) var(--bh));
+  --raised: oklch(0.89 min(var(--bc) * 0.5, 0.024) var(--bh));
+  --line: oklch(0.87 min(var(--bc) * 0.4, 0.02) var(--bh));
+  --acc: oklch(0.5 var(--c) var(--h));
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* имена из styles.css, чтобы общие детали (кнопки, чипы) подхватили цвет */
+  --surface: var(--bg);
+  --ink: var(--text);
+  --text3: var(--text2);
+  --tomatoInk: var(--text);
+  --mono: 'Onest Variable', system-ui, sans-serif;
+  --display: var(--mono);
+  --sys: var(--mono);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 1.0625rem/1.5rem var(--mono);
+}
+.dark .fc {
+  --bg: oklch(0.165 min(var(--bc) * 0.5, 0.024) var(--bh));
+  --text: oklch(0.965 0.006 var(--bh));
+  --text2: oklch(0.8 min(var(--bc) * 0.3, 0.018) var(--bh));
+  --bar: oklch(0.5 min(var(--bc) * 0.6, 0.03) var(--bh));
+  --raised: oklch(0.29 min(var(--bc) * 0.6, 0.028) var(--bh));
+  --line: oklch(0.3 min(var(--bc) * 0.5, 0.024) var(--bh));
+  --acc: oklch(0.74 var(--c) var(--h));
+}
+.fc h2 { font-size: inherit; font-weight: 600; }
+.fc .note { font-size: 0.875rem; line-height: 1.25rem; color: var(--text2); }
+.fc .link { border: 0; background: none; padding: 0; min-height: 48px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--bar); }
+
+.film { position: relative; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 32px; }
+.film::-webkit-scrollbar { display: none; }
+.film section { position: relative; padding: 40px 20px 0; }
+
+.film .art {
+  position: absolute; inset: 0 0 auto; height: 460px; overflow: hidden; pointer-events: none; animation: fade 0.3s;
+  -webkit-mask-image: linear-gradient(#000 0, rgb(0 0 0 / 0.93) 28%, rgb(0 0 0 / 0.74) 48%, rgb(0 0 0 / 0.42) 68%, rgb(0 0 0 / 0.14) 86%, transparent);
+  mask-image: linear-gradient(#000 0, rgb(0 0 0 / 0.93) 28%, rgb(0 0 0 / 0.74) 48%, rgb(0 0 0 / 0.42) 68%, rgb(0 0 0 / 0.14) 86%, transparent);
+}
+.film .art i { position: absolute; inset: -48px; background-size: 100% 100%; filter: blur(28px); }
+
+.film .head { position: relative; padding: 24px 20px 0; }
+.has-fb-back .film .head { padding-top: 68px; }
+.film .top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 20px; }
+.pic { position: relative; display: block; flex: none; aspect-ratio: 2/3; border-radius: 8px; overflow: hidden; background: var(--raised); }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pic::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.22); }
+.pic span { position: absolute; inset: 0; display: grid; place-content: center; padding: 8px; text-align: center; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; overflow-wrap: anywhere; hyphens: auto; }
+.film .poster-big { width: 164px; box-shadow: 0 1px 2px oklch(0.1 0.03 var(--bh) / 0.3), 0 16px 32px -12px oklch(0.1 0.04 var(--bh) / 0.5); }
+.film .mark { flex: 1 0 auto; display: flex; flex-direction: column; align-items: flex-start; }
+.bignum { font-size: 4.5rem; line-height: 1.1; font-weight: 600; letter-spacing: -0.05em; }
+.film .bignum { margin-left: -4px; }
+.bignum.none { font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0; }
+.heart { width: 48px; height: 48px; margin: 0 0 4px -12px; border: 0; background: none; display: grid; place-items: center; }
+.heart[aria-pressed='true'] { color: var(--acc); }
+.film h1 { font-size: 2rem; line-height: 1.125; font-weight: 600; letter-spacing: -0.025em; padding-top: 24px; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; }
+.film .facts { padding-top: 8px; }
+.film .facts span { color: var(--text2); }
+.film .about { padding-top: 16px; text-wrap: pretty; }
+
+/* Шкала: столбики своих оценок, по ним же и ставишь */
+.scale { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); margin: 12px -2px 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.scale button {
+  border: 0; background: none; padding: 0 2px; min-height: 148px; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch;
+  text-align: center; font-size: min(0.875rem, 4.4vw, 18px); line-height: 1.75rem; color: var(--text2); touch-action: pan-y; white-space: nowrap;
+}
+.scale i { display: block; border-radius: 4px; background: var(--bar); transition: height 0.2s var(--ease), background-color 0.15s; }
+.scale em { font-style: normal; line-height: 1.5rem; font-weight: 600; color: var(--text); opacity: 0; }
+.scale [aria-pressed='true'] { color: var(--text); font-weight: 600; }
+.scale [aria-pressed='true'] i { background: var(--acc); }
+.scale [aria-pressed='true'] em { opacity: 1; }
+.scale-row { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 12px; margin-top: 8px; }
+.scale-row button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--raised); display: grid; place-items: center; }
+.scale-row button:disabled { opacity: 0.45; cursor: default; }
+.scale-row p { text-align: center; font-size: 0.875rem; line-height: 1.25rem; color: var(--text2); text-wrap: balance; }
+.scale-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 24px; min-height: 48px; }
+
+/* «Наравне с…» и «Ещё у режиссёра» */
+.peers { display: flex; align-items: flex-start; gap: 12px; margin: 12px -20px 0; padding: 0 20px 4px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 20px; scrollbar-width: none; }
+.peers::-webkit-scrollbar { display: none; }
+.peers button { width: 6.75rem; flex: none; border: 0; background: none; padding: 0; text-align: left; scroll-snap-align: start; }
+.peers b, .peers small { display: block; font-size: 0.875rem; line-height: 1.25rem; }
+.peers b { font-weight: 600; padding-top: 8px; overflow-wrap: break-word; hyphens: auto; }
+.peers small { color: var(--text2); }
+.peers.in > * { animation: peer 0.22s var(--ease) both; }
+@keyframes peer { from { opacity: 0; transform: translateX(12px); } }
+
+.log-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 64px; padding: 8px 0; border-top: 1px solid var(--line); }
+.log-row:first-of-type { border-top: 0; }
+.log-row .acts { display: flex; gap: 20px; }
+.log-row label { position: relative; display: flex; align-items: center; }
+.log-row label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.log-row label:focus-within { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 8px; }
+
+/* Лист записи */
+.sheet.fc { border-top: 0; }
+.sheet.fc .name { font-weight: 600; overflow-wrap: anywhere; }
+.sheet.fc .chip { border: 0; height: 48px; border-radius: 24px; background: var(--raised); font-size: 0.875rem; }
+.sheet.fc .chip[aria-pressed='true'] { background: var(--text); }
+.sheet.fc .scale button { min-height: 104px; }
+.sheet.fc .peers { margin-top: 8px; }
+
+@media (max-width: 359px) {
+  .film .poster-big { width: 136px; }
+  .film .top { gap: 16px; }
+}

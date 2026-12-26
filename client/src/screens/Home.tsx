@@ -92,7 +92,7 @@ export function Home() {
                   {e.pending && (
                     <span className="sm t2 row" style={{ gap: 4 }}>
                       <Icon name="offline" size={16} />
-                      ждёт сети
+                      {e.refused ? 'не принято' : 'ждёт отправки'}
                     </span>
                   )}
                 </button>

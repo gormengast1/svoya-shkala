@@ -61,6 +61,9 @@ h1, h2, h3, p { margin: 0; }
 
 .app { height: var(--app-h); display: flex; flex-direction: column; overflow: hidden; }
 .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+/* Экран под верхним остаётся на месте, но не виден и не ловит фокус */
+.layer { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.layer[inert] { visibility: hidden; }
 .screen {
   flex: 1;
   min-height: 0;
@@ -108,6 +111,7 @@ h1, h2, h3, p { margin: 0; }
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
 }
 .btn-main { background: var(--tomato); color: var(--on); border-color: var(--tomato); }
+.btn-main.ink { background: var(--text); color: var(--bg); border-color: var(--text); }
 .btn-quiet { background: var(--surface); }
 .btn:disabled { opacity: 0.5; }
 .chip {
@@ -153,11 +157,6 @@ h1, h2, h3, p { margin: 0; }
 .grabber { width: 40px; height: 4px; border-radius: 2px; background: var(--text3); align-self: center; flex: none; }
 @keyframes up { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
-
-/* Шкала оценки: 10 полузвёзд */
-.rate { display: flex; gap: 4px; touch-action: none; user-select: none; padding: 6px 0; }
-.rate span { flex: 1; height: 32px; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--raised); }
-.rate span.on { background: var(--tomato); }
 
 /* Тост */
 .toast {

@@ -5,6 +5,7 @@ export const ICONS = {
  "book": "<path d=\"M12 7c-2-1.6-4.5-2.2-8-2.2v13.4c3.5 0 6 .6 8 2.2 2-1.6 4.5-2.2 8-2.2V4.8c-3.5 0-6 .6-8 2.2z\"/><path d=\"M12 7v13.4\"/>",
  "chevron": "<path d=\"m9.5 6 6 6-6 6\"/>",
  "close": "<path d=\"m6.5 6.5 11 11M17.5 6.5l-11 11\"/>",
+ "minus": "<path d=\"M6 12h12\"/>",
  "diary": "<rect x=\"4\" y=\"5.5\" width=\"16\" height=\"14.5\" rx=\"2\"/><path d=\"M4 10h16M8.5 3.5v3.5M15.5 3.5v3.5\"/><path d=\"m9.5 15 1.7 1.7 3.3-3.4\"/>",
  "film": "<circle cx=\"11\" cy=\"11\" r=\"7.25\"/><path d=\"M11 18.25h9\"/><circle cx=\"11\" cy=\"7.3\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"14.7\" cy=\"11\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"11\" cy=\"14.7\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"7.3\" cy=\"11\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/>",
  "filter": "<path d=\"M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20\"/><circle cx=\"15\" cy=\"7\" r=\"2.25\"/><circle cx=\"9\" cy=\"17\" r=\"2.25\"/>",

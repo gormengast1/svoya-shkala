@@ -27,6 +27,7 @@ export interface DiaryItem {
   hasReview: boolean;
   createdAt: string;
   pending?: boolean; // ждёт сети
+  refused?: string; // сервер отказал: причина для человека
 }
 
 export interface Diary {
@@ -47,6 +48,16 @@ export interface SearchResult {
   external: { tmdbId: number; title: string; year: number | null }[];
 }
 
+export interface HistoryItem {
+  id: string;
+  watchedOn: string | null;
+  rating: number | null;
+  rewatch: boolean;
+  liked: boolean;
+}
+
+export type EntryPatch = Partial<Pick<HistoryItem, 'watchedOn' | 'rating' | 'liked'>>;
+
 export interface WorkCard {
   work: {
     id: string;
@@ -56,6 +67,7 @@ export interface WorkCard {
     posterPath: string | null;
     genres: string[] | null;
     countries: string[] | null;
+    directors: string[] | null;
     tmdbId: number | null;
   };
   title: string;
@@ -66,10 +78,13 @@ export interface WorkCard {
     rating: number | null;
     percentile: number | null;
     label: string | null;
-    scale: number[] | null;
-    history: { id: string; watchedOn: string | null; rating: number | null; rewatch: boolean }[];
+    scale: number[]; // 10 счётчиков; готова ли шкала, решает scaleState
+    ratedEntry: string | null; // запись, чья оценка сейчас действует
+    liked: boolean;
+    history: HistoryItem[];
   };
   community: { average: number | null; watchers: number };
+  more: (WorkLite & { rating: number | null })[]; // ещё у того же режиссёра
   attribution: string | null;
 }
 
@@ -128,8 +143,11 @@ export interface Api {
   search(q: string): Promise<SearchResult>;
   addTmdb(tmdbId: number): Promise<{ id: string }>;
   work(id: string): Promise<WorkCard>;
+  peers(id: string): Promise<WorkLite[][]>; // «Наравне с…»: ряд на каждый шаг шкалы
+  patchEntry(id: string, p: EntryPatch): Promise<void>;
   createEntry(e: NewEntry, show: { title: string; poster: string | null }): Promise<EntryResult>;
   pendingDiary(): DiaryItem[]; // записи, которые ждут сети
+  retryPending(clientId: string): void;
   deleteEntry(id: string): Promise<void>;
   want(): Promise<{ items: WorkLite[] }>;
   setWant(workId: string, on: boolean): Promise<void>;
@@ -140,11 +158,11 @@ export interface Api {
 }
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
     super(message);
+    this.status = status;
+    this.code = code;
   }
 }

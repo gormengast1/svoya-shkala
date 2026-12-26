@@ -3,7 +3,7 @@ import { api, type DiaryItem } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { MONTHS_NOM, num, plural, rating } from '../format.ts';
 import { useNav } from '../nav.tsx';
-import { useTick } from '../store.ts';
+import { bump, useTick } from '../store.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
@@ -100,6 +100,24 @@ export function Diary() {
         </Empty>
       )}
 
+      {(items ?? [])
+        .filter((e) => e.refused)
+        .map((e) => (
+          <div key={e.id} className="card" role="alert">
+            <p>
+              «{e.title}» не записался: {e.refused}
+            </p>
+            <div className="row">
+              <button className="btn" onClick={() => (api.retryPending(e.id), bump())}>
+                Отправить ещё раз
+              </button>
+              <button className="btn" onClick={() => void api.deleteEntry(e.id).then(bump)}>
+                Убрать
+              </button>
+            </div>
+          </div>
+        ))}
+
       {groups.map((g) => (
         <section key={g.key} className="col">
           <div className="between">
@@ -134,7 +152,7 @@ export function Diary() {
               {e.pending && (
                 <span className="sm t2 row" style={{ gap: 4 }}>
                   <Icon name="offline" size={16} />
-                  ждёт сети
+                  {e.refused ? 'не принято' : 'ждёт отправки'}
                 </span>
               )}
             </button>

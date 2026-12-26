@@ -1,26 +1,30 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { dayLabel, rating as fmt, today } from '../format.ts';
+import { stepIndex } from '@domain/scale.ts';
 import { bump, useLoad } from '../store.ts';
 import { haptic } from '../tg.ts';
 import { Icon } from '../ui/Icon.tsx';
-import { Poster } from '../ui/Poster.tsx';
-import { RatingInput } from '../ui/RatingInput.tsx';
+import { Peers } from '../ui/Peers.tsx';
+import { Pic } from '../ui/Pic.tsx';
+import { ScaleInput } from '../ui/ScaleInput.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
-import { percentile, percentileLabel, scaleState } from '@domain/scale.ts';
+import { usePosterLook } from '../ui/usePosterLook.ts';
 
 // «Записать»: лист снизу. Дата, оценка, в зале, пересмотр, нравится, рецензия.
 // Главная кнопка — MainButton Telegram «Записать».
-export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose: () => void; onDone: () => void }) {
+export function LogSheet({ workId, rating = null, onClose, onDone }: { workId: string; rating?: number | null; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const d = useLoad(() => api.work(workId), [workId]);
   const c = d.data;
+  const peers = useLoad(() => api.peers(workId), [workId]);
+  const look = usePosterLook(c?.work.posterPath);
   const seen = (c?.my.history.length ?? 0) > 0;
 
   const [date, setDate] = useState(today());
-  const [value, setValue] = useState<number | null>(null);
+  const [value, setValue] = useState<number | null>(rating);
   const [inCinema, setInCinema] = useState(false);
   const [rewatch, setRewatch] = useState<boolean | null>(null);
   const [liked, setLiked] = useState(false);
@@ -28,17 +32,8 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
   const [review, setReview] = useState('');
   const [spoiler, setSpoiler] = useState(false);
   const [saving, setSaving] = useState(false);
-  const dateRef = useRef<HTMLInputElement>(null);
   const clientId = useMemo(() => crypto.randomUUID(), []);
   const isRewatch = rewatch ?? seen;
-
-  // подпись под оценкой сразу, пока ведёшь пальцем — по той же формуле, что на сервере
-  const live = useMemo(() => {
-    if (value == null || !c?.my.scale) return null;
-    const counts = [...c.my.scale];
-    counts[Math.round(value * 2) - 1]! += 1;
-    return scaleState(counts).ready ? percentileLabel(percentile(counts, value)) : null;
-  }, [value, c]);
 
   async function save() {
     if (!c) return;
@@ -88,28 +83,28 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
 
   useChrome({
     back: onClose,
-    main: c ? { text: 'Записать', onClick: save, progress: saving } : null,
+    main: c ? { text: value == null ? 'Записать без оценки' : `Записать · ${fmt(value)}`, onClick: save, progress: saving, tone: 'ink' } : null,
   });
 
+  const same = (value != null && peers.data?.[stepIndex(value)]) || [];
   const prev = c?.my.history.find((h) => h.rating != null);
 
   return (
     <>
       <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" aria-label="Запись" role="dialog" aria-modal="true">
+      <section className="sheet fc" style={look.style} aria-label="Запись" role="dialog" aria-modal="true">
         <div className="grabber" />
         {d.error && !c ? <ErrorBox error={d.error} retry={d.reload} /> : null}
         {c && (
           <>
             <div className="row" style={{ marginTop: -8 }}>
-              <Poster title={c.title} path={c.work.posterPath} w={48} />
+              <Pic title={c.title} path={c.work.posterPath} w={48} />
               <div className="col grow" style={{ gap: 2 }}>
-                <span className="D" style={{ fontSize: 20, lineHeight: '22px', overflowWrap: 'anywhere' }}>{c.title}</span>
-                <label className="link-btn sm t2" style={{ position: 'relative' }}>
+                <span className="name">{c.title}</span>
+                <label className="link-btn note" style={{ position: 'relative' }}>
                   <Icon name="time" size={18} />
                   <span className="seg">{dayLabel(date)} · изменить</span>
                   <input
-                    ref={dateRef}
                     type="date"
                     value={date}
                     max={today()}
@@ -121,16 +116,23 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
               </div>
             </div>
 
-            <div className="col" style={{ gap: 8 }}>
-              <div className="row" style={{ alignItems: 'baseline', gap: 8, minHeight: 48 }}>
-                <span className="D num" style={{ fontSize: 48, lineHeight: '48px', color: value == null ? 'var(--text3)' : 'var(--tomatoInk)' }}>
-                  {value == null ? '—' : fmt(value)}
-                </span>
-                <span className="grow">{value == null ? 'без оценки' : (live ?? '')}</span>
-                {prev && <span className="sm t3 num">было {fmt(prev.rating)}</span>}
+            <div className="col">
+              <div className="row" style={{ alignItems: 'baseline', gap: 12 }}>
+                <span className={`bignum${value == null ? ' none' : ''}`}>{value == null ? 'Без оценки' : fmt(value)}</span>
+                {prev && <span className="note grow">было {fmt(prev.rating)}</span>}
+                {value != null && (
+                  <button type="button" className="link" style={{ marginLeft: 'auto' }} onClick={() => (haptic.select(), setValue(null))}>
+                    Убрать
+                  </button>
+                )}
               </div>
-              <RatingInput value={value} onChange={setValue} />
-              <span className="sm t3">Веди пальцем, шаг — пол-звезды. Нажми ещё раз, чтобы снять оценку</span>
+              <ScaleInput counts={c.my.scale} saved={c.my.rating} value={value} onChange={setValue} height={56} />
+              {same.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <h2>Наравне с</h2>
+                  <Peers items={same} w={72} animateKey={value!} sub={(x) => x.year} />
+                </div>
+              )}
             </div>
 
             <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>

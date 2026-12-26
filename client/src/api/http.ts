@@ -1,35 +1,20 @@
-import { ApiError, type Api, type EntryResult, type NewEntry } from './types.ts';
+import { ApiError, type Api, type EntryResult, type WorkLite } from './types.ts';
+import { createOutbox, isPassing } from './outbox.ts';
 import { tg } from '../tg.ts';
 
 // Настоящий сервер. Вход — по initData Telegram, дальше токен сессии в заголовке.
-// Записи без сети ложатся в очередь (localStorage) и уходят, когда сеть вернётся;
-// clientId не даёт серверу создать дубль при повторной отправке.
+// Записи, которые не дошли, ложатся в очередь (outbox.ts); clientId не даёт серверу
+// создать дубль при повторной отправке.
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
-const OUTBOX = 'kk.outbox';
+const TIMEOUT = 15_000; // связь «есть, но не идёт»: дольше человек ждать не станет
+const UPLOAD_TIMEOUT = 120_000;
 
-interface Queued {
-  entry: NewEntry;
-  title: string;
-  poster: string | null;
-}
-
-export function readOutbox(): Queued[] {
-  try {
-    return JSON.parse(localStorage.getItem(OUTBOX) ?? '[]') as Queued[];
-  } catch {
-    return [];
-  }
-}
-function writeOutbox(q: Queued[]) {
-  localStorage.setItem(OUTBOX, JSON.stringify(q));
-}
-
-export function createHttpApi(): Api {
+export function createHttpApi(onSynced: () => void = () => {}): Api {
   let token: string | null = null;
-  let flushing = false;
+  let entering: ReturnType<typeof enter> | null = null;
 
-  async function call<T>(method: string, path: string, body?: unknown | FormData): Promise<T> {
+  async function request<T>(method: string, path: string, body?: unknown | FormData): Promise<T> {
     const headers: Record<string, string> = {};
     if (token) headers.authorization = `Bearer ${token}`;
     let payload: BodyInit | undefined;
@@ -38,46 +23,75 @@ export function createHttpApi(): Api {
       headers['content-type'] = 'application/json';
       payload = JSON.stringify(body);
     }
-    const res = await fetch(`${BASE}/v1${path}`, { method, headers, body: payload });
+    let res: Response;
+    try {
+      const signal = AbortSignal.timeout(body instanceof FormData ? UPLOAD_TIMEOUT : TIMEOUT);
+      res = await fetch(`${BASE}/v1${path}`, { method, headers, body: payload, signal });
+    } catch {
+      throw new Error('Нет связи. Проверь интернет и попробуй ещё раз');
+    }
     if (!res.ok) {
       const j = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-      throw new ApiError(res.status, j.error ?? 'http', j.message ?? 'Сервер не ответил, попробуйте ещё раз');
+      throw new ApiError(res.status, j.error ?? 'http', j.message ?? 'Сервер не ответил, попробуй ещё раз');
     }
     return (await res.json()) as T;
   }
 
-  async function flush() {
-    if (flushing || !token) return;
-    flushing = true;
+  async function enter() {
+    const r = await request<{ token: string; user: { id: string; name: string; lang: string }; startParam: string | null }>(
+      'POST',
+      '/auth/telegram',
+      { initData: tg?.initData ?? '' },
+    );
+    token = r.token;
+    return r;
+  }
+  const login = () => (entering ??= enter().finally(() => (entering = null)));
+
+  // Сессия живёт неделю, а приложение могут не закрывать дольше: входим заново и повторяем один раз.
+  async function call<T>(method: string, path: string, body?: unknown | FormData): Promise<T> {
     try {
-      let q = readOutbox();
-      while (q.length) {
-        const [first] = q;
-        try {
-          await call('POST', '/entries', first!.entry);
-        } catch (e) {
-          if (e instanceof TypeError) break; // сети всё ещё нет
-          // сервер отказал (например, фильм удалён): не держим запись вечно
-        }
-        q = readOutbox().filter((x) => x.entry.clientId !== first!.entry.clientId);
-        writeOutbox(q);
-      }
-    } finally {
-      flushing = false;
+      return await request<T>(method, path, body);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 401) throw e;
+      token = null;
+      await login();
+      return request<T>(method, path, body);
     }
   }
+
+  // Очередь своя у каждого аккаунта: в одном Telegram их бывает несколько, а хранилище общее.
+  const outbox = createOutbox({
+    store: localStorage,
+    key: `kk.outbox.${tg?.initDataUnsafe.user?.id ?? 0}`,
+    send: (e) => call('POST', '/entries', e),
+    onChange: onSynced,
+  });
+
+  // Сервер мог упасть при живой сети: события online тогда не будет, поэтому ещё и таймер.
+  let delay = 5_000;
+  let timer: number | undefined;
+  async function flush() {
+    window.clearTimeout(timer);
+    if (!token) return;
+    await outbox.flush();
+    if (!outbox.waiting()) {
+      delay = 5_000;
+      return;
+    }
+    timer = window.setTimeout(() => void flush(), delay);
+    delay = Math.min(delay * 2, 300_000);
+  }
   window.addEventListener('online', () => void flush());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void flush();
+  });
 
   return {
     demo: false,
 
     async login() {
-      const r = await call<{ token: string; user: { id: string; name: string; lang: string }; startParam: string | null }>(
-        'POST',
-        '/auth/telegram',
-        { initData: tg?.initData ?? '' },
-      );
-      token = r.token;
+      const r = await login();
       void flush();
       return { me: r.user, startParam: r.startParam };
     },
@@ -87,18 +101,24 @@ export function createHttpApi(): Api {
     addTmdb: (id) => call('POST', `/works/tmdb/${id}`),
     work: (id) => call('GET', `/works/${id}`),
 
+    peers: async (id) => (await call<{ steps: WorkLite[][] }>('GET', `/works/${id}/peers`)).steps,
+    patchEntry: async (id, p) => {
+      await call('PATCH', `/entries/${id}`, p);
+    },
+
     async createEntry(entry, show) {
       try {
         return await call<EntryResult>('POST', '/entries', entry);
       } catch (e) {
-        if (!(e instanceof TypeError)) throw e;
-        writeOutbox([...readOutbox(), { entry, ...show }]);
+        if (!isPassing(e)) throw e;
+        outbox.add(entry, show);
+        void flush();
         return { id: null, queued: true, percentile: null, label: null, scale: null };
       }
     },
 
     pendingDiary() {
-      return readOutbox().map(({ entry, title, poster }) => ({
+      return outbox.list().map(({ entry, title, poster, at, refused }) => ({
         id: entry.clientId,
         workId: entry.workId,
         title,
@@ -110,18 +130,19 @@ export function createHttpApi(): Api {
         liked: entry.liked,
         inCinema: entry.inCinema,
         hasReview: !!entry.review,
-        createdAt: new Date().toISOString(),
+        createdAt: at,
         pending: true,
+        refused,
       }));
+    },
+    retryPending(clientId) {
+      outbox.retry(clientId);
+      void flush();
     },
 
     async deleteEntry(id) {
       // запись ещё в очереди — просто убираем из очереди
-      const q = readOutbox();
-      if (q.some((x) => x.entry.clientId === id)) {
-        writeOutbox(q.filter((x) => x.entry.clientId !== id));
-        return;
-      }
+      if (outbox.has(id)) return outbox.remove(id);
       await call('DELETE', `/entries/${id}`);
     },
 

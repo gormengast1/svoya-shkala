@@ -1,5 +1,6 @@
 import { countsFrom, mean, percentile, percentileLabel, scaleState } from '@domain/scale.ts';
 import { buildRecap } from '@domain/recap.ts';
+import { peersByStep } from '@domain/peers.ts';
 import type { Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
 
 // Демо без сервера: открывается в браузере и вне Telegram. Данные выдуманные,
@@ -14,13 +15,56 @@ interface Film {
   genres: string[];
   countries: string[];
   overview: string;
+  directors?: string[];
+  poster?: string | null;
 }
 
 const F = (id: string, title: string, original: string, year: number, runtime: number, genres: string[], countries: string[], overview = ''): Film => ({
   id, title, original, year, runtime, genres, countries, overview,
 });
 
-export const CATALOG: Film[] = [
+const DIRECTORS: Record<string, string> = {
+  f01: 'Рюсукэ Хамагути',
+  f02: 'Вим Вендерс',
+  f03: 'Рюсукэ Хамагути',
+  f04: 'Селин Сон',
+  f05: 'Жюстин Трие',
+  f06: 'Джонатан Глейзер',
+  f07: 'Йоргос Лантимос',
+  f08: 'Алекс Гарленд',
+  f09: 'Шон Бейкер',
+  f10: 'Корали Фаржа',
+  f11: 'Паял Кападиа',
+  f12: 'Брэйди Корбет',
+  f13: 'Эдвард Бергер',
+  f14: 'Валтер Саллес',
+  f15: 'Гинтс Зилбалодис',
+  f16: 'Пол Томас Андерсон',
+  f17: 'Йоаким Триер',
+  f18: 'Джафар Панахи',
+  f19: 'Клебер Мендонса Фильо',
+  f20: 'Оливер Лаше',
+  f21: 'Клинт Бентли',
+  f22: 'Хлоя Чжао',
+  f23: 'Пак Чхан-ук',
+  f24: 'Джош Сафди',
+  f25: 'Кристофер Нолан',
+  f26: 'На Хон-джин',
+  f28: 'Луис Бунюэль',
+  f29: 'Андрей Тарковский',
+  f30: 'Ясудзиро Одзу',
+  f31: 'Шанталь Акерман',
+  f32: 'Вонг Карвай',
+  f33: 'Сергей Параджанов',
+  f34: 'Фрэнсис Форд Коппола',
+  f35: 'Пон Джун-хо',
+  f36: 'Селин Сьямма',
+};
+
+// Показать демо на других данных: страница кладёт их в window.KK_DEMO до загрузки приложения.
+const custom = (window as { KK_DEMO?: { films: Film[]; entries: Entry[]; want: string[] } }).KK_DEMO;
+
+export const CATALOG: Film[] = custom?.films ?? [
   F('f01', 'Зло не существует', 'Evil Does Not Exist', 2023, 106, ['Драма'], ['JP'], 'Деревня у леса и глэмпинг, который хотят построить у источника.'),
   F('f02', 'Идеальные дни', 'Perfect Days', 2023, 123, ['Драма'], ['JP', 'DE'], 'Хирайама моет общественные туалеты Токио и каждый день замечает что-то новое.'),
   F('f03', 'Сядь за руль моей машины', 'Drive My Car', 2021, 179, ['Драма'], ['JP'], 'Режиссёр ставит «Дядю Ваню» в Хиросиме, его возит молчаливая водитель.'),
@@ -60,7 +104,8 @@ export const CATALOG: Film[] = [
 ];
 
 const byId = new Map(CATALOG.map((f) => [f.id, f]));
-const lite = (f: Film): WorkLite => ({ id: f.id, title: f.title, year: f.year, poster: null });
+const directors = (f: Film) => f.directors ?? (DIRECTORS[f.id] ? [DIRECTORS[f.id]!] : null);
+const lite = (f: Film): WorkLite => ({ id: f.id, title: f.title, year: f.year, poster: f.poster ?? null });
 
 interface Entry {
   id: string;
@@ -78,7 +123,7 @@ interface State {
   want: string[];
 }
 
-const KEY = 'kk.demo.v1';
+const KEY = custom ? 'kk.demo.custom' : 'kk.demo.v1';
 
 // Начальная история: ~70 записей за 2025–2026, оценки разные, чтобы шкала уже была.
 function seed(): State {
@@ -116,30 +161,37 @@ function load(): State {
   } catch {
     /* сломанные данные — начнём заново */
   }
-  return seed();
+  return custom ? { entries: custom.entries, want: custom.want } : seed();
 }
 
 const wait = <T,>(v: T, ms = 180) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 
 export function createDemoApi(): Api {
   let st = load();
-  const save = () => localStorage.setItem(KEY, JSON.stringify(st));
+  const save = () => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(st));
+    } catch {
+      /* хранилище закрыто (встроенная страница): живём до перезагрузки */
+    }
+  };
 
   // шкала: последняя оценка каждого фильма
   function counts(): number[] {
+    return countsFrom(lastRated().map((e) => e.rating!));
+  }
+
+  // последняя оценка фильма: то же правило, что у шкалы на сервере
+  function lastRated(): Entry[] {
     const last = new Map<string, Entry>();
-    for (const e of st.entries) {
-      if (e.rating == null) continue;
-      const p = last.get(e.workId);
-      if (!p || p.watchedOn < e.watchedOn || (p.watchedOn === e.watchedOn && p.createdAt < e.createdAt)) last.set(e.workId, e);
-    }
-    return countsFrom([...last.values()].map((e) => e.rating!));
+    for (const e of sorted()) if (e.rating != null && !last.has(e.workId)) last.set(e.workId, e);
+    return [...last.values()];
   }
 
   function item(e: Entry): DiaryItem {
     const f = byId.get(e.workId)!;
     return {
-      id: e.id, workId: e.workId, title: f.title, year: f.year, poster: null, watchedOn: e.watchedOn, rating: e.rating,
+      id: e.id, workId: e.workId, title: f.title, year: f.year, poster: f.poster ?? null, watchedOn: e.watchedOn || null, rating: e.rating,
       rewatch: e.rewatch, liked: e.liked, inCinema: e.inCinema, hasReview: !!e.review, createdAt: e.createdAt,
     };
   }
@@ -169,13 +221,14 @@ export function createDemoApi(): Api {
     work(id) {
       const f = byId.get(id);
       if (!f) return Promise.reject(new Error('Нет такого фильма'));
-      const mine = st.entries.filter((e) => e.workId === id).sort((a, b) => b.watchedOn.localeCompare(a.watchedOn));
+      const mine = sorted().filter((e) => e.workId === id);
+      const by = directors(f);
       const c = counts();
       const ready = scaleState(c).ready;
       const last = mine.find((e) => e.rating != null);
       const p = last && ready ? percentile(c, last.rating!) : null;
       const card: WorkCard = {
-        work: { id, originalTitle: f.original, year: f.year, runtimeMin: f.runtime, posterPath: null, genres: f.genres, countries: f.countries, tmdbId: null },
+        work: { id, originalTitle: f.original, year: f.year, runtimeMin: f.runtime, posterPath: f.poster ?? null, genres: f.genres, countries: f.countries, directors: by, tmdbId: null },
         title: f.title,
         overview: f.overview || null,
         want: st.want.includes(id),
@@ -183,13 +236,36 @@ export function createDemoApi(): Api {
           rating: last?.rating ?? null,
           percentile: p,
           label: p == null ? null : percentileLabel(p),
-          scale: ready ? c : null,
-          history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: e.rating, rewatch: e.rewatch })),
+          scale: c,
+          ratedEntry: last?.id ?? null,
+          liked: mine.some((e) => e.liked),
+          history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn || null, rating: e.rating, rewatch: e.rewatch, liked: e.liked })),
         },
-        community: { average: 3.6, watchers: 12 },
+        community: custom ? { average: null, watchers: 1 } : { average: 3.6, watchers: 12 },
+        more: CATALOG.filter((x) => x.id !== id && directors(x)?.some((d) => by?.includes(d))).map((x) => ({
+          ...lite(x),
+          rating: lastRated().find((e) => e.workId === x.id)?.rating ?? null,
+        })),
         attribution: null,
       };
       return wait(card);
+    },
+
+    peers(id) {
+      const f = byId.get(id)!;
+      const rated = lastRated().map((e) => {
+        const w = byId.get(e.workId)!;
+        return { ...lite(w), rating: e.rating!, genres: w.genres, directors: directors(w), watchedOn: e.watchedOn || null, liked: e.liked };
+      });
+      return wait(peersByStep({ id, year: f.year, genres: f.genres, directors: directors(f) }, rated));
+    },
+
+    patchEntry(id, p) {
+      const e = st.entries.find((x) => x.id === id);
+      if (!e) return Promise.reject(new Error('Запись не найдена'));
+      Object.assign(e, p);
+      save();
+      return wait(undefined);
     },
 
     createEntry(e) {
@@ -207,6 +283,7 @@ export function createDemoApi(): Api {
     },
 
     pendingDiary: () => [],
+    retryPending: () => {},
 
     deleteEntry(id) {
       st.entries = st.entries.filter((e) => e.id !== id);
@@ -230,10 +307,10 @@ export function createDemoApi(): Api {
       return wait(
         buildRecap(
           year,
-          st.entries.map((e) => {
+          st.entries.filter((e) => e.watchedOn).map((e) => {
             const f = byId.get(e.workId)!;
             return {
-              workId: f.id, title: f.title, poster: null, watchedOn: e.watchedOn, rating: e.rating, rewatch: e.rewatch, liked: e.liked,
+              workId: f.id, title: f.title, poster: f.poster ?? null, watchedOn: e.watchedOn, rating: e.rating, rewatch: e.rewatch, liked: e.liked,
               inCinema: e.inCinema, runtimeMin: f.runtime, genres: f.genres, countries: f.countries,
             };
           }),

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type Me } from './api/index.ts';
 import { FallbackBottom, FallbackTop, setButtonColors, useChrome } from './chrome.tsx';
-import { NavCtx, routeFromStart, useNav as useNav, type Nav, type Route, type Tab } from './nav.tsx';
+import { setDark } from './theme.ts';
+import { ActiveCtx, NavCtx, routeFromStart, useNav as useNav, type Nav, type Route, type Tab } from './nav.tsx';
 import { boot, colorScheme, inTelegram, paintChrome, startParam } from './tg.ts';
 import { Icon } from './ui/Icon.tsx';
 import { ToastHost } from './ui/Toast.tsx';
@@ -19,11 +20,11 @@ import { Recap } from './screens/Recap.tsx';
 
 function applyTheme() {
   const dark = colorScheme() === 'dark';
-  document.documentElement.classList.toggle('dark', dark);
+  setDark(dark);
   const css = getComputedStyle(document.documentElement);
   const v = (n: string) => css.getPropertyValue(n).trim();
   paintChrome(v('--bg'));
-  setButtonColors({ surface: v('--surface'), text: v('--text') });
+  setButtonColors({ surface: v('--surface'), text: v('--text'), bg: v('--bg') });
 }
 
 const TABS: { id: Tab; label: string; icon: IconName; active: IconName }[] = [
@@ -38,7 +39,7 @@ export function App() {
   const [err, setErr] = useState<unknown>(null);
   const [tab, setTabState] = useState<Tab>('home');
   const [stack, setStack] = useState<Route[]>([]);
-  const [sheet, setSheet] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ id: string; rating: number | null } | null>(null);
 
   const start = useCallback(() => {
     setErr(null);
@@ -69,7 +70,7 @@ export function App() {
       },
       push: (r) => setStack((s) => [...s, r]),
       pop: () => setStack((s) => s.slice(0, -1)),
-      log: (id) => setSheet(id),
+      log: (id, rating = null) => setSheet({ id, rating }),
       quickLog: () => setStack((s) => [...s, { name: 'quick' }]),
     }),
     [tab],
@@ -95,21 +96,23 @@ export function App() {
         <div className="stage">
           <ToastHost low={!!top}>
             <FallbackTop />
-            {top ? (
-              <Screen key={stack.length} route={top} />
-            ) : (
-              <>
-                {tab === 'home' && <Home />}
-                {tab === 'search' && <Search logMode={false} />}
-                {tab === 'diary' && <Diary />}
-                {tab === 'profile' && <Profile me={me} />}
-              </>
-            )}
-            {!top && <TabBar tab={tab} />}
+            <Layer active={!top}>
+              {tab === 'home' && <Home />}
+              {tab === 'search' && <Search logMode={false} />}
+              {tab === 'diary' && <Diary />}
+              {tab === 'profile' && <Profile me={me} />}
+              <TabBar tab={tab} />
+            </Layer>
+            {stack.map((route, i) => (
+              <Layer key={i} active={i === stack.length - 1}>
+                <Screen route={route} onPaintEnd={applyTheme} />
+              </Layer>
+            ))}
             {sheet && (
               <LogSheet
-                key={sheet}
-                workId={sheet}
+                key={sheet.id}
+                workId={sheet.id}
+                rating={sheet.rating}
                 onClose={() => setSheet(null)}
                 onDone={() => {
                   setSheet(null);
@@ -125,10 +128,20 @@ export function App() {
   );
 }
 
-function Screen({ route }: { route: Route }) {
+function Layer({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <ActiveCtx.Provider value={active}>
+      <div className="layer" inert={!active}>
+        {children}
+      </div>
+    </ActiveCtx.Provider>
+  );
+}
+
+function Screen({ route, onPaintEnd }: { route: Route; onPaintEnd: () => void }) {
   switch (route.name) {
     case 'film':
-      return <Film id={route.id} />;
+      return <Film id={route.id} onPaintEnd={onPaintEnd} />;
     case 'want':
       return <Want />;
     case 'recap':

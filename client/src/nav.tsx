@@ -14,13 +14,18 @@ export interface Nav {
   push(r: Route): void;
   pop(): void;
   // «Записать»: лист снизу поверх текущего экрана
-  log(workId: string): void;
+  log(workId: string, rating?: number | null): void;
   // «+»: поиск сразу в режиме записи
   quickLog(): void;
 }
 
 export const NavCtx = createContext<Nav>(null as unknown as Nav);
 export const useNav = () => useContext(NavCtx);
+
+// Экраны под верхним не размонтируются: «Назад» возвращает на то же место прокрутки.
+// Верхний ли экран сейчас, нужно тем, кто красит шапку Telegram.
+export const ActiveCtx = createContext(true);
+export const useActive = () => useContext(ActiveCtx);
 
 // startapp из ссылки или кнопки бота → куда открыть
 export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {

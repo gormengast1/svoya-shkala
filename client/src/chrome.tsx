@@ -10,6 +10,7 @@ export interface ButtonSpec {
   onClick: () => void;
   disabled?: boolean;
   progress?: boolean;
+  tone?: 'ink'; // цвета текста вместо фирменного: на экранах, где цвет даёт постер
 }
 
 interface Layer {
@@ -44,10 +45,15 @@ function remove(id: string) {
 }
 
 // ── Telegram ─────────────────────────────────────────
+export interface ButtonColors {
+  surface: string;
+  text: string;
+  bg: string;
+}
 const TOMATO = '#FF5A3C';
 const ON = '#161615';
-let colors = { surface: '#FFFDF7', text: '#161615' };
-export function setButtonColors(c: typeof colors) {
+let colors: ButtonColors = { surface: '#FFFDF7', text: '#161615', bg: '#F4F1E8' };
+export function setButtonColors(c: ButtonColors) {
   colors = c;
   applyTelegram();
 }
@@ -84,7 +90,11 @@ function applyTelegram() {
 
   const m = t?.main;
   if (m) {
-    tg.MainButton.setParams({ text: m.text, color: TOMATO, text_color: ON, is_active: !m.disabled, is_visible: true });
+    tg.MainButton.setParams({
+      text: m.text,
+      color: m.tone === 'ink' ? colors.text : TOMATO,
+      text_color: m.tone === 'ink' ? colors.bg : ON,
+      is_active: !m.disabled, is_visible: true });
     if (m.progress) tg.MainButton.showProgress(false);
     else tg.MainButton.hideProgress();
   } else {
@@ -159,7 +169,7 @@ export function FallbackBottom() {
         </button>
       )}
       {m && (
-        <button className="btn btn-main" style={{ flex: 2 }} disabled={m.disabled || m.progress} onClick={m.onClick}>
+        <button className={`btn btn-main${m.tone === 'ink' ? ' ink' : ''}`} style={{ flex: 2 }} disabled={m.disabled || m.progress} onClick={m.onClick}>
           {m.progress ? '…' : m.text}
         </button>
       )}

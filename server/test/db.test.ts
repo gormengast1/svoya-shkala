@@ -10,6 +10,7 @@ import type { Config } from '../src/config.ts';
 import { createDb } from '../src/db/client.ts';
 import { entries, importRows, imports, jobQueue, users, works, workTexts } from '../src/db/schema.ts';
 import { registerHandlers } from '../src/jobs/handlers.ts';
+import { getStats } from '../src/services/stats.ts';
 import { createJobs } from '../src/jobs/queue.ts';
 import type { TmdbClient } from '../src/services/tmdb.ts';
 
@@ -176,4 +177,62 @@ test('вход: без списка никого, дальше по списку
   assert.equal(await enter(5001, '5001,5002'), 200);
   assert.equal(await enter(5003, 'all'), 200);
   assert.equal(await enter(5001, 'all', '2:чужой'), 401); // подпись не нашим ботом
+});
+
+test('вход открыт всем: чужие записи не видны и не меняются, статистика считает людей', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const BOT = '1:test';
+  const app = await buildApp({ config: { ACCESS: 'all', BOT_TOKEN: BOT, SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const enter = async (id: number) => {
+    const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: `Т${id}` }) });
+    p.set('hash', signInitData(p, BOT));
+    const r = (await app.inject({ method: 'POST', url: '/v1/auth/telegram', payload: { initData: p.toString() } })).json();
+    const call = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT', path: string, payload?: object) =>
+      app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${r.token}` }, payload });
+    return { id: r.user.id as string, call };
+  };
+  const before = await getStats(db);
+  const a = await enter(7001);
+  const b = await enter(7002);
+  await enter(7001); // второй раз за день — тот же человек
+
+  const [film] = await db.insert(works).values({ kind: 'film', originalTitle: 'Чужое', year: 2001 }).returning();
+  const made = (await a.call('POST', '/entries', { workId: film!.id, rating: 5, liked: true, watchedOn: '2026-05-01', review: { body: 'Личное' } })).json();
+  await a.call('PUT', `/me/want/${film!.id}`);
+  await a.call('PUT', '/me/favorites', { ids: [film!.id] });
+  const [imp] = await db.insert(imports).values({ userId: a.id, source: 'letterboxd', status: 'done' }).returning();
+
+  // всё, что отдаёт второму человеку сервер, не должно упоминать чужой фильм
+  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/recap?year=2026', '/me/scale']) {
+    const r = await b.call('GET', path);
+    assert.equal(r.statusCode, 200, path);
+    assert.doesNotMatch(r.body, /Чужое|Личное/, path);
+  }
+  assert.match((await a.call('GET', '/me/reviews')).body, /Личное/);
+  const card = (await b.call('GET', `/works/${film!.id}`)).json();
+  assert.deepEqual([card.my.rating, card.my.history, card.want, card.community], [null, [], false, { average: null, watchers: 0 }]);
+  assert.equal((await b.call('PATCH', `/entries/${made.id}`, { rating: 1 })).statusCode, 404);
+  assert.equal((await b.call('DELETE', `/entries/${made.id}`)).statusCode, 404);
+  assert.equal((await b.call('GET', `/imports/${imp!.id}`)).statusCode, 404);
+  assert.equal((await a.call('GET', '/me/diary')).json().items[0].rating, 5);
+
+  // без входа ничего, неоткрытых разделов нет
+  for (const path of ['/me', '/me/diary', '/me/profile', '/search?q=x', `/works/${film!.id}`]) assert.equal((await app.inject({ url: `/v1${path}` })).statusCode, 401, path);
+  assert.equal((await b.call('GET', '/events')).statusCode, 404);
+  assert.equal((await b.call('PUT', '/dating/profile', {})).statusCode, 404);
+
+  const after = await getStats(db);
+  assert.equal(after.people - before.people, 2);
+  assert.equal(after.day - before.day, 2);
+  assert.equal(after.days.length, 7);
+  assert.equal(after.days[6]!.n, after.day);
+
+  // зацикленный клиент упирается в предел, второй человек этого не замечает
+  let last = 200;
+  for (let i = 0; i < 320 && last === 200; i++) last = (await a.call('GET', '/me/scale')).statusCode;
+  assert.equal(last, 429);
+  assert.equal((await b.call('GET', '/me/scale')).statusCode, 200);
 });

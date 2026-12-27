@@ -19,6 +19,7 @@ import { reportRoutes } from './api/reports.ts';
 import { wantRoutes } from './api/want.ts';
 import { profileRoutes } from './api/profile.ts';
 import { recapRoutes } from './api/recap.ts';
+import { limitRequests } from './limits.ts';
 
 export interface Deps {
   config: Config;
@@ -53,7 +54,7 @@ export function requireUser(req: FastifyRequest): string {
 export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   const app = Fastify({ logger: { level: deps.config.NODE_ENV === 'production' ? 'info' : 'debug' }, bodyLimit: 1_000_000 });
   await app.register(cors, { origin: [new URL(deps.config.MINI_APP_URL).origin] });
-  await app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024, files: 1 } });
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   app.decorateRequest('userId', null);
   app.addHook('onRequest', async (req) => {
@@ -62,6 +63,8 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       req.userId = readSession(h.slice(7), deps.config.SESSION_SECRET)?.uid ?? null;
     }
   });
+
+  limitRequests(app);
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });
@@ -81,9 +84,12 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       await entryRoutes(v1, deps);
       await workRoutes(v1, deps);
       await importRoutes(v1, deps);
-      await eventRoutes(v1, deps);
-      await datingRoutes(v1, deps);
-      await reportRoutes(v1, deps);
+      // Показы, знакомства и жалобы в приложении ещё не открыты: без модерации их нельзя давать всем
+      if (deps.config.PEOPLE === 'on') {
+        await eventRoutes(v1, deps);
+        await datingRoutes(v1, deps);
+        await reportRoutes(v1, deps);
+      }
       await wantRoutes(v1, deps);
       await profileRoutes(v1, deps);
       await recapRoutes(v1, deps);

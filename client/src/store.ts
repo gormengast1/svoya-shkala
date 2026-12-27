@@ -18,9 +18,11 @@ export function useTick() {
 }
 
 // Загрузка данных: показываем прошлый ответ, пока идёт новый (без мигания скелетом).
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+// С key ответ помнится и после ухода с экрана: вкладки открываются сразу, а не скелетом.
+const kept = new Map<string, unknown>();
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], key?: string) {
   const t = useTick();
-  const [state, setState] = useState<{ data: T | null; error: unknown; loading: boolean }>({ data: null, error: null, loading: true });
+  const [state, setState] = useState<{ data: T | null; error: unknown; loading: boolean }>({ data: (key && (kept.get(key) as T)) || null, error: null, loading: true });
   const [n, setN] = useState(0);
   const fnRef = useRef(fn);
   fnRef.current = fn;
@@ -28,7 +30,10 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
     let alive = true;
     setState((s) => ({ ...s, loading: true }));
     fnRef.current().then(
-      (data) => alive && setState({ data, error: null, loading: false }),
+      (data) => {
+        if (key) kept.set(key, data);
+        if (alive) setState({ data, error: null, loading: false });
+      },
       (error) => alive && setState((s) => ({ data: s.data, error, loading: false })),
     );
     return () => {

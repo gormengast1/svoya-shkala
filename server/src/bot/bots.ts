@@ -3,9 +3,10 @@ import { eq } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
 import { auditLog, datingProfiles, reports } from '../db/schema.ts';
+import { getStats, statsText } from '../services/stats.ts';
 
 // Основной бот: вход в Mini App, уведомления со ссылками startapp, приём файлов импорта.
-export function createMainBot(config: Config) {
+export function createMainBot(config: Config, db: Db) {
   const bot = new Bot(config.BOT_TOKEN);
   const open = (startParam?: string) =>
     new InlineKeyboard().webApp('Открыть', startParam ? `${config.MINI_APP_URL}?startapp=${startParam}` : config.MINI_APP_URL);
@@ -13,6 +14,13 @@ export function createMainBot(config: Config) {
   bot.command('start', (ctx) =>
     ctx.reply('Кинокубрик: твой дневник фильмов. Записывай, что посмотрел, ставь оценки, собирай «Хочу посмотреть». Историю из Letterboxd можно перенести целиком', { reply_markup: open() }),
   );
+
+  // Сколько человек пользуются: только автору. Пока его номер не задан, подсказываем номер тому, кто спросил.
+  bot.command('stats', async (ctx, next) => {
+    if (!config.ADMIN_TG_ID) return void (await ctx.reply(`Статистика откроется автору, когда его номер добавят в настройки. Твой номер в Telegram: ${ctx.from?.id}`));
+    if (ctx.from?.id !== config.ADMIN_TG_ID || ctx.chat.type !== 'private') return next();
+    await ctx.reply(statsText(await getStats(db)));
+  });
 
   // Файл экспорта можно прислать прямо в чат: подсказываем открыть импорт.
   bot.on('message:document', (ctx) =>

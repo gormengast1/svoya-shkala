@@ -44,6 +44,16 @@ export const users = pgTable('users', {
   deletedAt: timestamp('deleted_at', { withTimezone: true }), // через 30 дней — стирание
 });
 
+// В какие дни человек открывал приложение: по ним считаем, сколько людей пользуется
+export const userDays = pgTable(
+  'user_days',
+  {
+    day: date('day').notNull(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.userId] })],
+);
+
 export const follows = pgTable(
   'follows',
   {

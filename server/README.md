@@ -1,6 +1,6 @@
 # Сервер Кинокубрика
 
-Один процесс на TypeScript: API для Mini App (и потом мобильного приложения), основной бот, админ-бот и фоновые задачи. База — PostgreSQL, очередь задач — pg-boss в той же базе, без Redis.
+Один процесс на TypeScript: API для Mini App (и потом мобильного приложения), бот и фоновые задачи. База — PostgreSQL, очередь задач — таблица `job_queue` в той же базе, без Redis. Работает одной функцией на Vercel (`src/vercel.ts`) или обычным процессом (`src/main.ts`).
 
 Устройство и решения: док «Своя шкала — бэкенд» (https://claude.ai/artifact/RdLhXATkWQbTmXFtuxTZa6).
 
@@ -34,6 +34,20 @@ npm test
 TEST_DATABASE_URL=postgres://… npm test   # вместе с тестами базы, нужна пустая база
 npm run typecheck
 ```
+
+## Запуск на Vercel
+
+Проект подключён к репозиторию, настройки сборки в `vercel.json`. Нужные переменные (Production):
+
+| Переменная | Что |
+| --- | --- |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | ставит интеграция Neon |
+| `BOT_TOKEN` | токен от BotFather |
+| `TMDB_TOKEN` | ключ TMDB, короткий или длинный |
+| `ACCESS` | кого пускать: `all` или номера Telegram через запятую; пусто — никого |
+| `ADMIN_TG_ID` | номер автора: только ему бот отвечает на `/stats` |
+
+Остальное выводится само: адрес из настроек Vercel, секреты сессии и вебхука из `BOT_TOKEN`. Сборка production применяет миграции, ставит вебхук и кнопку бота. Vercel Authentication на production должна быть снята: Telegram её не пройдёт. Ограничения на частоту запросов в `src/limits.ts`.
 
 ## Запуск на VPS
 

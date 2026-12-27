@@ -14,9 +14,11 @@ const schema = z.object({
   BOT_TOKEN: z.string().min(1),
   // Кого пускать: номера Telegram через запятую или «all». Пусто — никого.
   ACCESS: z.string().default(''),
+  // Номер автора в Telegram: только ему бот отвечает на /stats
+  ADMIN_TG_ID: z.coerce.number().int().optional(),
   // Второй бот нужен только для модерации знакомств и жалоб
   ADMIN_BOT_TOKEN: z.string().min(1).optional(),
-  ADMIN_TG_ID: z.coerce.number().int().optional(),
+  PEOPLE: z.enum(['on', 'off']).default('off'), // показы и знакомства
   WEBHOOK_SECRET: z.string().min(16),
   TMDB_TOKEN: z.string().min(1),
   GOOGLE_BOOKS_KEY: z.string().optional(),

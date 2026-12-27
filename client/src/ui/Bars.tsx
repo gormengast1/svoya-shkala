@@ -1,27 +1,35 @@
 import { num, rating as fmt } from '../format.ts';
 
-// Свои оценки от 0,5 до 5. С onPick столбик открывает фильмы с этой оценкой.
-export function Bars({ counts, on, onPick, height = 72 }: { counts: number[]; on?: number | null; onPick?: (r: number) => void; height?: number }) {
+// Свои оценки от 0,5 до 5. Столбик открывает фильмы с этой оценкой.
+export function Bars({ counts, onPick }: { counts: number[]; onPick: (r: number) => void }) {
   const max = Math.max(1, ...counts);
   return (
-    <div className="bars" role="group" aria-label="Твои оценки">
+    <div className="bars" role="group" aria-label="Твои оценки" style={{ height: 120 }}>
       {counts.map((n, i) => {
         const r = (i + 1) / 2;
-        const body = (
-          <>
-            {(on === r || on == null) && n > 0 && <em aria-hidden="true">{n > 999 ? `${Math.round(n / 100) / 10}к`.replace('.', ',') : n}</em>}
-            <i style={{ height: Math.round((n / max) * height) }} />
+        return (
+          <button key={r} type="button" data-on={n === max ? '' : undefined} aria-label={`Оценка ${fmt(r)}: ${num(n)}`} onClick={() => onPick(r)} disabled={n === 0}>
+            <i style={{ height: Math.round((n / max) * 88) }} />
             <span aria-hidden="true">{fmt(r)}</span>
-          </>
-        );
-        const label = `Оценка ${fmt(r)}: ${num(n)}`;
-        const mark = on === r ? '' : undefined;
-        return onPick ? (
-          <button key={r} type="button" data-on={mark} aria-label={label} onClick={() => onPick(r)} disabled={n === 0}>{body}</button>
-        ) : (
-          <span key={r} data-on={mark} role="img" aria-label={label}>{body}</span>
+          </button>
         );
       })}
+    </div>
+  );
+}
+
+// Столбики с числом сверху: месяцы, дни недели
+export function Columns({ values, labels, say, height }: { values: number[]; labels: string[]; say: (i: number) => string; height: number }) {
+  const max = Math.max(1, ...values);
+  return (
+    <div className="bars" style={{ height: height + 44 }}>
+      {values.map((n, i) => (
+        <span key={i} data-on={n === max ? '' : undefined} role="img" aria-label={`${say(i)}: ${n}`}>
+          <span aria-hidden="true">{n || ''}</span>
+          {n > 0 && <i style={{ height: Math.round((n / max) * height) }} />}
+          <span aria-hidden="true">{labels[i]}</span>
+        </span>
+      ))}
     </div>
   );
 }

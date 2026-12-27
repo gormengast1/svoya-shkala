@@ -1,90 +1,79 @@
 import { api, type Me } from '../api/index.ts';
 import { resetDemo } from '../api/demo.ts';
-import { useChrome } from '../chrome.tsx';
-import { num, rating } from '../format.ts';
-import { useNav, type Route } from '../nav.tsx';
+import { films, num, plural, rating } from '../format.ts';
+import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
 import { Bars } from '../ui/Bars.tsx';
-import { Grid } from '../ui/Grid.tsx';
+import { LinkRow, Sec } from '../ui/Bits.tsx';
+import { FilmTile } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 
 export function Profile({ me }: { me: Me }) {
   const nav = useNav();
-  useChrome({});
   const d = useLoad(async () => {
-    const [profile, scale, last] = await Promise.all([api.profile(), api.scale(), api.films({ sort: 'recent' }, 0)]);
-    return { ...profile, scale, last: last.items.slice(0, 4) };
-  }, []);
+    const [profile, scale] = await Promise.all([api.profile(), api.scale()]);
+    return { ...profile, scale };
+  }, [], 'me');
   const year = new Date().getFullYear();
-  const c = d.data?.counts;
+  const p = d.data;
+  const now = p?.years.find((y) => y.year === year)?.n ?? 0;
+  const counts = p?.scale.counts ?? [];
+  const most = Math.max(0, ...counts);
 
   return (
     <main className="screen">
-      <header>
+      <div className="row" style={{ gap: 16 }}>
         <span className="avatar" aria-hidden="true">{me.name.slice(0, 1)}</span>
-        <h1>{me.name}</h1>
-      </header>
+        <div className="grow">
+          <h1 className="t24">{me.name}</h1>
+          {p && <p className="note">В {year} году: {films(now)}</p>}
+        </div>
+        <button className="ib edge" style={{ marginBottom: 'auto', marginTop: -4 }} aria-label="Настройки" onClick={() => nav.push({ name: 'settings' })}><Icon name="settings" /></button>
+      </div>
 
-      {!d.data && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={4} />)}
-      {d.data && c && (
+      {!p && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={4} />)}
+      {p && (
         <>
-          <section className="section">
-            <h2>Любимые фильмы</h2>
-            {d.data.favorites.length > 0 ? (
-              <Grid items={d.data.favorites} />
-            ) : (
-              <p className="note">Выбери до четырёх: открой фильм, нажми на свою оценку и отметь «В любимые»</p>
-            )}
-          </section>
+          <div className="nums">
+            <button onClick={() => nav.push({ name: 'films' })}><b>{num(p.counts.films)}</b>посмотрел</button>
+            <button onClick={() => nav.push({ name: 'want' })}><b>{num(p.counts.want)}</b>хочу</button>
+            <button onClick={() => nav.push({ name: 'films', rating: 5 })}><b>{num(counts[9] ?? 0)}</b>{plural(counts[9] ?? 0, 'пятёрка', 'пятёрки', 'пятёрок')}</button>
+          </div>
 
-          {d.data.last.length > 0 && (
-            <section className="section">
-              <h2>Последние</h2>
-              <Grid items={d.data.last} />
-            </section>
+          <Sec title="Любимые фильмы" />
+          {p.favorites.length > 0 ? (
+            <div className="grid four">{p.favorites.map((w) => <FilmTile key={w.id} w={w} bare>{null}</FilmTile>)}</div>
+          ) : (
+            <p className="note">Выбери до четырёх: открой фильм, нажми «…» и отметь «В любимые»</p>
           )}
 
-          {d.data.scale.state.total > 0 && (
-            <section className="section">
-              <div className="head-row">
-                <h2>Оценки</h2>
-                {d.data.scale.mean != null && <span className="note">в среднем {rating(Math.round(d.data.scale.mean * 10) / 10)}</span>}
+          {most > 0 && (
+            <div className="card">
+              <div className="row">
+                <b className="grow">Мои оценки</b>
+                {p.scale.mean != null && <span className="note">в среднем {rating(Math.round(p.scale.mean * 10) / 10)}</span>}
               </div>
-              <Bars counts={d.data.scale.counts} onPick={(r) => nav.push({ name: 'films', rating: r })} />
-            </section>
+              <Bars counts={counts} onPick={(r) => nav.push({ name: 'films', rating: r })} />
+              <span className="note">Чаще всего ты ставишь {rating((counts.indexOf(most) + 1) / 2)}: {films(most)}</span>
+            </div>
           )}
 
-          <nav className="rows" aria-label="Разделы профиля">
-            <Row text="Фильмы" n={c.films} to={{ name: 'films' }} />
-            <Row text="Дневник" n={c.diary} onClick={() => nav.setTab('diary')} />
-            <Row text="Рецензии" n={c.reviews} to={{ name: 'reviews' }} />
-            <Row text="Хочу посмотреть" n={c.want} to={{ name: 'want' }} />
-            <Row text="Нравится" n={c.liked} to={{ name: 'films', liked: true }} />
-            <Row text={`Итоги ${year}`} to={{ name: 'recap', year }} />
-            <Row text="Перенос из Letterboxd" to={{ name: 'import' }} />
-          </nav>
+          <div className="list">
+            <LinkRow icon="chart" text={`Итоги ${year}`} onClick={() => nav.push({ name: 'recap', year })} />
+            <LinkRow icon="like" text="Нравится" note={films(p.counts.liked)} onClick={() => nav.push({ name: 'films', liked: true })} />
+            <LinkRow icon="review" text="Рецензии" note={num(p.counts.reviews)} onClick={() => nav.push({ name: 'reviews' })} />
+            <LinkRow icon="upload" text="Перенести из Letterboxd" onClick={() => nav.push({ name: 'import' })} />
+          </div>
         </>
       )}
 
       {api.demo && (
-        <div className="box">
+        <div className="card">
           <p className="note">Это демо: записи хранятся только в этом браузере</p>
-          <button className="btn" onClick={() => (resetDemo(), location.reload())}>Сбросить демо</button>
+          <div className="btns"><button className="btn" onClick={() => (resetDemo(), location.reload())}>Сбросить демо</button></div>
         </div>
       )}
-      <p className="note center">Данные о фильмах: TMDB. Продукт использует TMDB API, но не одобрен TMDB</p>
     </main>
-  );
-}
-
-function Row({ text, n, to, onClick }: { text: string; n?: number; to?: Route; onClick?: () => void }) {
-  const nav = useNav();
-  return (
-    <button className="item" onClick={onClick ?? (() => nav.push(to!))}>
-      <span className="grow">{text}</span>
-      {n != null && <span className="note">{num(n)}</span>}
-      <Icon name="chevron" size={20} />
-    </button>
   );
 }

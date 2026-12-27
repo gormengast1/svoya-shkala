@@ -3,10 +3,12 @@ import { createContext, useContext } from 'react';
 export type Tab = 'home' | 'search' | 'diary' | 'profile';
 export type Route =
   | { name: 'film'; id: string }
-  | { name: 'want' }
+  | { name: 'want'; short?: boolean }
+  | { name: 'time' }
+  | { name: 'settings' }
   | { name: 'recap'; year: number }
   | { name: 'import' }
-  | { name: 'films'; rating?: number; liked?: boolean }
+  | { name: 'films'; rating?: number; liked?: boolean; again?: boolean }
   | { name: 'reviews' }
   | { name: 'quick' }; // «+»: поиск сразу в режиме записи
 
@@ -27,8 +29,10 @@ export const useNav = () => useContext(NavCtx);
 // startapp из ссылки или кнопки бота → куда открыть
 export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
   if (!p) return {};
-  if (p === 'import') return { tab: 'profile', route: { name: 'import' } };
-  if (p === 'want') return { tab: 'profile', route: { name: 'want' } };
+  if (p.startsWith('import')) return { tab: 'profile', route: { name: 'import' } };
+  if (p === 'scale') return { tab: 'profile' };
+  if (p === 'want') return { tab: 'home', route: { name: 'want' } };
+  if (p === 'time') return { tab: 'home', route: { name: 'time' } };
   if (p === 'diary') return { tab: 'diary' };
   const recap = /^recap_?(\d{4})?$/.exec(p);
   if (recap) return { tab: 'profile', route: { name: 'recap', year: Number(recap[1] ?? new Date().getFullYear()) } };

@@ -1,33 +1,45 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { rating as fmt } from '../format.ts';
 import { haptic } from '../tg.ts';
 import { Icon } from './Icon.tsx';
 
-const HALF = 'M10 1a9 9 0 0 0 0 18z';
+const STAR = 'M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.800 3.100 1.100-6.500L2.600 9.500l6.500-.9z';
 
-// Оценка дисками: целый и половина. Рядом «нравится», пересмотр, рецензия, зал.
-export function Marks({ rating, liked, rewatch, review, inCinema, size = 12 }: {
+// Одна звезда: пустая, половина или целая
+function Star({ part, size, empty = true }: { part: 0 | 0.5 | 1; size?: number; empty?: boolean }) {
+  const id = useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      {empty && part < 1 && <path d={STAR} fill="var(--track)" />}
+      {part === 0.5 && <clipPath id={id}><path d="M0 0h12v24H0z" /></clipPath>}
+      {part > 0 && <path d={STAR} fill="currentColor" clipPath={part === 0.5 ? `url(#${id})` : undefined} />}
+    </svg>
+  );
+}
+const part = (rating: number, n: number) => (rating >= n ? 1 : rating === n - 0.5 ? 0.5 : 0);
+
+// Оценка звёздами. Рядом «нравится», повтор, рецензия, зал.
+export function Marks({ rating, liked, rewatch, review, inCinema, size = 14 }: {
   rating: number | null; liked?: boolean; rewatch?: boolean; review?: boolean; inCinema?: boolean; size?: number;
 }) {
   if (rating == null && !liked && !rewatch && !review && !inCinema) return null;
-  const say = [rating != null && `оценка ${fmt(rating)}`, liked && 'нравится', rewatch && 'пересмотр', inCinema && 'в зале', review && 'есть рецензия'].filter(Boolean).join(', ');
+  const say = [rating != null && `оценка ${fmt(rating)}`, liked && 'нравится', rewatch && 'повтор', inCinema && 'в зале', review && 'есть рецензия'].filter(Boolean).join(', ');
   return (
     <span className="marks" role="img" aria-label={say}>
-      {rating != null &&
-        Array.from({ length: Math.ceil(rating) }, (_, i) => (
-          <svg key={i} width={i + 0.5 === rating ? size / 2 : size} height={size} viewBox={i + 0.5 === rating ? '0 0 10 20' : '0 0 20 20'} fill="currentColor">
-            {i + 0.5 === rating ? <path d={HALF} /> : <circle cx="10" cy="10" r="9" />}
-          </svg>
-        ))}
-      {liked && <Icon name="like-solid" size={size + 3} />}
-      {rewatch && <span className="extra"><Icon name="rewatch" size={size + 3} /></span>}
-      {inCinema && <span className="extra"><Icon name="ticket" size={size + 3} /></span>}
-      {review && <span className="extra"><Icon name="review" size={size + 3} /></span>}
+      {rating != null && (
+        <span className="stars">
+          {Array.from({ length: Math.ceil(rating) }, (_, i) => <Star key={i} part={part(rating, i + 1)} size={size} />)}
+        </span>
+      )}
+      {liked && <Icon name="like" size={size} fill />}
+      {rewatch && <Icon name="rewatch" size={size + 1} />}
+      {inCinema && <Icon name="ticket" size={size + 1} />}
+      {review && <Icon name="review" size={size + 1} />}
     </span>
   );
 }
 
-// Пять дисков: нажать или провести пальцем, половина диска — половина балла.
+// Пять звёзд: нажать или провести пальцем, половина звезды — половина балла.
 export function RateInput({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<number | null | undefined>(undefined);
@@ -50,7 +62,7 @@ export function RateInput({ value, onChange }: { value: number | null; onChange:
   return (
     <div
       ref={box}
-      className="discs"
+      className="rate-in"
       role="slider"
       tabIndex={0}
       aria-label="Оценка"
@@ -69,15 +81,7 @@ export function RateInput({ value, onChange }: { value: number | null; onChange:
       onPointerUp={() => (drag.current = undefined)}
       onPointerCancel={() => (drag.current = undefined)}
     >
-      {[1, 2, 3, 4, 5].map((n) => {
-        const v = value ?? 0;
-        return (
-          <svg key={n} viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="10" cy="10" r="9" fill="var(--raised)" />
-            {v >= n ? <circle cx="10" cy="10" r="9" fill="var(--red)" /> : v === n - 0.5 && <path d={HALF} fill="var(--red)" />}
-          </svg>
-        );
-      })}
+      {[1, 2, 3, 4, 5].map((n) => <Star key={n} part={part(value ?? 0, n)} />)}
     </div>
   );
 }

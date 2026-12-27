@@ -11,8 +11,8 @@ export function Poster({ title, path, big = false, w }: { title: string; path: s
     <span className="poster" style={w ? { width: w } : undefined}>
       {url && broken !== url ? (
         <img src={url} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(url)} />
-      ) : (w ?? 100) >= 64 ? (
-        <span className="no" lang="ru">{title}</span>
+      ) : (w ?? 100) >= 88 ? (
+        <span className="no" lang="ru" aria-hidden="true">{title}</span>
       ) : null}
     </span>
   );

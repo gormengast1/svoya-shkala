@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type EntryPatch, type HistoryItem, type WorkCard } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { country, dayLabel, plural, rating as fmt, runtime, today } from '../format.ts';
+import { stepIndex, total } from '@domain/scale.ts';
+import { between, country, endAt, fullDate, num, plural, rating as fmt, runtime, today, WEEK_FULL, weekday } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { haptic } from '../tg.ts';
-import { Bars } from '../ui/Bars.tsx';
+import { Chip, Sec } from '../ui/Bits.tsx';
 import { Rail } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
-import { Marks } from '../ui/Marks.tsx';
-import { Poster, posterUrl } from '../ui/Poster.tsx';
+import { Marks, RateInput } from '../ui/Marks.tsx';
+import { Poster } from '../ui/Poster.tsx';
+import { RateNote } from '../ui/RateNote.tsx';
 import { ReviewText } from '../ui/ReviewText.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
@@ -28,6 +30,7 @@ export function Film({ id }: { id: string }) {
   const [removing, setRemoving] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
   const { value, set } = useRating(id, c, toast);
+  const peers = useLoad(() => api.peers(id), [id]);
   useChrome({ back: nav.pop });
 
   async function patch(h: HistoryItem, p: EntryPatch, done: string) {
@@ -74,108 +77,151 @@ export function Film({ id }: { id: string }) {
   }
   useEffect(() => () => removal.current?.run(), []);
 
-  if (!c) return <main className="screen film">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <FilmSkeleton />}</main>;
+  if (!c) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <FilmSkeleton />}</main>;
 
   const w = c.work;
   const history = c.my.history.filter((h) => h.id !== removing);
   const seen = history.length > 0 || value != null;
-  const wide = posterUrl(w.backdropPath, 'w780');
-  const back = wide ?? posterUrl(w.posterPath);
-  const facts = [
-    c.title !== w.originalTitle ? w.originalTitle : null,
-    w.year,
-    runtime(w.runtimeMin),
-    w.countries?.slice(0, 2).map(country).join(', '),
-    w.genres?.slice(0, 2).join(', ').toLowerCase(),
-  ].filter(Boolean);
+  const n = c.my.scale[value == null ? -1 : stepIndex(value)] ?? 0;
+  const max = Math.max(1, ...c.my.scale);
+  const facts = [w.year, runtime(w.runtimeMin), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
+
+  // «Нравится» показываем на фильме, хранится оно на просмотрах: снимаем со всех, ставим на последний
+  async function like() {
+    if (history.length) {
+      if (c!.my.liked) await Promise.all(history.filter((h) => h.liked).map((h) => patch(h, { liked: false }, 'Больше не «Нравится»')));
+      else await patch(history[0]!, { liked: true }, 'Нравится');
+      return;
+    }
+    await quiet(() => mark(id, c!, value, true), 'Нравится');
+  }
+
+  async function quiet(fn: () => Promise<unknown>, done: string) {
+    try {
+      await fn();
+      haptic.select();
+      toast({ text: done });
+    } catch (e) {
+      haptic.fail();
+      toast({ text: say(e, 'Не получилось') });
+    }
+    bump();
+  }
 
   return (
     <>
-      <main className="screen film">
-        {back && (
-          <div className={`back${wide ? '' : ' soft'}`} aria-hidden="true">
-            <img src={back} alt="" onError={(e) => (e.currentTarget.style.display = 'none')} />
+      <main className="screen">
+        <header className="top">
+          <Poster title={c.title} path={w.posterPath} big w={112} />
+          <div className="col grow" style={{ gap: 8 }}>
+            <h1 className="t24" lang="ru">{c.title}</h1>
+            {c.title !== w.originalTitle && <p className="note">{w.originalTitle}</p>}
+            {!!w.directors?.length && <p className="note">{w.directors.join(', ')}</p>}
+            <p className="note">{facts}</p>
+            {!seen && w.runtimeMin != null && <p className="note">Если начать сейчас, до {endAt(w.runtimeMin)}</p>}
+            {!seen && (
+              <Chip on={c.want} onClick={() => void quiet(() => api.setWant(id, !c.want), c.want ? 'Убрали из «Хочу посмотреть»' : 'Добавили в «Хочу посмотреть»')}>
+                <Icon name={c.want ? 'check' : 'plus'} size={16} />Хочу посмотреть
+              </Chip>
+            )}
           </div>
-        )}
-        <header className={`hero${wide ? ' wide' : ''}`}>
-          <Poster title={c.title} path={w.posterPath} big />
-          <h1 lang="ru">{c.title}</h1>
-          {!!w.directors?.length && <p className="by">{w.directors.join(', ')}</p>}
-          <p className="note" style={{ marginTop: 4 }}>{facts.join(' · ')}</p>
+          <button className="ib edge" aria-label="Ещё" aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
         </header>
 
-        <button className={`state${seen ? '' : ' first'}`} aria-haspopup="dialog" onClick={() => setSheet(true)}>
-          {seen ? (
+        <section className="card" aria-label="Твоя оценка">
+          <div className="row" style={{ margin: '-12px 0' }}>
+            <span className="note grow">{value == null && seen ? 'Смотрел, без оценки' : 'Твоя оценка'}</span>
+            <button className="ib edge" style={{ margin: '0 -12px 0 0' }} aria-label="Нравится" aria-pressed={c.my.liked} onClick={() => void like()}><Icon name="like" fill={c.my.liked} /></button>
+          </div>
+          <div className="rate">
+            <RateInput value={value} onChange={set} />
+            <b>{value == null ? '' : fmt(value)}</b>
+          </div>
+          <RateNote value={value} counts={c.my.scale} peers={peers.data} />
+          {c.my.scale.some(Boolean) && (
             <>
-              <span>{value == null ? 'Смотрел, без оценки' : 'Твоя оценка'}</span>
-              <Marks rating={value} liked={c.my.liked} size={16} />
-              <Icon name="more" />
+              <div className="mini" aria-hidden="true">
+                {c.my.scale.map((x, i) => <i key={i} data-on={value != null && i === stepIndex(value) ? '' : undefined} style={{ height: Math.round((x / max) * 40) }} />)}
+              </div>
+              <span className="note">
+                {value == null
+                  ? `Всего твоих оценок: ${num(total(c.my.scale))}`
+                  : `Такую оценку ты ставил ${num(n)} ${plural(n, 'раз', 'раза', 'раз')} из ${num(total(c.my.scale))}`}
+              </span>
             </>
-          ) : (
-            <>{c.want && <Icon name="want-solid" size={20} />}Оценить или записать</>
           )}
-        </button>
+        </section>
+
+        <div className="btns">
+          <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? 'Записать ещё раз' : 'Записать просмотр'}</button>
+        </div>
 
         {c.overview && (
-          <div style={{ marginTop: -16 }}>
-            <p className={`about${whole ? '' : ' cut'}`}>{c.overview}</p>
-            {!whole && c.overview.length > 130 && <button className="link" onClick={() => setWhole(true)}>Полностью</button>}
+          <div>
+            <p className={`text about${whole ? '' : ' cut'}`}>{c.overview}</p>
+            {!whole && c.overview.length > 170 && <button className="link" onClick={() => setWhole(true)}>Полностью</button>}
             {c.overviewByAi && <p className="note">Пересказ ИИ</p>}
           </div>
         )}
 
         {history.length > 0 && (
-          <section>
-            <h2>{history.length > 1 ? `${history.length} ${plural(history.length, 'просмотр', 'просмотра', 'просмотров')}` : 'Просмотр'}</h2>
-            {history.map((h) => (
-              <Visit key={h.id} h={h} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} />
-            ))}
-          </section>
-        )}
-
-        {c.my.scale.some(Boolean) && value != null && (
-          <section className="section">
-            <h2>Среди твоих оценок</h2>
-            <Bars counts={c.my.scale} on={value} onPick={(r) => nav.push({ name: 'films', rating: r })} />
-          </section>
+          <>
+            <Sec title="Когда смотрел" />
+            <div className="list">
+              {history.map((h, i) => (
+                <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} />
+              ))}
+            </div>
+          </>
         )}
 
         {c.more.length > 0 && (
-          <section className="section">
-            <h2>{w.directors!.length > 1 ? 'Ещё у этих режиссёров' : 'Ещё у режиссёра'}</h2>
-            <Rail items={c.more} />
-          </section>
+          <>
+            <Sec title={w.directors!.length > 1 ? 'Ещё у этих режиссёров' : `Ещё: ${w.directors![0]}`} />
+            <Rail items={c.more} note={(m) => (m.rating == null ? <span className="note">{m.year}</span> : <Marks rating={m.rating} size={12} />)} />
+          </>
         )}
 
         {c.community.watchers > 1 && c.community.average != null && (
-          <p className="note center">
+          <p className="note">
             Средняя в Кинокубрике {fmt(Math.round(c.community.average * 10) / 10)}, {c.community.watchers}{' '}
             {plural(c.community.watchers, 'человек', 'человека', 'человек')}
           </p>
         )}
-        {c.attribution && <p className="note center">{c.attribution}</p>}
+        {c.attribution && <p className="note">{c.attribution}</p>}
       </main>
-      {sheet && <FilmSheet id={id} c={c} value={value} onRate={set} onPatch={patch} onClose={() => setSheet(false)} />}
+      {sheet && <FilmSheet id={id} c={c} value={value} onRate={set} onClose={() => setSheet(false)} />}
     </>
   );
 }
 
-function Visit({ h, rating, onPatch, onRemove }: {
+// «Нравится» и «смотрел» без просмотра заводят запись без даты: в дневник она не попадает
+export async function mark(id: string, c: WorkCard, rating: number | null, liked: boolean) {
+  await api.createEntry(
+    { workId: id, watchedOn: null, rating, rewatch: false, liked, inCinema: false, clientId: crypto.randomUUID() },
+    { title: c.title, poster: c.work.posterPath },
+  );
+  if (c.want) await api.setWant(id, false);
+}
+
+function Visit({ h, before, rating, onPatch, onRemove }: {
   h: WorkCard['my']['history'][number];
+  before: string | null; // предыдущий просмотр
   rating: number | null;
   onPatch: (h: HistoryItem, p: EntryPatch, done: string) => Promise<void>;
   onRemove: (h: HistoryItem) => void;
 }) {
-  const day = h.watchedOn ? dayLabel(h.watchedOn) : 'День не указан';
+  const day = h.watchedOn ? fullDate(h.watchedOn) : 'День не указан';
   return (
-    <div className="visit">
-      <span className="col" style={{ gap: 6 }}>
-        {day}
+    <div style={{ flexWrap: 'wrap', paddingRight: 4 }}>
+      <span className="col grow">
+        <span className="t16">{day}</span>
+        {h.watchedOn && <span className="note">{WEEK_FULL[weekday(h.watchedOn)]}{before && `, через ${between(before, h.watchedOn)}`}</span>}
         <Marks rating={rating} liked={h.liked} rewatch={h.rewatch} inCinema={h.inCinema} />
       </span>
-      <span className="acts">
-        <label>
-          <Icon name="diary" size={20} />
+      <span className="row" style={{ gap: 0 }}>
+        <label className="ib">
+          <Icon name="calendar" />
           <input
             type="date"
             max={today()}
@@ -190,22 +236,25 @@ function Visit({ h, rating, onPatch, onRemove }: {
             }}
           />
         </label>
-        <button type="button" aria-label={`Удалить просмотр: ${day}`} onClick={() => onRemove(h)}>
-          <Icon name="close" size={20} />
-        </button>
+        <button type="button" className="ib" aria-label={`Удалить просмотр: ${day}`} onClick={() => onRemove(h)}><Icon name="trash" /></button>
       </span>
-      {h.review && <ReviewText body={h.review} spoiler={h.spoiler} />}
+      {h.review && <div style={{ flexBasis: '100%', paddingRight: 12 }}><ReviewText body={h.review} spoiler={h.spoiler} /></div>}
     </div>
   );
 }
 
 function FilmSkeleton() {
   return (
-    <div className="hero" role="status" aria-label="Загружаем карточку">
-      <div className="skel" style={{ width: 172, height: 258 }} />
-      <div className="skel" style={{ width: '70%', height: 36, marginTop: 24 }} />
-      <div className="skel" style={{ width: '45%', height: 20, marginTop: 12 }} />
-      <div className="skel" style={{ width: '100%', height: 56, borderRadius: 28, marginTop: 28 }} />
+    <div className="col" style={{ gap: 16 }} role="status" aria-label="Загружаем карточку">
+      <div className="top">
+        <div className="skel" style={{ width: 112, height: 168 }} />
+        <div className="col grow" style={{ gap: 12 }}>
+          <div className="skel" style={{ width: '90%', height: 28 }} />
+          <div className="skel" style={{ width: '60%', height: 16 }} />
+        </div>
+      </div>
+      <div className="skel" style={{ height: 232, borderRadius: 20 }} />
+      <div className="skel" style={{ height: 48, borderRadius: 24 }} />
     </div>
   );
 }

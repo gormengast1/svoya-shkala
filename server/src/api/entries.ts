@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, between, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { entries, reviews, works } from '../db/schema.ts';
@@ -33,6 +33,8 @@ const entryBody = z.object({
   clientId: z.string().max(64).optional(), // повторная отправка после обрыва связи не создаёт дубль
 });
 
+const PER_DAY = 500; // записей в день руками: больше человеку не нужно, а базе места жалко
+
 const scaleKindOf = (kind: string): ScaleKind => (kind === 'book' ? 'book' : 'film');
 
 export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
@@ -52,6 +54,9 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
       const dup = await db.query.entries.findFirst({ where: and(eq(entries.userId, userId), eq(entries.clientId, b.clientId)) });
       if (dup) return reply.status(200).send({ id: dup.id, duplicate: true });
     }
+
+    const fresh = await db.$count(entries, and(eq(entries.userId, userId), eq(entries.source, 'manual'), gt(entries.createdAt, new Date(Date.now() - 86_400_000))));
+    if (fresh >= PER_DAY) throw new ApiError(429, 'too-many', 'На сегодня записей хватит, продолжи завтра');
 
     const id = await db.transaction(async (tx) => {
       const [e] = await tx
@@ -120,10 +125,20 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
   // Курсор — смещение: записи с одной датой нельзя упорядочить по времени создания при импорте.
   app.get('/me/diary', async (req) => {
     const userId = requireUser(req);
-    const q = z.object({ offset: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
-    const dated = and(eq(entries.userId, userId), isNotNull(entries.watchedOn));
+    const q = z
+      .object({
+        offset: z.coerce.number().int().min(0).default(0),
+        limit: z.coerce.number().int().min(1).max(1000).default(30),
+        year: z.coerce.number().int().min(1900).max(2100).optional(), // лента и календарь берут год целиком
+      })
+      .parse(req.query);
+    const dated = and(
+      eq(entries.userId, userId),
+      isNotNull(entries.watchedOn),
+      q.year ? between(entries.watchedOn, `${q.year}-01-01`, `${q.year}-12-31`) : undefined,
+    );
     const rows = await db
-      .select({ e: entries, title: shownTitle, kind: works.kind, year: works.year, poster: works.posterPath, reviewId: reviews.id })
+      .select({ e: entries, title: shownTitle, kind: works.kind, year: works.year, poster: works.posterPath, directors: works.directors, reviewId: reviews.id })
       .from(entries)
       .innerJoin(works, eq(works.id, entries.workId))
       .leftJoin(reviews, eq(reviews.entryId, entries.id))
@@ -134,7 +149,7 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
     const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(entries).where(dated);
     return {
       items: rows.map((r) => ({
-        ...r.e, rating: fromRating2(r.e.rating2), title: r.title, kind: r.kind, year: r.year, poster: r.poster, hasReview: r.reviewId != null,
+        ...r.e, rating: fromRating2(r.e.rating2), title: r.title, kind: r.kind, year: r.year, poster: r.poster, directors: r.directors, hasReview: r.reviewId != null,
       })),
       total: count?.n ?? 0,
       next: rows.length === q.limit ? q.offset + q.limit : null,

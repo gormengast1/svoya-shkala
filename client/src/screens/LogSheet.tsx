@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { dayLabel, rating as fmt, today } from '../format.ts';
+import { fullDate, isoDate, rating as fmt, today } from '../format.ts';
 import type { IconName } from '../icons-data.ts';
 import { bump, useLoad } from '../store.ts';
 import { haptic } from '../tg.ts';
+import { Chip } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { RateInput } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
@@ -58,12 +59,10 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
         ? 'Записано. Нет сети — отправим, когда появится'
         : r.label
           ? `Записано · ${r.label}`
-          : r.scale && !r.scale.ready
-            ? `Записано. До твоей шкалы ещё ${r.scale.ratingsLeft || r.scale.distinctLeft}`
-            : 'Записано';
+          : 'Записано';
       toast({
         text,
-        icon: r.queued ? 'offline' : 'watched-solid',
+        icon: r.queued ? 'offline' : 'check',
         action: {
           text: 'Отменить',
           onClick: () => {
@@ -83,11 +82,9 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
     main: c ? { text: value == null ? 'Записать без оценки' : `Записать · ${fmt(value)}`, onClick: save, progress: saving } : null,
   });
 
-  const flag = (on: boolean, set: (v: boolean) => void, icon: IconName, iconOn: IconName, text: string) => (
-    <button aria-pressed={on} onClick={() => (haptic.select(), set(!on))}>
-      <Icon name={on ? iconOn : icon} size={28} />
-      {text}
-    </button>
+  const yesterday = isoDate(new Date(Date.now() - 86_400_000));
+  const flag = (on: boolean, set: (v: boolean) => void, icon: IconName, text: string) => (
+    <Chip on={on} onClick={() => set(!on)}><Icon name={icon} size={16} fill={on && icon === 'like'} />{text}</Chip>
   );
 
   return (
@@ -98,42 +95,48 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
         {!c && !d.error ? <Skeleton rows={2} /> : null}
         {c && (
           <>
-            <div className="row">
-              <Poster title={c.title} path={c.work.posterPath} w={52} />
+            <div className="top">
+              <Poster title={c.title} path={c.work.posterPath} w={56} />
               <div className="col grow">
-                <h2 style={{ textAlign: 'left' }}>{c.title}</h2>
-                <label className="date note">
-                  <Icon name="diary" size={18} />
-                  {dayLabel(date)}
-                  <input
-                    type="date"
-                    value={date}
-                    max={today()}
-                    onClick={(e) => e.currentTarget.showPicker?.()}
-                    onChange={(e) => e.target.value && setDate(e.target.value)}
-                    aria-label="Дата просмотра"
-                  />
-                </label>
+                <h2>{c.title}</h2>
+                <span className="note">{[c.work.directors?.join(', '), c.work.year].filter(Boolean).join(', ')}</span>
               </div>
+              <button className="ib edge" aria-label="Закрыть" onClick={onClose}><Icon name="close" /></button>
             </div>
 
-            <div className="rate">
-              <RateInput value={value} onChange={setValue} />
+            <div className="chips wrap" role="group" aria-label="Когда">
+              <Chip on={date === today()} onClick={() => setDate(today())}>Сегодня</Chip>
+              <Chip on={date === yesterday} onClick={() => setDate(yesterday)}>Вчера</Chip>
+              <label className="chip" aria-pressed={date !== today() && date !== yesterday}>
+                <span>{date !== today() && date !== yesterday ? fullDate(date) : 'Другой день'}</span>
+                <input
+                  type="date"
+                  value={date}
+                  max={today()}
+                  onClick={(e) => e.currentTarget.showPicker?.()}
+                  onChange={(e) => e.target.value && setDate(e.target.value)}
+                  aria-label="Дата просмотра"
+                />
+              </label>
+            </div>
+
+            <div>
+              <div className="rate">
+                <RateInput value={value} onChange={setValue} />
+                <b>{value == null ? '' : fmt(value)}</b>
+              </div>
               <RateNote value={value} counts={c.my.scale} peers={peers.data} />
             </div>
 
-            <div className="big">
-              {flag(liked, setLiked, 'like', 'like-solid', 'Нравится')}
-              {flag(isRewatch, setRewatch, 'rewatch', 'rewatch', 'Пересмотр')}
-              {flag(inCinema, setInCinema, 'ticket', 'ticket', 'В зале')}
+            <div className="chips wrap" role="group" aria-label="Отметки">
+              {flag(liked, setLiked, 'like', 'Нравится')}
+              {flag(isRewatch, setRewatch, 'rewatch', 'Повтор')}
+              {flag(inCinema, setInCinema, 'ticket', 'В зале')}
             </div>
 
-            <textarea placeholder="Рецензия" aria-label="Рецензия" value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />
+            <textarea className="fld" placeholder="Пара слов о фильме" aria-label="Рецензия" value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />
             {review.trim() && (
-              <label className="row" style={{ minHeight: 44 }}>
-                <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} style={{ width: 22, height: 22, accentColor: 'var(--red)' }} />
-                Есть спойлеры
-              </label>
+              <div className="chips wrap"><Chip on={spoiler} onClick={() => setSpoiler(!spoiler)}>Есть спойлеры</Chip></div>
             )}
           </>
         )}

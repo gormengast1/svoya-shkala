@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
-import '@fontsource-variable/jost/index.css';
+import './fonts/fonts.css';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(

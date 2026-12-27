@@ -2,7 +2,7 @@
 
 Клиент для Telegram Mini App. Первая версия — только фильмы: импорт Letterboxd, запись фильма, дневник, карточка, «Моя шкала», «Хочу», «Итоги года».
 
-Vite + React 19 + TypeScript, без UI-библиотек. Весь вид в `src/styles.css`: цвета, шрифт и отступы в переменных в начале файла. Иконки — набор v1 (`src/icons-data.ts`).
+Vite + React 19 + TypeScript, без UI-библиотек. Весь вид в `src/styles.css`: цвета, шрифт и отступы в переменных в начале файла. Шрифты Lora и Inter лежат в `src/fonts` (SIL OFL), значки Tabler (MIT) в `src/icons-data.ts`.
 
 ## Запуск
 
@@ -10,7 +10,7 @@ Vite + React 19 + TypeScript, без UI-библиотек. Весь вид в `
 cd client
 npm install
 npm run dev        # http://localhost:5173 — вне Telegram сразу демо на выдуманных данных
-npm run build      # dist/ — статика, отдаёт Caddy по адресу /app/
+npm run build      # dist/ — статика, отдаёт Vercel или Caddy
 npm run typecheck
 npm test           # очередь без сети
 ```
@@ -24,8 +24,9 @@ npm test           # очередь без сети
 | `src/tg.ts` | Telegram WebApp: ready/expand, запрет свайпа-закрытия, цвета шапки и низа, хаптика, startapp |
 | `src/chrome.tsx` | BackButton, MainButton и SecondaryButton Telegram; вне Telegram те же кнопки рисуются в странице |
 | `src/api/` | `http.ts` — сервер (`/v1`); `outbox.ts` — очередь записей: ждёт при обрыве связи и ошибке сервера, отказ сервера показывает в дневнике; `demo.ts` — демо в localStorage |
-| `src/screens/` | Фильмы (главная), Поиск, Дневник, Профиль; карточка и лист действий с фильмом, лист «Записать», сетка всех фильмов, Рецензии, «Хочу», Итоги, Перенос |
-| `src/ui/Marks.tsx`, `RateNote.tsx` | Оценка дисками (показ и ввод), подпись с местом и «Наравне с…» |
+| `src/screens/` | Кино (главная), Дневник (лента, календарь, итоги), Поиск, Профиль; карточка, лист «Записать», подбор по времени, «Хочу посмотреть», списки, рецензии, перенос, настройки |
+| `src/ui/Marks.tsx`, `RateNote.tsx` | Оценка звёздами (показ и ввод), строка «Наравне с…» |
+| `src/theme.ts` | Светлая и тёмная тема: как в Telegram или выбранная в настройках |
 | `src/ui/usePages.tsx` | Длинные списки: догрузка у конца, после правки место прокрутки не теряется |
 | `@domain` | Логика шкалы и итогов берётся из `server/src/domain`: клиент и сервер считают одинаково |
 
@@ -39,7 +40,7 @@ npm test           # очередь без сети
 
 ## Ссылки startapp
 
-Бот и ссылки `t.me/<бот>/<app>?startapp=…` открывают нужный экран: `import`, `want`, `diary`, `recap_2026`, `film_<uuid>`.
+Бот и ссылки `t.me/<бот>/<app>?startapp=…` открывают нужный экран: `import`, `want`, `time`, `diary`, `recap_2026`, `film_<uuid>`.
 
 ## Демо
 

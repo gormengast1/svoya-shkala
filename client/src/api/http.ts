@@ -96,7 +96,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       return { me: r.user, startParam: r.startParam };
     },
 
-    diary: (offset = 0) => call('GET', `/me/diary?offset=${offset}&limit=40`),
+    diary: ({ year, limit }) => call('GET', `/me/diary?limit=${limit}${year ? `&year=${year}` : ''}`),
     search: (q) => call('GET', `/search?kind=film&q=${encodeURIComponent(q)}`),
     addTmdb: (id) => call('POST', `/works/tmdb/${id}`),
     work: (id) => call('GET', `/works/${id}`),
@@ -155,15 +155,27 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     setFavorites: async (ids) => {
       await call('PUT', '/me/favorites', { ids });
     },
-    films: ({ sort, rating, liked }, offset) =>
-      call('GET', `/me/films?sort=${sort}&offset=${offset}${rating ? `&rating=${rating}` : ''}${liked ? '&liked=1' : ''}`),
+    films(q, offset) {
+      const p = new URLSearchParams({ sort: q.sort, offset: String(offset) });
+      for (const k of ['rating', 'min', 'maxMin', 'limit'] as const) if (q[k] != null) p.set(k, String(q[k]));
+      for (const k of ['liked', 'again'] as const) if (q[k]) p.set(k, '1');
+      return call('GET', `/me/films?${p}`);
+    },
     reviews: (offset) => call('GET', `/me/reviews?offset=${offset}`),
     scale: () => call('GET', '/me/scale?kind=film'),
     recap: (year) => call('GET', `/me/recap?year=${year}`),
     importFile(file) {
+      // больше сервер не примет: у Vercel предел на запрос 4,5 МБ
+      if (file.size > 4_300_000) return Promise.reject(new Error('Файл больше 4 МБ. Проверь, что это ZIP из Letterboxd, а не другой архив'));
       const fd = new FormData();
       fd.append('file', file, file.name);
       return call('POST', '/imports', fd);
+    },
+    exportData: async () => {
+      await call('POST', '/me/export');
+    },
+    deleteMe: async () => {
+      await call('DELETE', '/me');
     },
     importStatus: (id) => call('GET', `/imports/${id}`),
   };

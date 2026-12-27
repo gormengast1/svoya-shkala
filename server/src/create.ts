@@ -18,7 +18,7 @@ export async function createKinokubrik(config: Config) {
     // считаем расход ИИ без текста запросов
     void db.insert(aiCalls).values(u).catch(() => {});
   });
-  const bot = createMainBot(config);
+  const bot = createMainBot(config, db);
   const admin = config.ADMIN_BOT_TOKEN && config.ADMIN_TG_ID ? createAdminBot(config.ADMIN_BOT_TOKEN, config.ADMIN_TG_ID, db) : null;
   registerHandlers({ db, jobs, tmdb, bot, admin });
 

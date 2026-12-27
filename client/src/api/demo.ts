@@ -107,6 +107,8 @@ const byId = new Map(CATALOG.map((f) => [f.id, f]));
 const directors = (f: Film) => f.directors ?? (DIRECTORS[f.id] ? [DIRECTORS[f.id]!] : null);
 const lite = (f: Film): WorkLite => ({ id: f.id, title: f.title, year: f.year, poster: f.poster ?? null });
 
+const timed = (f: Film) => ({ ...lite(f), runtime: f.runtime, directors: directors(f) });
+
 interface Entry {
   id: string;
   workId: string;
@@ -192,7 +194,7 @@ export function createDemoApi(): Api {
   function item(e: Entry): DiaryItem {
     const f = byId.get(e.workId)!;
     return {
-      id: e.id, workId: e.workId, title: f.title, year: f.year, poster: f.poster ?? null, watchedOn: e.watchedOn || null, rating: e.rating,
+      id: e.id, workId: e.workId, title: f.title, year: f.year, poster: f.poster ?? null, directors: directors(f), watchedOn: e.watchedOn || null, rating: e.rating,
       rewatch: e.rewatch, liked: e.liked, inCinema: e.inCinema, hasReview: !!e.review, createdAt: e.createdAt,
     };
   }
@@ -203,10 +205,9 @@ export function createDemoApi(): Api {
     demo: true,
     login: () => wait({ me: { id: 'demo', name: 'Гость', lang: 'ru' }, startParam: custom?.start ?? null }),
 
-    diary(offset = 0) {
-      const all = sorted().filter((e) => e.watchedOn);
-      const items = all.slice(offset, offset + 40).map(item);
-      return wait({ items, total: all.length, next: offset + 40 < all.length ? offset + 40 : null });
+    diary({ year, limit }) {
+      const all = sorted().filter((e) => e.watchedOn && (!year || e.watchedOn.startsWith(`${year}-`)));
+      return wait({ items: all.slice(0, limit).map(item), total: all.length, next: null });
     },
 
     search(q) {
@@ -292,7 +293,7 @@ export function createDemoApi(): Api {
       return wait(undefined);
     },
 
-    want: () => wait({ items: st.want.map((id) => lite(byId.get(id)!)) }),
+    want: () => wait({ items: st.want.map((id) => timed(byId.get(id)!)) }),
     setWant(workId, on) {
       st.want = on ? [workId, ...st.want.filter((w) => w !== workId)] : st.want.filter((w) => w !== workId);
       save();
@@ -311,6 +312,10 @@ export function createDemoApi(): Api {
           reviews: st.entries.filter((e) => e.review).length,
           want: st.want.length,
         },
+        years: [...st.entries.reduce((m, e) => {
+          const y = Number(e.watchedOn.slice(0, 4));
+          return y ? m.set(y, (m.get(y) ?? 0) + 1) : m;
+        }, new Map<number, number>())].map(([year, n]) => ({ year, n })).sort((a, b) => b.year - a.year),
       }),
     setFavorites(ids) {
       st.favorites = ids;
@@ -318,16 +323,21 @@ export function createDemoApi(): Api {
       return wait(undefined);
     },
 
-    films({ sort, rating, liked }, offset) {
+    films({ sort, rating, liked, again, min, maxMin, limit = 60 }, offset) {
       const last = new Map(lastRated().map((e) => [e.workId, e.rating]));
       const hearts = new Set(st.entries.filter((e) => e.liked).map((e) => e.workId));
+      const views = new Map<string, number>();
+      for (const e of st.entries) views.set(e.workId, (views.get(e.workId) ?? 0) + 1);
       const all = [...new Set(sorted().map((e) => e.workId))]
-        .map((id) => ({ ...lite(byId.get(id)!), rating: last.get(id) ?? null, liked: hearts.has(id) }))
-        .filter((f) => (rating == null || f.rating === rating) && (!liked || f.liked));
+        .map((id) => ({ ...timed(byId.get(id)!), rating: last.get(id) ?? null, liked: hearts.has(id) }))
+        .filter((f) => (rating == null || f.rating === rating) && (!liked || f.liked)
+          && (!again || views.get(f.id)! > 1) && (min == null || (f.rating ?? 0) >= min) && (maxMin == null || (f.runtime ?? 999) <= maxMin));
+      if (sort === 'views') all.sort((a, b) => views.get(b.id)! - views.get(a.id)!);
+      if (sort === 'runtime') all.sort((a, b) => (b.runtime ?? 0) - (a.runtime ?? 0));
       if (sort === 'rating') all.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
       if (sort === 'year') all.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
       if (sort === 'title') all.sort((a, b) => a.title.localeCompare(b.title, 'ru'));
-      return wait({ items: all.slice(offset, offset + 60), total: all.length, next: offset + 60 < all.length ? offset + 60 : null });
+      return wait({ items: all.slice(offset, offset + limit), total: all.length, next: offset + limit < all.length ? offset + limit : null });
     },
 
     reviews(offset) {
@@ -351,7 +361,7 @@ export function createDemoApi(): Api {
             const f = byId.get(e.workId)!;
             return {
               workId: f.id, title: f.title, poster: f.poster ?? null, watchedOn: e.watchedOn, rating: e.rating, rewatch: e.rewatch, liked: e.liked,
-              inCinema: e.inCinema, runtimeMin: f.runtime, genres: f.genres, countries: f.countries,
+              inCinema: e.inCinema, runtimeMin: f.runtime, genres: f.genres, countries: f.countries, released: f.year,
             };
           }),
         ),
@@ -359,6 +369,8 @@ export function createDemoApi(): Api {
     },
 
     importFile: () => Promise.reject(new Error('Импорт работает только в Telegram: в демо нет сервера')),
+    exportData: () => Promise.reject(new Error('Файл с данными приходит в бот: в демо его нет')),
+    deleteMe: () => Promise.reject(new Error('В демо удалять нечего')),
     importStatus: () => Promise.reject(new Error('Импорт работает только в Telegram')),
   };
 }

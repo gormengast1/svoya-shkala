@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type Me } from './api/index.ts';
-import { FallbackBottom, FallbackTop, setButtonColors, useChrome } from './chrome.tsx';
+import { FallbackBottom, FallbackTop, useChrome } from './chrome.tsx';
 import { NavCtx, routeFromStart, useNav, type Nav, type Route, type Tab } from './nav.tsx';
-import { boot, colorScheme, inTelegram, paintChrome, startParam } from './tg.ts';
+import { boot, inTelegram, startParam } from './tg.ts';
+import { applyTheme } from './theme.ts';
 import { Icon } from './ui/Icon.tsx';
 import { ToastHost } from './ui/Toast.tsx';
 import { ErrorBox } from './ui/States.tsx';
@@ -18,21 +19,14 @@ import { Reviews } from './screens/Reviews.tsx';
 import { Want } from './screens/Want.tsx';
 import { Import } from './screens/Import.tsx';
 import { Recap } from './screens/Recap.tsx';
+import { Time } from './screens/Time.tsx';
+import { Settings } from './screens/Settings.tsx';
 
-function applyTheme() {
-  const dark = colorScheme() === 'dark';
-  document.documentElement.classList.toggle('dark', dark);
-  const css = getComputedStyle(document.documentElement);
-  const v = (n: string) => css.getPropertyValue(n).trim();
-  paintChrome(v('--bg'));
-  setButtonColors({ surface: v('--surface'), text: v('--text'), main: v('--red'), onMain: v('--on-red') });
-}
-
-const TABS: { id: Tab; label: string; icon: IconName; active: IconName }[] = [
-  { id: 'home', label: 'Фильмы', icon: 'home', active: 'home-solid' },
-  { id: 'search', label: 'Поиск', icon: 'search', active: 'search-solid' },
-  { id: 'diary', label: 'Дневник', icon: 'diary', active: 'diary' },
-  { id: 'profile', label: 'Профиль', icon: 'profile', active: 'profile-solid' },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'home', label: 'Кино', icon: 'film' },
+  { id: 'diary', label: 'Дневник', icon: 'diary' },
+  { id: 'search', label: 'Поиск', icon: 'search' },
+  { id: 'profile', label: 'Профиль', icon: 'profile' },
 ];
 
 export function App() {
@@ -141,11 +135,15 @@ function Screen({ route }: { route: Route }) {
     case 'film':
       return <Film id={route.id} />;
     case 'films':
-      return <Films rating={route.rating} liked={route.liked} />;
+      return <Films rating={route.rating} liked={route.liked} again={route.again} />;
     case 'reviews':
       return <Reviews />;
     case 'want':
-      return <Want />;
+      return <Want short={route.short} />;
+    case 'time':
+      return <Time />;
+    case 'settings':
+      return <Settings />;
     case 'recap':
       return <Recap year={route.year} />;
     case 'import':
@@ -160,16 +158,17 @@ function TabBar({ tab }: { tab: Tab }) {
   // на вкладках MainButton скрыт
   useChrome({});
   const item = (t: (typeof TABS)[number]) => (
-    <button key={t.id} className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => nav.setTab(t.id)}>
-      <Icon name={tab === t.id ? t.active : t.icon} />
+    <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => nav.setTab(t.id)}>
+      <span><Icon name={t.icon} /></span>
       {t.label}
     </button>
   );
   return (
     <nav className="tabbar" aria-label="Разделы">
       {TABS.slice(0, 2).map(item)}
-      <button className="add" aria-label="Записать фильм" onClick={() => nav.quickLog()}>
-        <Icon name="plus" size={26} />
+      <button className="add" onClick={() => nav.quickLog()}>
+        <span><Icon name="plus" /></span>
+        Записать
       </button>
       {TABS.slice(2).map(item)}
     </nav>

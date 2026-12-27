@@ -137,9 +137,9 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       await bot.notify(
         tg,
         notFound > 0
-          ? `Перенесли ${matched} из ${imp.total}. Ещё ${notFound} не нашли сами — можно выбрать вручную`
-          : `Перенесли все ${matched}. Твоя шкала готова`,
-        notFound > 0 ? `import-${imp.id}` : 'scale',
+          ? `Перенесли ${matched} из ${imp.total}. Ещё ${notFound} не нашли. Их можно найти поиском и записать руками`
+          : `Перенесли все ${matched}. Дневник на месте`,
+        'diary',
       ).catch(quiet);
     }
   });

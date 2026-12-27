@@ -41,6 +41,7 @@ export async function recapRoutes(app: FastifyInstance, { db }: Deps) {
           runtimeMin: r.w.runtimeMin,
           genres: r.w.genres,
           countries: r.w.countries,
+          released: r.w.year,
         })),
     );
   });

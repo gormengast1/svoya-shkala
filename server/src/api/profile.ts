@@ -13,6 +13,8 @@ const SORTS = {
   rating: sql`s.rating2 desc nulls last, s.watched_on desc nulls last, title`,
   year: sql`w.year desc nulls last, title`,
   title: sql`title`,
+  views: sql`s.views desc, s.watched_on desc nulls last`,
+  runtime: sql`w.runtime_min desc, s.rating2 desc nulls last`,
 };
 
 // Профиль: любимые, счётчики, сетка всего просмотренного и рецензии.
@@ -27,7 +29,10 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
              (select count(*)::int from user_works u where u.user_id = ${userId} and u.status = 'want') as want
       from entries e join works w on w.id = e.work_id left join reviews r on r.entry_id = e.id
       where e.user_id = ${userId}`);
-    return { favorites: await getFavorites(db, userId), counts: r.rows[0]! };
+    const years = await db.execute<{ year: number; n: number }>(sql`
+      select extract(year from e.watched_on)::int as year, count(*)::int as n
+      from entries e where e.user_id = ${userId} and e.watched_on is not null group by 1 order by 1 desc`);
+    return { favorites: await getFavorites(db, userId), counts: r.rows[0]!, years: years.rows };
   });
 
   app.put('/me/favorites', async (req) => {
@@ -47,19 +52,24 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
     const userId = requireUser(req);
     const q = z
       .object({
-        sort: z.enum(['recent', 'rating', 'year', 'title']).default('recent'),
+        sort: z.enum(['recent', 'rating', 'year', 'title', 'views', 'runtime']).default('recent'),
         rating: z.coerce.number().min(0.5).max(5).optional(),
+        min: z.coerce.number().min(0.5).max(5).optional(), // оценка не ниже
+        maxMin: z.coerce.number().int().min(1).max(1000).optional(), // не длиннее, минут
         liked: z.enum(['1']).optional(),
+        again: z.enum(['1']).optional(), // смотрел два раза и больше
         offset: z.coerce.number().int().min(0).default(0),
-        limit: z.coerce.number().int().min(1).max(120).default(60),
+        limit: z.coerce.number().int().min(1).max(3000).default(60),
       })
       .parse(req.query);
     const rows = await db.execute<{
-      id: string; title: string; year: number | null; poster: string | null; rating2: number | null; liked: boolean; total: number;
+      id: string; title: string; year: number | null; poster: string | null; rating2: number | null; liked: boolean; views: number;
+      runtime: number | null; directors: string[] | null; total: number;
     }>(sql`
-      select w.id, coalesce(t.title, w.original_title) as title, w.year, w.poster_path as poster, s.rating2, s.liked, count(*) over ()::int as total
+      select w.id, coalesce(t.title, w.original_title) as title, w.year, w.poster_path as poster, s.rating2, s.liked, s.views, w.runtime_min as runtime, w.directors,
+        count(*) over ()::int as total
       from (
-        select e.work_id, max(e.watched_on) as watched_on, max(e.created_at) as created_at, bool_or(e.liked) as liked,
+        select e.work_id, max(e.watched_on) as watched_on, max(e.created_at) as created_at, bool_or(e.liked) as liked, count(*)::int as views,
                (array_agg(e.rating2 order by e.watched_on desc nulls last, e.created_at desc)
                  filter (where e.rating2 is not null and e.unfinished_at_min is null))[1] as rating2
         from entries e where e.user_id = ${userId} group by e.work_id
@@ -68,7 +78,10 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
       left join work_texts t on t.work_id = w.id and t.lang = 'ru'
       where true
         ${q.rating == null ? sql`` : sql`and s.rating2 = ${Math.round(q.rating * 2)}`}
+        ${q.min == null ? sql`` : sql`and s.rating2 >= ${Math.round(q.min * 2)}`}
+        ${q.maxMin == null ? sql`` : sql`and w.runtime_min <= ${q.maxMin}`}
         ${q.liked ? sql`and s.liked` : sql``}
+        ${q.again ? sql`and s.views > 1` : sql``}
       order by ${SORTS[q.sort]}, w.id
       limit ${q.limit} offset ${q.offset}`);
     const total = rows.rows[0]?.total ?? 0;

@@ -1,96 +1,85 @@
 import { useState } from 'react';
-import { api, type DiaryItem, type TmdbLite } from '../api/index.ts';
-import { useChrome } from '../chrome.tsx';
-import { dayLabel } from '../format.ts';
+import { api, type TmdbLite } from '../api/index.ts';
+import { films, num, span } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
+import { LinkRow, Sec } from '../ui/Bits.tsx';
 import { Rail } from '../ui/Grid.tsx';
-import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
+import { freeTime, Ruler } from '../ui/Ruler.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
 
 export function Home() {
   const nav = useNav();
-  useChrome({});
   const d = useLoad(async () => {
-    const [diary, want, popular] = await Promise.all([
-      api.diary(0),
+    const [diary, want, popular, scale] = await Promise.all([
+      api.diary({ limit: 40 }),
       api.want(),
       api.popular().catch(() => ({ items: [] })), // без TMDB главная всё равно открывается
+      api.scale(),
     ]);
-    return { recent: [...api.pendingDiary(), ...diary.items], want: want.items, popular: popular.items };
-  }, []);
-  const year = new Date().getFullYear();
+    return { diary: diary.items, want: want.items, popular: popular.items, fives: scale.counts[9] ?? 0, rated: scale.state.total };
+  }, [], 'home');
 
-  if (!d.data) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={6} />}</main>;
-  const { recent, want, popular } = d.data;
+  if (!d.data) {
+    return (
+      <main className="screen">
+        <h1>Кино</h1>
+        {d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={6} />}
+      </main>
+    );
+  }
+  const { diary, want, popular, fives, rated } = d.data;
+  // один фильм один раз: пересмотр не должен стоять рядом с собой
+  const recent = [...new Map([...api.pendingDiary(), ...diary].reverse().map((e) => [e.workId, { ...e, id: e.workId }])).values()].reverse();
+  const minutes = freeTime.get();
+  const fit = want.filter((w) => w.runtime && w.runtime <= minutes).length;
 
   return (
     <main className="screen">
-      {recent.length === 0 && want.length === 0 && <Welcome />}
-      {popular.length > 0 && (
-        <section className="section">
-          <h1>Популярно на неделе</h1>
-          <PopularHall items={popular} />
-        </section>
-      )}
-      {recent.length > 0 &&
-        (popular.length > 0 ? (
-          <section className="section">
-            <Head text="Недавно смотрел" onClick={() => nav.setTab('diary')} />
-            <Rail items={recent.slice(0, 12).map((e) => ({ ...e, id: e.workId }))} />
-          </section>
-        ) : (
-          <section className="section">
-            <h1>Недавно смотрел</h1>
-            <RecentHall items={recent.slice(0, 12)} />
-          </section>
-        ))}
+      <h1>Кино</h1>
+      {recent.length === 0 && want.length === 0 && rated === 0 && <Welcome />}
       {want.length > 0 && (
-        <section className="section">
-          <Head text="Хочу посмотреть" onClick={() => nav.push({ name: 'want' })} />
-          <Rail items={want.slice(0, 20)} />
-        </section>
+        <>
+          <Sec title="Хочу посмотреть" link={`Все ${num(want.length)}`} onClick={() => nav.push({ name: 'want' })} />
+          <Rail items={want.slice(0, 14)} />
+          <button className="card" onClick={() => nav.push({ name: 'time' })}>
+            <span className="note">Сколько есть времени?</span>
+            <span className="row" style={{ marginTop: -8, alignItems: 'baseline' }}>
+              <span className="serif t24 grow">{span(minutes)}</span>
+              <span className="m">{fit ? `${films(fit)} успеешь` : 'Подобрать фильм'}</span>
+            </span>
+            <Ruler value={minutes} />
+          </button>
+        </>
       )}
       {recent.length > 0 && (
-        <section className="section">
-          <Head text={`Итоги ${year}`} onClick={() => nav.push({ name: 'recap', year })} />
-        </section>
+        <>
+          <Sec title="Недавно смотрел" link="Дневник" onClick={() => nav.setTab('diary')} />
+          <Rail
+            items={recent.slice(0, 12)}
+            note={(e) => (e.pending ? <span className="note">{e.refused ? 'не принято' : 'ждёт отправки'}</span> : <Marks rating={e.rating} size={12} />)}
+          />
+        </>
+      )}
+      {popular.length > 0 && <Popular items={popular} />}
+      {(rated > 0 || want.length > 0) && (
+        <>
+          <Sec title="Списки" />
+          <div className="list">
+            {fives > 0 && <LinkRow icon="star" text="Мои пятёрки" note={films(fives)} onClick={() => nav.push({ name: 'films', rating: 5 })} />}
+            <LinkRow icon="rewatch" text="Пересматриваю" note="Два раза и больше" onClick={() => nav.push({ name: 'films', again: true })} />
+            <LinkRow icon="clock" text="Короткие, до 100 минут" note="Из «Хочу посмотреть»" onClick={() => nav.push({ name: 'want', short: true })} />
+          </div>
+        </>
       )}
     </main>
   );
 }
 
-function Head({ text, onClick }: { text: string; onClick: () => void }) {
-  return (
-    <button className="head-row" onClick={onClick}>
-      <h2>{text}</h2>
-      <Icon name="chevron" size={20} />
-    </button>
-  );
-}
-
-function RecentHall({ items }: { items: DiaryItem[] }) {
-  const nav = useNav();
-  return (
-    <div className="hall">
-      {items.map((e) => (
-        <button key={e.id} onClick={() => nav.push({ name: 'film', id: e.workId })}>
-          <Poster title={e.title} path={e.poster} big />
-          <span className="cap col" style={{ alignItems: 'center' }}>
-            <b>{e.title}</b>
-            <span className="note">{e.pending ? (e.refused ? 'не принято' : 'ждёт отправки') : dayLabel(e.watchedOn!)}</span>
-            <Marks rating={e.rating} liked={e.liked} rewatch={e.rewatch} />
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function PopularHall({ items }: { items: TmdbLite[] }) {
+function Popular({ items }: { items: TmdbLite[] }) {
   const nav = useNav();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -105,28 +94,29 @@ function PopularHall({ items }: { items: TmdbLite[] }) {
     }
   }
   return (
-    <div className="hall" aria-busy={busy}>
-      {items.map((w) => (
-        <button key={w.tmdbId} disabled={busy} onClick={() => void open(w.tmdbId)}>
-          <Poster title={w.title} path={w.poster} big />
-          <span className="cap">
-            <b style={{ display: 'block' }}>{w.title}</b>
+    <>
+      <Sec title="Популярно на неделе" />
+      <div className="rail" aria-busy={busy}>
+        {items.map((w) => (
+          <button key={w.tmdbId} className="tile" disabled={busy} onClick={() => void open(w.tmdbId)}>
+            <Poster title={w.title} path={w.poster} big />
+            <b lang="ru">{w.title}</b>
             <span className="note">{w.year}</span>
-          </span>
-        </button>
-      ))}
-    </div>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
 function Welcome() {
   const nav = useNav();
   return (
-    <div className="box">
-      <h1>Перенеси фильмы из Letterboxd</h1>
-      <p>Дневник, оценки, рецензии, любимые и «Хочу» переедут сюда</p>
-      <button className="btn btn-main" onClick={() => nav.push({ name: 'import' })}>Перенести</button>
-      <button className="link" onClick={() => nav.quickLog()}>Записать первый фильм</button>
+    <div className="card">
+      <h2>Перенеси фильмы из Letterboxd</h2>
+      <p className="note">Дневник, оценки, рецензии, любимые и «Хочу посмотреть» переедут одним файлом.</p>
+      <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'import' })}>Перенести</button></div>
+      <div className="btns"><button className="btn" onClick={() => nav.quickLog()}>Записать первый фильм</button></div>
     </div>
   );
 }

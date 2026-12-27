@@ -5,7 +5,7 @@ export function Skeleton({ rows = 4 }: { rows?: number }) {
     <div className="col" style={{ gap: 16 }} role="status" aria-label="Загружаем">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="row">
-          <div className="skel" style={{ width: 44, height: 66 }} />
+          <div className="skel" style={{ width: 40, height: 60 }} />
           <div className="col grow" style={{ gap: 8 }}>
             <div className="skel" style={{ height: 16, width: `${70 - (i % 4) * 10}%` }} />
             <div className="skel" style={{ height: 12, width: '30%' }} />
@@ -19,7 +19,7 @@ export function Skeleton({ rows = 4 }: { rows?: number }) {
 export function GridSkeleton() {
   return (
     <div className="grid" role="status" aria-label="Загружаем">
-      {Array.from({ length: 16 }, (_, i) => <div key={i} className="skel" style={{ aspectRatio: '2/3' }} />)}
+      {Array.from({ length: 12 }, (_, i) => <div key={i} className="skel" style={{ aspectRatio: '2/3' }} />)}
     </div>
   );
 }

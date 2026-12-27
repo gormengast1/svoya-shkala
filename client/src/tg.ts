@@ -35,6 +35,7 @@ type WebApp = {
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: Haptic;
   openLink(url: string): void;
+  close(): void;
   showConfirm?(msg: string, cb: (ok: boolean) => void): void;
 };
 
@@ -93,6 +94,8 @@ export const haptic = {
   ok: () => tg?.HapticFeedback?.notificationOccurred('success'),
   fail: () => tg?.HapticFeedback?.notificationOccurred('error'),
 };
+
+export const closeApp = () => tg?.close();
 
 export function openLink(url: string) {
   if (tg && inTelegram) tg.openLink(url);

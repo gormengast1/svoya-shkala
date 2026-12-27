@@ -6,6 +6,7 @@ import { ApiError } from '../app.ts';
 import { InitDataError, validateInitData } from '../auth/initData.ts';
 import { issueSession } from '../auth/session.ts';
 import { users } from '../db/schema.ts';
+import { markDay } from '../services/stats.ts';
 
 const LANGS = new Set(['ru', 'uz', 'en']);
 
@@ -38,6 +39,7 @@ export async function authRoutes(app: FastifyInstance, { config, db }: Deps) {
       .onConflictDoUpdate({ target: users.tgId, set: { deletedAt: sql`null` } })
       .returning();
     if (!user) throw new ApiError(500, 'user', 'Не получилось войти, попробуйте ещё раз');
+    await markDay(db, user.id).catch((e) => req.log.error(e)); // статистика не должна мешать войти
 
     return {
       token: issueSession(user.id, config.SESSION_SECRET),

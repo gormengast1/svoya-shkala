@@ -1,88 +1,85 @@
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { country, longDate, MONTHS_NOM, num, plural, rating } from '../format.ts';
+import { country, films, longDate, MONTHS_NOM, num, plural, rating, WEEK, WEEK_FULL } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
-import { Grid } from '../ui/Grid.tsx';
+import { Sec } from '../ui/Bits.tsx';
+import { Columns } from '../ui/Bars.tsx';
+import { Rail } from '../ui/Grid.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
+
+const IN_MONTH = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
+const AROUND = 2 * Math.PI * 44;
 
 export function Recap({ year }: { year: number }) {
   const nav = useNav();
   useChrome({ back: nav.pop });
-  const d = useLoad(() => api.recap(year), [year]);
-  const r = d.data;
-
-  if (d.error && !r) return <main className="screen"><ErrorBox error={d.error} retry={d.reload} /></main>;
-  if (!r) return <main className="screen"><Skeleton rows={5} /></main>;
-
-  const max = Math.max(1, ...r.byMonth);
   return (
-    <main className="screen recap">
-      <header className="titlecard">
-        <p>Итоги {year}</p>
-        <strong>{num(r.films)}</strong>
-        <p>{plural(r.films, 'фильм', 'фильма', 'фильмов')}</p>
-      </header>
-      {r.films === 0 ? (
-        <Empty title="В этом году записей нет"><p>Запиши фильм, и итоги соберутся сами</p></Empty>
-      ) : (
-        <>
-          <div className="nums">
-            <Num n={r.average == null ? '—' : rating(Math.round(r.average * 10) / 10)} label="средняя" />
-            {r.hours > 0 && <Num n={num(r.hours)} label={plural(r.hours, 'час', 'часа', 'часов')} />}
-            {r.inCinema > 0 && <Num n={num(r.inCinema)} label="в зале" />}
-            <Num n={num(r.rewatches)} label={plural(r.rewatches, 'пересмотр', 'пересмотра', 'пересмотров')} />
-          </div>
-          {r.topRated.length > 0 && (
-            <section className="section">
-              <h2>Лучшие</h2>
-              <Grid items={r.topRated.slice(0, 8).map((t) => ({ ...t, id: t.workId, year: null }))} />
-            </section>
-          )}
-          <section className="section">
-            <h2>По месяцам</h2>
-            <div className="bars" style={{ gridTemplateColumns: 'repeat(12, minmax(0, 1fr))' }}>
-              {r.byMonth.map((n, i) => (
-                <span key={i} data-on={n === max ? '' : undefined} role="img" aria-label={`${MONTHS_NOM[i]}: ${n}`}>
-                  {n > 0 && <em aria-hidden="true">{n}</em>}
-                  <i style={{ height: Math.round((n / max) * 72) }} />
-                  <span aria-hidden="true">{MONTHS_NOM[i]!.slice(0, 1)}</span>
-                </span>
-              ))}
-            </div>
-          </section>
-          {r.genres.length > 0 && <Top title="Жанры" rows={r.genres.map((g) => [g.name, g.n])} />}
-          {r.countries.length > 0 && <Top title="Страны" rows={r.countries.map((c) => [country(c.code), c.n])} />}
-          {r.busiestDay && r.busiestDay.n > 1 && (
-            <p className="center">
-              Больше всего за день: {r.busiestDay.n} {plural(r.busiestDay.n, 'фильм', 'фильма', 'фильмов')}, {longDate(r.busiestDay.date)}
-            </p>
-          )}
-        </>
-      )}
+    <main className="screen">
+      <h1>Итоги {year}</h1>
+      <YearRecap year={year} />
     </main>
   );
 }
 
-function Num({ n, label }: { n: string; label: string }) {
-  return (
-    <div>
-      <strong>{n}</strong>
-      <span className="note">{label}</span>
-    </div>
-  );
-}
+export function YearRecap({ year }: { year: number }) {
+  const d = useLoad(() => api.recap(year), [year], `recap.${year}`);
+  const r = d.data;
+  if (!r) return d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />;
+  if (r.films === 0) return <Empty title="В этом году записей нет"><p className="note">Запиши фильм, и итоги соберутся сами</p></Empty>;
 
-function Top({ title, rows }: { title: string; rows: [string, number][] }) {
+  const first = r.entries - r.rewatches;
+  const top = Math.max(...r.byMonth);
+  const facts: [string, string][] = [];
+  if (r.hours > 0) facts.push(['Всего у экрана', `${num(r.hours)} ${plural(r.hours, 'час', 'часа', 'часов')}`]);
+  if (r.inCinema > 0) facts.push(['В зале', films(r.inCinema)]);
+  if (r.busiestDay) facts.push(['Больше всего за день', `${films(r.busiestDay.n)}, ${longDate(r.busiestDay.date)}`]);
+  if (r.streak) facts.push(['Дней подряд с фильмом', `${r.streak.days}, до ${longDate(r.streak.to)}`]);
+  if (r.gap > 1) facts.push(['Самый долгий перерыв', `${r.gap} ${plural(r.gap, 'день', 'дня', 'дней')}`]);
+  if (r.oldest) facts.push(['Самый старый фильм', `${r.oldest.title}, ${r.oldest.year}`]);
+  if (r.genres.length) facts.push(['Чаще всего жанры', r.genres.slice(0, 3).map((g) => `${g.name.toLowerCase()} ${g.n}`).join(', ')]);
+  if (r.countries.length) facts.push(['Чаще всего страны', r.countries.slice(0, 3).map((c) => `${country(c.code)} ${c.n}`).join(', ')]);
+
   return (
-    <section>
-      <h2>{title}</h2>
-      {rows.map(([name, n]) => (
-        <div key={name} className="item">
-          <span className="grow">{name}</span>
-          <span className="note">{n}</span>
+    <>
+      <div className="card">
+        <div className="row" style={{ gap: 16 }}>
+          <svg className="ring" viewBox="0 0 104 104" aria-hidden="true">
+            <circle cx="52" cy="52" r="44" fill="none" stroke="var(--track)" strokeWidth="8" />
+            <circle cx="52" cy="52" r="44" fill="none" stroke="var(--accent)" strokeWidth="8" strokeDasharray={`${(AROUND * first) / r.entries} ${AROUND}`} transform="rotate(-90 52 52)" />
+            <text x="52" y="63" textAnchor="middle">{r.entries}</text>
+          </svg>
+          <div className="col grow">
+            <span className="serif t24">{r.entries} {plural(r.entries, 'просмотр', 'просмотра', 'просмотров')}</span>
+            <span className="note">{first} впервые, {r.rewatches} {plural(r.rewatches, 'повтор', 'повтора', 'повторов')}</span>
+            {r.average != null && <span className="note">Средняя оценка {rating(Math.round(r.average * 10) / 10)}</span>}
+          </div>
         </div>
-      ))}
-    </section>
+      </div>
+      <div className="card">
+        <b>По месяцам</b>
+        <Columns values={r.byMonth} labels={MONTHS_NOM.map((m) => m[0]!)} say={(i) => MONTHS_NOM[i]!} height={108} />
+        <span className="note">Больше всего в {IN_MONTH[r.byMonth.indexOf(top)]}: {films(top)}</span>
+      </div>
+      <div className="card">
+        <b>Дни недели</b>
+        <Columns values={r.byWeekday} labels={WEEK} say={(i) => WEEK_FULL[i]!} height={66} />
+        <span className="note">Твой день: {WEEK_FULL[r.byWeekday.indexOf(Math.max(...r.byWeekday))]}</span>
+      </div>
+      {r.topRated.length > 0 && (
+        <>
+          <Sec title="Лучшее за год" />
+          <Rail items={r.topRated.map((t) => ({ ...t, id: t.workId, year: null }))} />
+        </>
+      )}
+      {facts.length > 0 && (
+        <>
+          <Sec title="Подробности" />
+          <div className="list">
+            {facts.map(([k, v]) => <div key={k} className="fact"><span>{k}</span><span>{v}</span></div>)}
+          </div>
+        </>
+      )}
+    </>
   );
 }

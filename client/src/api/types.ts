@@ -19,6 +19,7 @@ export interface DiaryItem {
   title: string;
   year: number | null;
   poster: string | null;
+  directors?: string[] | null;
   watchedOn: string | null;
   rating: number | null;
   rewatch: boolean;
@@ -43,6 +44,12 @@ export interface WorkLite {
   poster: string | null;
 }
 
+// Для «Хочу» и подбора по времени
+export interface TimedFilm extends WorkLite {
+  runtime: number | null;
+  directors: string[] | null;
+}
+
 export interface SearchResult {
   local: (WorkLite & { kind: string; directors?: string[] | null })[];
   external: TmdbLite[];
@@ -59,13 +66,19 @@ export interface TmdbLite {
 export interface MyFilm extends WorkLite {
   rating: number | null;
   liked: boolean;
+  runtime?: number | null;
+  directors?: string[] | null;
 }
 
-export type FilmSort = 'recent' | 'rating' | 'year' | 'title';
+export type FilmSort = 'recent' | 'rating' | 'year' | 'title' | 'views' | 'runtime';
 export interface FilmQuery {
   sort: FilmSort;
   rating?: number;
   liked?: boolean;
+  again?: boolean; // смотрел два раза и больше
+  min?: number; // оценка не ниже
+  maxMin?: number; // не длиннее, минут
+  limit?: number;
 }
 
 export interface MyReview extends MyFilm {
@@ -78,6 +91,7 @@ export interface MyReview extends MyFilm {
 export interface MyProfile {
   favorites: WorkLite[];
   counts: { films: number; diary: number; liked: number; reviews: number; want: number };
+  years: { year: number; n: number }[]; // записи дневника по годам, новые сверху
 }
 
 export interface HistoryItem {
@@ -158,6 +172,10 @@ export interface Recap {
   hours: number;
   average: number | null;
   byMonth: number[];
+  byWeekday: number[]; // с понедельника
+  streak: { days: number; to: string } | null;
+  gap: number;
+  oldest: { workId: string; title: string; year: number } | null;
   topRated: { workId: string; title: string; poster: string | null; rating: number }[];
   genres: { name: string; n: number }[];
   countries: { code: string; n: number }[];
@@ -175,7 +193,7 @@ export interface ImportStatus {
 export interface Api {
   readonly demo: boolean;
   login(): Promise<{ me: Me; startParam: string | null }>;
-  diary(offset?: number): Promise<Diary>;
+  diary(q: { year?: number; limit: number }): Promise<Diary>;
   search(q: string): Promise<SearchResult>;
   addTmdb(tmdbId: number): Promise<{ id: string }>;
   work(id: string): Promise<WorkCard>;
@@ -185,7 +203,7 @@ export interface Api {
   pendingDiary(): DiaryItem[]; // записи, которые ждут сети
   retryPending(clientId: string): void;
   deleteEntry(id: string): Promise<void>;
-  want(): Promise<{ items: WorkLite[] }>;
+  want(): Promise<{ items: TimedFilm[] }>;
   setWant(workId: string, on: boolean): Promise<void>;
   popular(): Promise<{ items: TmdbLite[] }>;
   profile(): Promise<MyProfile>;
@@ -195,6 +213,8 @@ export interface Api {
   scale(): Promise<Scale>;
   recap(year: number): Promise<Recap>;
   importFile(file: File): Promise<{ id: string; total: number }>;
+  exportData(): Promise<void>; // файл придёт в бот
+  deleteMe(): Promise<void>;
   importStatus(id: string): Promise<ImportStatus>;
 }
 

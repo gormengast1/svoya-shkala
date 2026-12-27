@@ -3,9 +3,10 @@ import { api, type SearchResult, type TmdbLite } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
+import { Sec } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Poster } from '../ui/Poster.tsx';
-import { ErrorBox, Skeleton } from '../ui/States.tsx';
+import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
 
 // Поиск фильма. В режиме записи («+») выбор сразу открывает лист «Записать».
@@ -27,8 +28,8 @@ export function Search({ logMode }: { logMode: boolean }) {
   }, [logMode]);
   const start = useLoad(async () => {
     const [popular, want] = await Promise.all([api.popular().catch(() => ({ items: [] })), api.want()]);
-    return { popular: popular.items.slice(0, 12), want: want.items.slice(0, 24) };
-  }, []);
+    return { popular: popular.items.slice(0, 12), want: want.items.slice(0, 12) };
+  }, [], 'search');
 
   useEffect(() => {
     const s = q.trim();
@@ -66,75 +67,68 @@ export function Search({ logMode }: { logMode: boolean }) {
 
   const empty = res && res.local.length === 0 && res.external.length === 0;
 
-  const right = <Icon name={logMode ? 'plus' : 'chevron'} size={20} />;
-  const external = (w: TmdbLite) => (
-    <button key={w.tmdbId} className="found" disabled={opening != null} aria-busy={opening === w.tmdbId} onClick={() => openExternal(w.tmdbId)}>
-      <Poster title={w.title} path={w.poster} w={52} />
-      <span className="col">
-        <b>{w.title}</b>
-        <span className="note">{w.year}</span>
+  const row = (key: string | number, w: { title: string; year: number | null; poster: string | null; directors?: string[] | null }, onClick: () => void, off = false) => (
+    <button key={key} disabled={off} onClick={onClick}>
+      <Poster title={w.title} path={w.poster} w={40} />
+      <span className="grow">
+        <b className="t16" style={{ display: 'block' }}>{w.title}</b>
+        <span className="note">{[w.directors?.join(', '), w.year].filter(Boolean).join(', ')}</span>
       </span>
-      {right}
+      <Icon name={logMode ? 'plus' : 'chevron'} size={16} />
     </button>
   );
+  const external = (w: TmdbLite) => row(w.tmdbId, w, () => void openExternal(w.tmdbId), opening != null);
 
   return (
-    <main className="screen" style={{ gap: 16 }}>
-      <h1 className={logMode ? undefined : 'sr'}>{logMode ? 'Что посмотрел?' : 'Поиск'}</h1>
-      <label className="input">
-        <Icon name="search" size={20} />
-        <input
-          ref={input}
-          type="search"
-          inputMode="search"
-          enterKeyHint="search"
-          placeholder="Название фильма"
-          aria-label="Название фильма"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </label>
+    <main className="screen">
+      <h1>{logMode ? 'Что посмотрел?' : 'Поиск'}</h1>
+      <input
+        ref={input}
+        className="fld"
+        type="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        placeholder="Название фильма"
+        aria-label="Название фильма"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
 
       {err ? <ErrorBox error={err} /> : null}
       {busy && !res ? <Skeleton rows={6} /> : null}
-      {empty && <p className="center">Ничего не нашли. Попробуй оригинальное название</p>}
-      {res && (
-        <section className="col">
-          {res.local.map((w) => (
-            <button key={w.id} className="found" onClick={() => open(w.id)}>
-              <Poster title={w.title} path={w.poster} w={52} />
-              <span className="col">
-                <b>{w.title}</b>
-                <span className="note">{[w.year, w.directors?.join(', ')].filter(Boolean).join(', ')}</span>
-              </span>
-              {right}
-            </button>
-          ))}
+      {empty && (
+        <Empty title="Ничего не нашлось">
+          <p className="note">Проверь название или напиши его в оригинале</p>
+        </Empty>
+      )}
+      {res && !empty && (
+        <div className="list" aria-busy={opening != null}>
+          {res.local.map((w) => row(w.id, w, () => open(w.id)))}
           {res.external.map(external)}
-        </section>
+        </div>
       )}
 
       {/* пока ничего не введено: что обычно ищут */}
       {!res && !busy && start.data && (
-        <section className="section">
-          {start.data.popular.length > 0 ? (
+        <>
+          {logMode && start.data.want.length > 0 && (
             <>
-              <h2>Популярно на неделе</h2>
-              <div className="col">{start.data.popular.map(external)}</div>
+              <Sec title="Из «Хочу посмотреть»" />
+              <div className="list">{start.data.want.map((w) => row(w.id, w, () => open(w.id)))}</div>
             </>
-          ) : start.data.want.length > 0 ? (
+          )}
+          {!logMode && start.data.popular.length > 0 ? (
             <>
-              <h2>Из твоего «Хочу»</h2>
-              <div className="grid">
-                {start.data.want.map((w) => (
-                  <button key={w.id} aria-label={w.title} onClick={() => open(w.id)}>
-                    <Poster title={w.title} path={w.poster} />
-                  </button>
-                ))}
-              </div>
+              <Sec title="Популярно на неделе" />
+              <div className="list">{start.data.popular.map(external)}</div>
+            </>
+          ) : !logMode && start.data.want.length > 0 ? (
+            <>
+              <Sec title="Из «Хочу посмотреть»" />
+              <div className="list">{start.data.want.map((w) => row(w.id, w, () => open(w.id)))}</div>
             </>
           ) : null}
-        </section>
+        </>
       )}
     </main>
   );

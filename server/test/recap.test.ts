@@ -27,6 +27,19 @@ test('итоги: считает фильмы, часы, месяцы и луч�
   assert.deepEqual(r.busiestDay, { date: '2026-06-10', n: 2 });
 });
 
+test('итоги: дни недели, серия, перерыв, самый старый фильм', () => {
+  const r = buildRecap(2026, [
+    e({ workId: 'a', title: 'A', watchedOn: '2026-01-05', released: 1999 }), // понедельник
+    e({ workId: 'b', title: 'B', watchedOn: '2026-01-06', released: 1953 }),
+    e({ workId: 'c', title: 'C', watchedOn: '2026-01-07', released: null }),
+    e({ workId: 'd', title: 'D', watchedOn: '2026-01-18', released: 2020 }), // воскресенье
+  ]);
+  assert.deepEqual(r.byWeekday, [1, 1, 1, 0, 0, 0, 1]);
+  assert.deepEqual(r.streak, { days: 3, to: '2026-01-07' });
+  assert.equal(r.gap, 10);
+  assert.deepEqual(r.oldest, { workId: 'b', title: 'B', year: 1953 });
+});
+
 test('итоги: пустой год', () => {
   const r = buildRecap(2026, []);
   assert.equal(r.films, 0);

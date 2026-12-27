@@ -147,7 +147,8 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
         liked: mine.some((e) => e.liked),
         history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: fromRating2(e.rating2), rewatch: e.rewatch, liked: e.liked, inCinema: e.inCinema, review: e.review, spoiler: !!e.spoiler })),
       },
-      community: { average: stats?.avg ?? null, watchers: stats?.n ?? 0 },
+      // пока смотрели двое-трое, по средней видно чужую оценку
+      community: (stats?.n ?? 0) >= 5 ? { average: stats!.avg, watchers: stats!.n } : { average: null, watchers: 0 },
       more: more.map(({ rating2, ...w }) => ({ ...w, rating: fromRating2(rating2) })),
       attribution: work.tmdbId ? 'Данные TMDB' : null,
     };

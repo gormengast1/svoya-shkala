@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type ImportStatus } from '../api/index.ts';
+import { api, ApiError, type ImportStatus } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { num, plural } from '../format.ts';
+import { films, num } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { bump } from '../store.ts';
 import { haptic, openLink } from '../tg.ts';
+import { Sec } from '../ui/Bits.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 
 const KEY = 'kk.import';
@@ -38,7 +39,9 @@ export function Import() {
           bump();
         } else if (s.status !== 'failed') t = window.setTimeout(poll, 2000);
       } catch (e) {
-        if (alive) setErr(e);
+        if (!alive) return;
+        if (e instanceof ApiError && e.status === 404) again(); // номер переноса остался от другого аккаунта
+        else setErr(e);
       }
     };
     void poll();
@@ -76,19 +79,21 @@ export function Import() {
       <h1>Перенос из Letterboxd</h1>
 
       {!id && (
-        <ol className="col" style={{ gap: 12, paddingLeft: 20, margin: 0 }}>
-          <li>
-            Открой на Letterboxd настройки → Data и нажми «Export your data»
-            <br />
-            <button className="btn" style={{ marginTop: 8 }} onClick={() => openLink('https://letterboxd.com/settings/data/')}>
-              Открыть Letterboxd
-            </button>
-          </li>
-          <li>Скачай ZIP-файл на телефон</li>
-          <li>Нажми «Выбрать ZIP» внизу. Распаковывать не нужно</li>
-        </ol>
+        <>
+          <div className="list">
+            {['Открой настройки Letterboxd, раздел Data', 'Нажми Export your data и сохрани файл ZIP', 'Выбери этот файл здесь, распаковывать не нужно'].map((t, i) => (
+              <div key={t}>
+                <span className="serif t24" style={{ width: 28 }}>{i + 1}</span>
+                <span className="grow t16">{t}</span>
+              </div>
+            ))}
+          </div>
+          <div className="btns">
+            <button className="btn" onClick={() => openLink('https://letterboxd.com/settings/data/')}>Открыть Letterboxd</button>
+          </div>
+          <p className="note">Переедут дневник, оценки, рецензии, любимые, «Нравится» и «Хочу посмотреть». Если перенести тот же файл ещё раз, повторов не будет.</p>
+        </>
       )}
-      {!id && <p className="note">Перенесём дневник, оценки, рецензии, любимые, «Нравится» и «Хочу». Повторный импорт не создаёт дублей</p>}
 
       <input
         ref={file}
@@ -106,42 +111,38 @@ export function Import() {
       {err ? <ErrorBox error={err} /> : null}
 
       {st && (
-        <section className="box" aria-live="polite">
-          <h2>
-            {st.status === 'done' ? 'Готово' : st.status === 'failed' ? 'Не получилось' : 'Переносим'}
-          </h2>
-          <span style={{ fontSize: '2.5rem', lineHeight: 1, fontWeight: 500 }}>
-            {num(st.matched)} <span className="note">из {num(st.total)}</span>
+        <section className="card" aria-live="polite">
+          <b>{st.status === 'done' ? 'Готово' : st.status === 'failed' ? 'Не получилось' : 'Переносим'}</b>
+          <span className="row" style={{ alignItems: 'baseline' }}>
+            <span className="t56">{num(st.matched)}</span>
+            <span className="note">из {num(st.total)}</span>
           </span>
-          <div style={{ width: '100%', height: 8, borderRadius: 4, background: 'var(--raised)', overflow: 'hidden' }}>
-            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--red)', transition: 'width .4s' }} />
-          </div>
+          <span className="progress"><i style={{ width: `${pct}%` }} /></span>
           <p className="note">
             {st.status === 'done'
-              ? 'Дневник и шкала обновлены. Бот тоже напишет итог'
+              ? 'Дневник и оценки на месте. Режиссёры и длительность подтянутся за пару минут'
               : st.status === 'failed'
                 ? 'Попробуй ещё раз или пришли ZIP в бот'
-                : 'Можно закрыть приложение — бот напишет, когда закончим'}
+                : 'Не закрывай этот экран пару минут: так перенос идёт быстрее'}
           </p>
         </section>
       )}
 
       {st && st.notFound.length > 0 && (
-        <section className="col">
-          <div className="head-row">
-            <h2>Не нашли</h2>
-            <span className="note">
-              {st.notFound.length} {plural(st.notFound.length, 'фильм', 'фильма', 'фильмов')}
-            </span>
+        <>
+          <Sec title="Не нашли" />
+          <div className="list">
+            {st.notFound.slice(0, 50).map((r) => (
+              <div key={r.id}>
+                <span className="grow t16">{r.title}</span>
+                <span className="note">{r.year ?? ''}</span>
+              </div>
+            ))}
           </div>
-          {st.notFound.slice(0, 50).map((r) => (
-            <div key={r.id} className="item">
-              <span className="grow ell">{r.title}</span>
-              <span className="note">{r.year ?? ''}</span>
-            </div>
-          ))}
-          <p className="note" style={{ marginTop: 8 }}>Их можно найти через поиск и записать вручную</p>
-        </section>
+          <p className="note">
+            {films(st.notFound.length)}. Их можно найти через поиск и записать вручную
+          </p>
+        </>
       )}
 
       {st && (st.status === 'done' || st.status === 'failed') && (

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
@@ -8,11 +8,18 @@ import { importRows, imports } from '../db/schema.ts';
 import { parseLetterboxd, pickLetterboxdFiles } from '../import/letterboxd.ts';
 import { parseGoodreads } from '../import/goodreads.ts';
 
+const PER_DAY = 5; // переносов на человека
+const MAX_ROWS = 20_000;
+const MAX_CSV = 20_000_000; // байт после распаковки: архив-бомбу не раскрываем
+
 // Файл разбираем сразу (это быстро), а сопоставление с каталогом идёт в фоне:
 // человек продолжает пользоваться приложением, по окончании бот пишет итог.
 export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
   app.post('/imports', async (req, reply) => {
     const userId = requireUser(req);
+    const recent = await db.query.imports.findMany({ where: and(eq(imports.userId, userId), gt(imports.createdAt, new Date(Date.now() - 86_400_000))), columns: { status: true } });
+    if (recent.some((i) => i.status === 'queued' || i.status === 'running')) throw new ApiError(409, 'busy', 'Прошлый файл ещё переносится. Дождись, пока закончится');
+    if (recent.length >= PER_DAY) throw new ApiError(429, 'too-many', 'Сегодня уже было много переносов. Попробуй завтра');
     const file = await req.file();
     if (!file) throw new ApiError(400, 'file', 'Прикрепите файл экспорта');
     const buf = await file.toBuffer();
@@ -24,7 +31,7 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
       source = 'letterboxd';
       let unpacked: Record<string, Uint8Array>;
       try {
-        unpacked = unzipSync(new Uint8Array(buf), { filter: (f) => f.name.endsWith('.csv') });
+        unpacked = unzipSync(new Uint8Array(buf), { filter: (f) => f.name.endsWith('.csv') && f.originalSize <= MAX_CSV });
       } catch {
         throw new ApiError(400, 'bad-zip', 'Архив не открывается. Скачай экспорт из Letterboxd ещё раз и пришли его как есть');
       }
@@ -40,6 +47,8 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     } else {
       throw new ApiError(400, 'format', 'Нужен ZIP из Letterboxd или CSV из Goodreads');
     }
+
+    if (rows.length > MAX_ROWS) throw new ApiError(400, 'too-big', `В файле больше ${MAX_ROWS} фильмов, столько перенести не получится`);
 
     const imp = await db.transaction(async (tx) => {
       const [i] = await tx.insert(imports).values({ userId, source, total: rows.length, status: 'queued' }).returning();

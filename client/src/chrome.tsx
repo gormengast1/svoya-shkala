@@ -51,7 +51,7 @@ export interface ButtonColors {
   main: string;
   onMain: string;
 }
-let colors: ButtonColors = { surface: '#ffffff', text: '#141415', main: '#cf2318', onMain: '#ffffff' };
+let colors: ButtonColors = { surface: '#ffffff', text: '#1e1e1e', main: '#222222', onMain: '#fcfcfc' };
 export function setButtonColors(c: ButtonColors) {
   colors = c;
   applyTelegram();
@@ -148,8 +148,8 @@ export function FallbackTop() {
   const t = useTop();
   if (inTelegram || !t?.back) return null;
   return (
-    <button className="fb-back" onClick={() => t.back?.()} aria-label="Назад">
-      <Icon name="chevron" />
+    <button className="ib fb-back" onClick={() => t.back?.()} aria-label="Назад">
+      <Icon name="back" />
     </button>
   );
 }
@@ -163,12 +163,12 @@ export function FallbackBottom() {
   return (
     <div className="fb-bar">
       {s && (
-        <button className="btn" style={{ flex: 1 }} disabled={s.disabled} onClick={s.onClick}>
+        <button className="btn" disabled={s.disabled} onClick={s.onClick}>
           {s.text}
         </button>
       )}
       {m && (
-        <button className="btn btn-main" style={{ flex: 2 }} disabled={m.disabled || m.progress} onClick={m.onClick}>
+        <button className="btn btn-main" disabled={m.disabled || m.progress} onClick={m.onClick}>
           {m.progress ? '…' : m.text}
         </button>
       )}

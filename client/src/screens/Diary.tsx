@@ -1,73 +1,195 @@
+import { useState, type CSSProperties } from 'react';
 import { api, type DiaryItem } from '../api/index.ts';
-import { useChrome } from '../chrome.tsx';
-import { MONTHS_NOM } from '../format.ts';
+import { daysBetween, films, fullDate, groupBy, longDate, MONTHS_NOM, rating as fmt, today, WEEK, weekday } from '../format.ts';
 import { useNav } from '../nav.tsx';
-import { bump } from '../store.ts';
+import { bump, useLoad } from '../store.ts';
+import { Chips, Sec, Seg } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
-import { Poster } from '../ui/Poster.tsx';
+import { Poster, posterUrl } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
-import { usePages } from '../ui/usePages.tsx';
+import { YearRecap } from './Recap.tsx';
 
-function byMonth(items: DiaryItem[]) {
-  const months: { key: string; label: string; items: DiaryItem[] }[] = [];
-  for (const e of items) {
-    const key = e.watchedOn?.slice(0, 7) ?? '';
-    if (months.at(-1)?.key !== key) {
-      const [y, m] = key.split('-').map(Number);
-      months.push({ key, label: key ? `${MONTHS_NOM[m! - 1]} ${y}` : 'Без даты', items: [] });
-    }
-    months.at(-1)!.items.push(e);
-  }
-  return months;
-}
+const VIEWS = ['Лента', 'Календарь', 'Итоги'] as const;
+// где остановился: вкладку закрывают и открывают, место должно остаться
+const at: { view: (typeof VIEWS)[number]; year: number | null; month: string | null } = { view: 'Лента', year: null, month: null };
 
 export function Diary() {
   const nav = useNav();
-  useChrome({});
-  const d = usePages((offset) => api.diary(offset), []);
+  const [view, setView] = useState(at.view);
+  const [picked, setPicked] = useState(at.year);
+  const p = useLoad(() => api.profile(), [], 'profile');
   const waiting = api.pendingDiary();
-  const items = d.items && [...waiting, ...d.items].sort((a, b) => (b.watchedOn ?? '').localeCompare(a.watchedOn ?? ''));
+  const years = [...new Set([...(p.data?.years ?? []).map((y) => y.year), ...waiting.map((e) => Number(e.watchedOn?.slice(0, 4)))])].filter(Boolean).sort((a, b) => b - a);
+  const year = picked && years.includes(picked) ? picked : years[0];
 
   return (
-    <main className="screen" style={{ gap: 0 }}>
-      <h1 className="sr">Дневник</h1>
-      {!items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={8} />)}
-      {items?.length === 0 && (
+    <main className="screen">
+      <h1>Дневник</h1>
+      <Seg label="Вид дневника" value={view} options={VIEWS} onChange={(v) => setView((at.view = v))} />
+      {waiting.filter((e) => e.refused).map((e) => <Refused key={e.id} e={e} />)}
+      {!p.data && (p.error ? <ErrorBox error={p.error} retry={p.reload} /> : <Skeleton rows={6} />)}
+      {p.data && !year && (
         <Empty title="Дневник пуст">
-          <p>Запиши фильм кнопкой «+» или перенеси историю из Letterboxd</p>
+          <p className="note">Запиши фильм кнопкой «+» или перенеси историю из Letterboxd</p>
           <button className="btn" onClick={() => nav.push({ name: 'import' })}>Перенести</button>
         </Empty>
       )}
-
-      {waiting.filter((e) => e.refused).map((e) => (
-        <div key={e.id} className="box alert" role="alert">
-          <p>«{e.title}» не записался: {e.refused}</p>
-          <div className="row">
-            <button className="btn" onClick={() => (api.retryPending(e.id), bump())}>Отправить ещё раз</button>
-            <button className="btn" onClick={() => void api.deleteEntry(e.id).then(bump)}>Убрать</button>
-          </div>
-        </div>
-      ))}
-
-      {byMonth(items ?? []).map((g) => (
-        <section key={g.key}>
-          <h2 className="month">{g.label}</h2>
-          {g.items.map((e, i) => (
-            <button key={e.id} className="day" onClick={() => nav.push({ name: 'film', id: e.workId })}>
-              {/* число один раз на день, как в календаре */}
-              <span className="n">{e.watchedOn && e.watchedOn !== g.items[i - 1]?.watchedOn ? Number(e.watchedOn.slice(8)) : ''}</span>
-              <Poster title={e.title} path={e.poster} w={44} />
-              <span>
-                <b>{e.title} <i>{e.year}</i></b>
-                <Marks rating={e.rating} liked={e.liked} rewatch={e.rewatch} review={e.hasReview} inCinema={e.inCinema} />
-              </span>
-              {e.pending && <span className="note row" style={{ gap: 4 }}><Icon name="offline" size={18} />{e.refused ? 'не принято' : 'ждёт'}</span>}
-            </button>
-          ))}
-        </section>
-      ))}
-      {d.tail && <div style={{ paddingTop: 24, display: 'grid' }}>{d.tail}</div>}
+      {year && view !== 'Календарь' && (
+        <Chips label="Год" value={String(year)} options={years.map((y) => [String(y), String(y)] as const)} onChange={(y) => setPicked((at.year = Number(y)))} />
+      )}
+      {year && view === 'Лента' && <Feed key={year} year={year} waiting={waiting} />}
+      {year && view === 'Календарь' && <Calendar years={years} waiting={waiting} />}
+      {year && view === 'Итоги' && <YearRecap key={year} year={year} />}
     </main>
+  );
+}
+
+// Год целиком: в месяце сразу верные число и средняя
+function useYear(year: number, waiting: DiaryItem[]) {
+  const d = useLoad(() => api.diary({ year, limit: 1000 }), [year], `diary.${year}`);
+  const mine = waiting.filter((e) => e.watchedOn?.startsWith(`${year}-`));
+  return { ...d, items: d.data && [...mine, ...d.data.items].sort((a, b) => b.watchedOn!.localeCompare(a.watchedOn!)) };
+}
+
+const shade = (r: number | null) => `var(--k${r == null ? 4 : r >= 4.5 ? 1 : r >= 3.5 ? 2 : r >= 2.5 ? 3 : 4})`;
+
+function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
+  const nav = useNav();
+  const { items, error, reload } = useYear(year, waiting);
+  if (!items) return error ? <ErrorBox error={error} retry={reload} /> : <Skeleton rows={6} />;
+
+  const months = groupBy(items.map((e, i) => ({ e, i })), ({ e }) => e.watchedOn!.slice(0, 7));
+  const apart = (a: DiaryItem, b: DiaryItem) => daysBetween(b.watchedOn!, a.watchedOn!) > 7;
+  return [...months].map(([key, rows]) => {
+    const rated = rows.map((r) => r.e.rating).filter((r) => r != null);
+    return (
+      <section key={key}>
+        <h2 className="month">
+          {MONTHS_NOM[Number(key.slice(5)) - 1]}
+          <span className="note">
+            {films(rows.length)}
+            {rated.length > 1 && `, в среднем ${fmt(Math.round((rated.reduce((a, b) => a + b, 0) / rated.length) * 10) / 10)}`}
+          </span>
+        </h2>
+        <div className="feed" style={{ marginTop: 0 }}>
+          {rows.map(({ e, i }) => {
+            const prev = items[i - 1];
+            const next = items[i + 1];
+            const first = prev?.watchedOn !== e.watchedOn;
+            return (
+              <button
+                key={e.id}
+                className={`en${first ? '' : ' same'}`}
+                style={{ '--k': shade(e.rating), '--n': shade((next ?? e).rating) } as CSSProperties}
+                onClick={() => nav.push({ name: 'film', id: e.workId })}
+              >
+                {/* линия: тон по оценке, пунктир — перерыв больше недели */}
+                <span className={`ax${e.rating == null ? ' none' : ''}`} aria-hidden="true">
+                  {prev && <u className={apart(prev, e) ? 'long' : undefined} />}
+                  {next && <s className={apart(e, next) ? 'long' : undefined} />}
+                </span>
+                <span className="d">
+                  {first && <>{Number(e.watchedOn!.slice(8))}<small>{WEEK[weekday(e.watchedOn!)]}</small></>}
+                </span>
+                <span className="tx">
+                  <span className="grow">
+                    <span className="meta">
+                      {e.rating == null ? 'Без оценки' : null}
+                      <Marks rating={e.rating} liked={e.liked} review={e.hasReview} inCinema={e.inCinema} />
+                      <span className="grow" />
+                      {e.pending ? <><Icon name="offline" size={16} />{e.refused ? 'не принято' : 'ждёт'}</> : e.rewatch && <><Icon name="rewatch" size={16} />Повтор</>}
+                    </span>
+                    <b>{e.title}</b>
+                    <span className="note">{[e.directors?.join(', '), e.year].filter(Boolean).join(', ')}</span>
+                  </span>
+                  <Poster title={e.title} path={e.poster} w={56} />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  });
+}
+
+function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] }) {
+  const nav = useNav();
+  const now = today().slice(0, 7);
+  // открываем последний месяц, в котором что-то есть
+  const [month, setMonth] = useState(at.month);
+  const [day, setDay] = useState<string | null>(null);
+  const latest = useYear(years[0]!, waiting);
+  const key = month ?? latest.items?.[0]?.watchedOn?.slice(0, 7) ?? now;
+  const [y, m] = key.split('-').map(Number) as [number, number];
+  const { items, error, reload } = useYear(y, waiting);
+
+  const go = (d: number) => {
+    const n = new Date(y, m - 1 + d, 1);
+    setDay(null);
+    setMonth((at.month = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`));
+  };
+  const list = (items ?? []).filter((e) => e.watchedOn!.startsWith(key));
+  const byDay = groupBy(list, (e) => e.watchedOn!);
+  const below = day ? (byDay.get(day) ?? []) : list;
+
+  return (
+    <>
+      <div className="row" style={{ margin: '0 -12px' }}>
+        <button className="ib" aria-label="Предыдущий месяц" disabled={y < years.at(-1)!} onClick={() => go(-1)}><Icon name="prev" /></button>
+        <div className="grow center" aria-live="polite">
+          <h2>{MONTHS_NOM[m - 1]} {y}</h2>
+          <span className="note">{items ? films(list.length) : 'Загружаем'}</span>
+        </div>
+        <button className="ib" aria-label="Следующий месяц" disabled={key >= now} onClick={() => go(1)}><Icon name="chevron" /></button>
+      </div>
+      {error && !items ? <ErrorBox error={error} retry={reload} /> : null}
+      <div className="cal">
+        {WEEK.map((w) => <small key={w}>{w}</small>)}
+        {Array.from({ length: weekday(`${key}-01`) }, (_, i) => <span key={`_${i}`} />)}
+        {Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
+          const d = `${key}-${String(i + 1).padStart(2, '0')}`;
+          const seen = byDay.get(d);
+          if (!seen) return <span key={d} className={`c${d === today() ? ' now' : ''}`}>{i + 1}</span>;
+          const src = posterUrl(seen.find((e) => e.poster)?.poster);
+          return (
+            <button key={d} className={`c${src ? ' im' : ''}`} aria-pressed={day === d} aria-label={`${longDate(d)}, ${films(seen.length)}`} onClick={() => setDay(day === d ? null : d)}>
+              {src && <img src={src} alt="" loading="lazy" />}
+              <b>{i + 1}</b>
+            </button>
+          );
+        })}
+      </div>
+      {below.length > 0 && (
+        <>
+          <Sec title={day ? fullDate(day) : 'За месяц'} />
+          <div className="list">
+            {below.map((e) => (
+              <button key={e.id} onClick={() => nav.push({ name: 'film', id: e.workId })}>
+                <Poster title={e.title} path={e.poster} w={40} />
+                <span className="grow">
+                  <b className="t16" style={{ display: 'block' }}>{e.title}</b>
+                  <span className="note">{longDate(e.watchedOn!)}</span>
+                </span>
+                <Marks rating={e.rating} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function Refused({ e }: { e: DiaryItem }) {
+  return (
+    <div className="card" role="alert">
+      <p>«{e.title}» не записался: {e.refused}</p>
+      <div className="btns">
+        <button className="btn btn-main" onClick={() => (api.retryPending(e.id), bump())}>Ещё раз</button>
+        <button className="btn" onClick={() => void api.deleteEntry(e.id).then(bump)}>Убрать</button>
+      </div>
+    </div>
   );
 }

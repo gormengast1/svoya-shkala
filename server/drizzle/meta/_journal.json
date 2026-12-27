@@ -29,6 +29,13 @@
       "when": 1798369139041,
       "tag": "0003_job_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798370070065,
+      "tag": "0004_user_days",
+      "breakpoints": true
     }
   ]
 }

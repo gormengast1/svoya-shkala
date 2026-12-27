@@ -4,6 +4,7 @@ import { rating as fmt } from '../format.ts';
 import { bump } from '../store.ts';
 import { haptic } from '../tg.ts';
 import type { useToast } from '../ui/Toast.tsx';
+import { tr } from '../i18n.ts';
 
 const SAVE_AFTER = 700; // палец ещё может ехать: сохраняем, когда остановился
 
@@ -42,7 +43,7 @@ export function useRating(id: string, c: WorkCard | null, toast: ReturnType<type
     );
     made.current = r.id;
     if (now.want && !r.queued) await api.setWant(id, false).catch(() => {});
-    if (r.queued) toast({ text: 'Нет связи. Оценка отправится сама', icon: 'offline' });
+    if (r.queued) toast({ text: tr('Нет связи. Оценка отправится сама'), icon: 'offline' });
   }
 
   function set(v: number | null) {
@@ -58,11 +59,11 @@ export function useRating(id: string, c: WorkCard | null, toast: ReturnType<type
         try {
           await write(v);
           saved.current = v;
-          if (was != null) toast({ text: v == null ? 'Оценка убрана' : `Оценка ${fmt(v)}`, action: { text: `Вернуть ${fmt(was)}`, onClick: () => set(was) } });
+          if (was != null) toast({ text: v == null ? tr('Оценка убрана') : tr('Оценка {0}', fmt(v)), action: { text: tr('Вернуть {0}', fmt(was)), onClick: () => set(was) } });
         } catch (e) {
           haptic.fail();
           setDraft((x) => (x === v ? undefined : x));
-          toast({ text: `Оценка не сохранилась. ${e instanceof Error ? e.message : ''}`.trim() });
+          toast({ text: tr('Оценка не сохранилась. {0}', e instanceof Error ? e.message : '').trim() });
         }
         bump();
       });

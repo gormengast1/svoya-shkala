@@ -3,6 +3,7 @@ import type { IconName } from '../icons-data.ts';
 import { useNav, type Kind } from '../nav.tsx';
 import { haptic } from '../tg.ts';
 import { Icon } from './Icon.tsx';
+import { tr } from '../i18n.ts';
 
 // Мелкие части, из которых собраны экраны.
 
@@ -21,7 +22,7 @@ export function SearchHead({ title, kind }: { title: string; kind: Kind }) {
   return (
     <div className="row">
       <h1 className="grow">{title}</h1>
-      <button className="ib" style={{ margin: '-4px -12px -4px 0' }} aria-label={kind === 'book' ? 'Найти книгу' : 'Найти фильм'} onClick={() => nav.push({ name: 'search', kind })}><Icon name="search" /></button>
+      <button className="ib" style={{ margin: '-4px -12px -4px 0' }} aria-label={kind === 'book' ? tr('Найти книгу') : tr('Найти фильм')} onClick={() => nav.push({ name: 'search', kind })}><Icon name="search" /></button>
     </div>
   );
 }

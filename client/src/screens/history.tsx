@@ -7,6 +7,7 @@ import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
 import { ReviewText } from '../ui/ReviewText.tsx';
 import type { useToast } from '../ui/Toast.tsx';
+import { tr } from '../i18n.ts';
 
 // Записи на карточке фильма и книги: поправить день, «Нравится», удалить с отменой.
 
@@ -25,7 +26,7 @@ export function useHistory(toast: ReturnType<typeof useToast>, removed: string) 
       toast({ text: done });
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, 'Не сохранилось') });
+      toast({ text: say(e, tr('Не сохранилось')) });
     }
     bump();
   }
@@ -40,7 +41,7 @@ export function useHistory(toast: ReturnType<typeof useToast>, removed: string) 
       removal.current = null;
       api
         .deleteEntry(h.id)
-        .catch((e) => toast({ text: say(e, 'Не получилось удалить') }))
+        .catch((e) => toast({ text: say(e, tr('Не получилось удалить')) }))
         .finally(() => {
           setRemoving((x) => (x === h.id ? null : x));
           bump();
@@ -51,7 +52,7 @@ export function useHistory(toast: ReturnType<typeof useToast>, removed: string) 
     toast({
       text: removed,
       action: {
-        text: 'Отменить',
+        text: tr('Отменить'),
         onClick: () => {
           window.clearTimeout(timer);
           removal.current = null;
@@ -68,11 +69,11 @@ export function useHistory(toast: ReturnType<typeof useToast>, removed: string) 
 // «Нравится» показываем на фильме, хранится оно на записях: снимаем со всех, ставим на последнюю
 export async function toggleLike(c: WorkCard, history: HistoryItem[], patch: Patch, first: () => Promise<void>) {
   if (!history.length) return first();
-  if (c.my.liked) await Promise.all(history.filter((h) => h.liked).map((h) => patch(h, { liked: false }, 'Больше не «Нравится»')));
-  else await patch(history[0]!, { liked: true }, 'Нравится');
+  if (c.my.liked) await Promise.all(history.filter((h) => h.liked).map((h) => patch(h, { liked: false }, tr('Больше не «Нравится»'))));
+  else await patch(history[0]!, { liked: true }, tr('Нравится'));
 }
 
-export function Visit({ h, before, rating, onPatch, onRemove, what = 'просмотр' }: {
+export function Visit({ h, before, rating, onPatch, onRemove, what = tr('Удалить просмотр') }: {
   h: WorkCard['my']['history'][number];
   before: string | null; // предыдущий просмотр
   rating: number | null;
@@ -80,12 +81,12 @@ export function Visit({ h, before, rating, onPatch, onRemove, what = 'просм
   onRemove: (h: HistoryItem) => void;
   what?: string;
 }) {
-  const day = h.watchedOn ? fullDate(h.watchedOn) : 'День не указан';
+  const day = h.watchedOn ? fullDate(h.watchedOn) : tr('День не указан');
   return (
     <div style={{ flexWrap: 'wrap', paddingRight: 4 }}>
       <span className="col grow">
         <span className="t16">{day}</span>
-        {h.watchedOn && <span className="note">{WEEK_FULL[weekday(h.watchedOn)]}{before && `, через ${between(before, h.watchedOn)}`}</span>}
+        {h.watchedOn && <span className="note">{WEEK_FULL[weekday(h.watchedOn)]}{before && ', '}{before && tr('через {0}', between(before, h.watchedOn))}</span>}
         <Marks rating={rating} liked={h.liked} rewatch={h.rewatch} inCinema={h.inCinema} />
       </span>
       <span className="row" style={{ gap: 0 }}>
@@ -96,16 +97,16 @@ export function Visit({ h, before, rating, onPatch, onRemove, what = 'просм
             max={today()}
             defaultValue={h.watchedOn ?? ''}
             key={h.watchedOn}
-            aria-label={`Сменить день: ${day}`}
+            aria-label={tr('Сменить день: {0}', day)}
             onClick={(e) => e.currentTarget.showPicker?.()}
             // колесо даты на iPhone шлёт change на каждый поворот: сохраняем, когда закрыли
             onBlur={(e) => {
               const v = e.target.value;
-              if (v && v <= today() && v !== h.watchedOn) void onPatch(h, { watchedOn: v }, 'День изменён');
+              if (v && v <= today() && v !== h.watchedOn) void onPatch(h, { watchedOn: v }, tr('День изменён'));
             }}
           />
         </label>
-        <button type="button" className="ib" aria-label={`Удалить ${what}: ${day}`} onClick={() => onRemove(h)}><Icon name="trash" /></button>
+        <button type="button" className="ib" aria-label={`${what}: ${day}`} onClick={() => onRemove(h)}><Icon name="trash" /></button>
       </span>
       {h.review && <div style={{ flexBasis: '100%', paddingRight: 12 }}><ReviewText body={h.review} spoiler={h.spoiler} /></div>}
     </div>

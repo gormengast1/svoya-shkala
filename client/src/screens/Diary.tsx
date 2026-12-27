@@ -9,10 +9,13 @@ import { Marks } from '../ui/Marks.tsx';
 import { authorOf, Poster, posterUrl } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { YearRecap } from './Recap.tsx';
+import { tr } from '../i18n.ts';
 
-const VIEWS = ['Лента', 'Календарь', 'Итоги'] as const;
+const VIEWS = [tr('Лента'), tr('Календарь'), tr('Итоги')] as const;
 // где остановился: вкладку закрывают и открывают, место должно остаться
-const at: { view: (typeof VIEWS)[number]; year: number | null; month: string | null } = { view: 'Лента', year: null, month: null };
+const at: { view: (typeof VIEWS)[number]; year: number | null; month: string | null } = { view: tr('Лента'), year: null, month: null };
+
+const avg = (r: string) => tr('в среднем {0}', r);
 
 export function Diary() {
   const nav = useNav();
@@ -25,22 +28,22 @@ export function Diary() {
 
   return (
     <main className="screen">
-      <h1>Дневник</h1>
-      <Seg label="Вид дневника" value={view} options={VIEWS} onChange={(v) => setView((at.view = v))} />
+      <h1>{tr('Дневник')}</h1>
+      <Seg label={tr('Вид дневника')} value={view} options={VIEWS} onChange={(v) => setView((at.view = v))} />
       {waiting.filter((e) => e.refused).map((e) => <Refused key={e.id} e={e} />)}
       {!p.data && (p.error ? <ErrorBox error={p.error} retry={p.reload} /> : <Skeleton rows={6} />)}
       {p.data && !year && (
-        <Empty title="Дневник пуст">
-          <p className="note">Запиши фильм или книгу кнопкой «+» или перенеси историю из Letterboxd</p>
-          <button className="btn" onClick={() => nav.push({ name: 'import' })}>Перенести</button>
+        <Empty title={tr('Дневник пуст')}>
+          <p className="note">{tr('Запиши фильм или книгу кнопкой «+» или перенеси историю из Letterboxd')}</p>
+          <button className="btn" onClick={() => nav.push({ name: 'import' })}>{tr('Перенести')}</button>
         </Empty>
       )}
-      {year && view !== 'Календарь' && (
-        <Chips label="Год" value={String(year)} options={years.map((y) => [String(y), String(y)] as const)} onChange={(y) => setPicked((at.year = Number(y)))} />
+      {year && view !== tr('Календарь') && (
+        <Chips label={tr('Год')} value={String(year)} options={years.map((y) => [String(y), String(y)] as const)} onChange={(y) => setPicked((at.year = Number(y)))} />
       )}
-      {year && view === 'Лента' && <Feed key={year} year={year} waiting={waiting} />}
-      {year && view === 'Календарь' && <Calendar years={years} waiting={waiting} />}
-      {year && view === 'Итоги' && <YearRecap key={year} year={year} />}
+      {year && view === tr('Лента') && <Feed key={year} year={year} waiting={waiting} />}
+      {year && view === tr('Календарь') && <Calendar years={years} waiting={waiting} />}
+      {year && view === tr('Итоги') && <YearRecap key={year} year={year} />}
     </main>
   );
 }
@@ -69,7 +72,7 @@ function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
           {MONTHS_NOM[Number(key.slice(5)) - 1]}
           <span className="note">
             {counted(rows.map((r) => r.e))}
-            {rated.length > 1 && `, в среднем ${fmt(Math.round((rated.reduce((a, b) => a + b, 0) / rated.length) * 10) / 10)}`}
+            {rated.length > 1 && `, ${avg(fmt(Math.round((rated.reduce((a, b) => a + b, 0) / rated.length) * 10) / 10))}`}
           </span>
         </h2>
         <div className="feed" style={{ marginTop: 0 }}>
@@ -95,10 +98,10 @@ function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
                 <span className="tx">
                   <span className="grow">
                     <span className="meta">
-                      {e.rating == null ? 'Без оценки' : null}
+                      {e.rating == null ? tr('Без оценки') : null}
                       <Marks rating={e.rating} liked={e.liked} review={e.hasReview} inCinema={e.inCinema} />
                       <span className="grow" />
-                      {e.pending ? <><Icon name="offline" size={16} />{e.refused ? 'не принято' : 'ждёт'}</> : e.rewatch && <><Icon name="rewatch" size={16} />Повтор</>}
+                      {e.pending ? <><Icon name="offline" size={16} />{e.refused ? tr('не принято') : tr('ждёт')}</> : e.rewatch && <><Icon name="rewatch" size={16} />{tr('Повтор')}</>}
                     </span>
                     <b>{e.title}</b>
                     <span className="note">{[e.directors?.join(', '), e.year].filter(Boolean).join(', ')}</span>
@@ -137,12 +140,12 @@ function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] })
   return (
     <>
       <div className="row" style={{ margin: '0 -12px' }}>
-        <button className="ib" aria-label="Предыдущий месяц" disabled={y < years.at(-1)!} onClick={() => go(-1)}><Icon name="prev" /></button>
+        <button className="ib" aria-label={tr('Предыдущий месяц')} disabled={y < years.at(-1)!} onClick={() => go(-1)}><Icon name="prev" /></button>
         <div className="grow center" aria-live="polite">
           <h2>{MONTHS_NOM[m - 1]} {y}</h2>
-          <span className="note">{items ? counted(list) || 'Пусто' : 'Загружаем'}</span>
+          <span className="note">{items ? counted(list) || tr('Пусто') : tr('Загружаем')}</span>
         </div>
-        <button className="ib" aria-label="Следующий месяц" disabled={key >= now} onClick={() => go(1)}><Icon name="chevron" /></button>
+        <button className="ib" aria-label={tr('Следующий месяц')} disabled={key >= now} onClick={() => go(1)}><Icon name="chevron" /></button>
       </div>
       {error && !items ? <ErrorBox error={error} retry={reload} /> : null}
       <div className="cal">
@@ -163,7 +166,7 @@ function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] })
       </div>
       {below.length > 0 && (
         <>
-          <Sec title={day ? fullDate(day) : 'За месяц'} />
+          <Sec title={day ? fullDate(day) : tr('За месяц')} />
           <div className="list">
             {below.map((e) => (
               <button key={e.id} onClick={() => nav.push(cardOf(e, e.workId))}>
@@ -185,10 +188,10 @@ function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] })
 function Refused({ e }: { e: DiaryItem }) {
   return (
     <div className="card" role="alert">
-      <p>«{e.title}» не записался: {e.refused}</p>
+      <p>{tr('«{0}» не записался: {1}', e.title, e.refused)}</p>
       <div className="btns">
-        <button className="btn btn-main" onClick={() => (api.retryPending(e.id), bump())}>Ещё раз</button>
-        <button className="btn" onClick={() => void api.deleteEntry(e.id).then(bump)}>Убрать</button>
+        <button className="btn btn-main" onClick={() => (api.retryPending(e.id), bump())}>{tr('Ещё раз')}</button>
+        <button className="btn" onClick={() => void api.deleteEntry(e.id).then(bump)}>{tr('Убрать')}</button>
       </div>
     </div>
   );

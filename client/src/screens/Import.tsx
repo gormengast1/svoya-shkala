@@ -7,6 +7,7 @@ import { bump } from '../store.ts';
 import { haptic, openLink } from '../tg.ts';
 import { Sec } from '../ui/Bits.tsx';
 import { ErrorBox } from '../ui/States.tsx';
+import { tr } from '../i18n.ts';
 
 const KEY = 'kk.import';
 
@@ -21,7 +22,7 @@ export function Import() {
 
   useChrome({
     back: nav.pop,
-    main: !id ? { text: busy ? 'Загружаем…' : 'Выбрать ZIP', onClick: () => file.current?.click(), progress: busy } : null,
+    main: !id ? { text: busy ? tr('Загружаем…') : tr('Выбрать ZIP'), onClick: () => file.current?.click(), progress: busy } : null,
   });
 
   // пока импорт идёт — спрашиваем статус каждые 2 секунды
@@ -76,12 +77,12 @@ export function Import() {
 
   return (
     <main className="screen">
-      <h1>Перенос из Letterboxd</h1>
+      <h1>{tr('Перенос из Letterboxd')}</h1>
 
       {!id && (
         <>
           <div className="list">
-            {['Открой настройки Letterboxd, раздел Data', 'Нажми Export your data и сохрани файл ZIP', 'Выбери этот файл здесь, распаковывать не нужно'].map((t, i) => (
+            {[tr('Открой настройки Letterboxd, раздел Data'), tr('Нажми Export your data и сохрани файл ZIP'), tr('Выбери этот файл здесь, распаковывать не нужно')].map((t, i) => (
               <div key={t}>
                 <span className="serif t24" style={{ width: 28 }}>{i + 1}</span>
                 <span className="grow t16">{t}</span>
@@ -89,9 +90,9 @@ export function Import() {
             ))}
           </div>
           <div className="btns">
-            <button className="btn" onClick={() => openLink('https://letterboxd.com/settings/data/')}>Открыть Letterboxd</button>
+            <button className="btn" onClick={() => openLink('https://letterboxd.com/settings/data/')}>{tr('Открыть Letterboxd')}</button>
           </div>
-          <p className="note">Переедут дневник, оценки, рецензии, любимые, «Нравится» и «Хочу посмотреть». Если перенести тот же файл ещё раз, повторов не будет.</p>
+          <p className="note">{tr('Переедут дневник, оценки, рецензии, любимые, «Нравится» и «Хочу посмотреть». Если перенести тот же файл ещё раз, повторов не будет.')}</p>
         </>
       )}
 
@@ -100,7 +101,7 @@ export function Import() {
         type="file"
         accept=".zip,application/zip"
         className="sr"
-        aria-label="ZIP из Letterboxd"
+        aria-label={tr('ZIP из Letterboxd')}
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void upload(f);
@@ -112,25 +113,25 @@ export function Import() {
 
       {st && (
         <section className="card" aria-live="polite">
-          <b>{st.status === 'done' ? 'Готово' : st.status === 'failed' ? 'Не получилось' : 'Переносим'}</b>
+          <b>{st.status === 'done' ? tr('Готово') : st.status === 'failed' ? tr('Не получилось') : tr('Переносим')}</b>
           <span className="row" style={{ alignItems: 'baseline' }}>
             <span className="t56">{num(st.matched)}</span>
-            <span className="note">из {num(st.total)}</span>
+            <span className="note">{tr('из {0}', num(st.total))}</span>
           </span>
           <span className="progress"><i style={{ width: `${pct}%` }} /></span>
           <p className="note">
             {st.status === 'done'
-              ? 'Дневник и оценки на месте. Режиссёры и длительность подтянутся за пару минут'
+              ? tr('Дневник и оценки на месте. Режиссёры и длительность подтянутся за пару минут')
               : st.status === 'failed'
-                ? 'Попробуй ещё раз или пришли ZIP в бот'
-                : 'Не закрывай этот экран пару минут: так перенос идёт быстрее'}
+                ? tr('Попробуй ещё раз или пришли ZIP в бот')
+                : tr('Не закрывай этот экран пару минут: так перенос идёт быстрее')}
           </p>
         </section>
       )}
 
       {st && st.notFound.length > 0 && (
         <>
-          <Sec title="Не нашли" />
+          <Sec title={tr('Не нашли')} />
           <div className="list">
             {st.notFound.slice(0, 50).map((r) => (
               <div key={r.id}>
@@ -140,14 +141,14 @@ export function Import() {
             ))}
           </div>
           <p className="note">
-            {films(st.notFound.length)}. Их можно найти через поиск и записать вручную
+            {tr('{0}. Их можно найти через поиск и записать вручную', films(st.notFound.length))}
           </p>
         </>
       )}
 
       {st && (st.status === 'done' || st.status === 'failed') && (
         <button className="btn" onClick={again}>
-          Перенести ещё файл
+          {tr('Перенести ещё файл')}
         </button>
       )}
     </main>

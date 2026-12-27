@@ -16,6 +16,7 @@ import { useToast } from '../ui/Toast.tsx';
 import { FilmSheet } from './FilmSheet.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
 import { useRating } from './useRating.ts';
+import { lang, titleLang, tr, trReady } from '../i18n.ts';
 
 export function Film({ id }: { id: string }) {
   const nav = useNav();
@@ -28,7 +29,7 @@ export function Film({ id }: { id: string }) {
   const peers = useLoad(() => api.peers(id), [id]);
   useChrome({ back: nav.pop });
 
-  const { patch, remove, removing } = useHistory(toast, 'Просмотр удалён');
+  const { patch, remove, removing } = useHistory(toast, tr('Просмотр удалён'));
 
   if (!c) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <FilmSkeleton />}</main>;
 
@@ -37,7 +38,7 @@ export function Film({ id }: { id: string }) {
   const seen = history.length > 0 || value != null;
   const facts = [w.year, runtime(w.runtimeMin), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
 
-  const like = () => toggleLike(c, history, patch, () => quiet(() => mark(id, c, value, true), 'Нравится'));
+  const like = () => toggleLike(c, history, patch, () => quiet(() => mark(id, c, value, true), tr('Нравится')));
 
   async function quiet(fn: () => Promise<unknown>, done: string) {
     try {
@@ -46,7 +47,7 @@ export function Film({ id }: { id: string }) {
       toast({ text: done });
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, 'Не получилось') });
+      toast({ text: say(e, tr('Не получилось')) });
     }
     bump();
   }
@@ -57,37 +58,38 @@ export function Film({ id }: { id: string }) {
         <header className="top">
           <Poster title={c.title} path={w.posterPath} big w={112} />
           <div className="col grow" style={{ gap: 8 }}>
-            <h1 className="t24" lang="ru">{c.title}</h1>
+            <h1 className="t24" lang={titleLang}>{c.title}</h1>
             {c.title !== w.originalTitle && <p className="note">{w.originalTitle}</p>}
             {!!w.directors?.length && <p className="note">{w.directors.join(', ')}</p>}
             <p className="note">{facts}</p>
-            {!seen && w.runtimeMin != null && <p className="note">Если начать сейчас, до {endAt(w.runtimeMin)}</p>}
+            {!seen && w.runtimeMin != null && <p className="note">{tr('Если начать сейчас, до {0}', endAt(w.runtimeMin))}</p>}
             {!seen && (
-              <Chip on={c.want} onClick={() => void quiet(() => api.setWant(id, !c.want), c.want ? 'Убрали из «Хочу посмотреть»' : 'Добавили в «Хочу посмотреть»')}>
-                <Icon name={c.want ? 'check' : 'plus'} size={16} />Хочу посмотреть
+              <Chip on={c.want} onClick={() => void quiet(() => api.setWant(id, !c.want), c.want ? tr('Убрали из «Хочу посмотреть»') : tr('Добавили в «Хочу посмотреть»'))}>
+                <Icon name={c.want ? 'check' : 'plus'} size={16} />{tr('Хочу посмотреть')}
               </Chip>
             )}
           </div>
-          <button className="ib edge" aria-label="Ещё" aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
+          <button className="ib edge" aria-label={tr('Ещё')} aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
         </header>
 
-        <RatingCard value={value} onChange={set} counts={c.my.scale} peers={peers.data} liked={c.my.liked} onLike={() => void like()} empty={seen ? 'Смотрел, без оценки' : undefined} />
+        <RatingCard value={value} onChange={set} counts={c.my.scale} peers={peers.data} liked={c.my.liked} onLike={() => void like()} empty={seen ? tr('Смотрел, без оценки') : undefined} />
 
         <div className="btns">
-          <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? 'Записать ещё раз' : 'Записать просмотр'}</button>
+          <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? tr('Записать ещё раз') : tr('Записать просмотр')}</button>
         </div>
 
         {c.overview && (
           <div>
             <p className={`text about${whole ? '' : ' cut'}`}>{c.overview}</p>
-            {!whole && c.overview.length > 170 && <button className="link" onClick={() => setWhole(true)}>Полностью</button>}
-            {c.overviewByAi && <p className="note">Пересказ ИИ</p>}
+            {!whole && c.overview.length > 170 && <button className="link" onClick={() => setWhole(true)}>{tr('Полностью')}</button>}
+            {lang !== 'ru' && c.overviewLang === 'ru' && <p className="note">{tr('Описание пока только на русском')}</p>}
+            {c.overviewByAi && <p className="note">{tr('Пересказ ИИ')}</p>}
           </div>
         )}
 
         {history.length > 0 && (
           <>
-            <Sec title="Когда смотрел" />
+            <Sec title={tr('Когда смотрел')} />
             <div className="list">
               {history.map((h, i) => (
                 <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} />
@@ -98,18 +100,18 @@ export function Film({ id }: { id: string }) {
 
         {c.more.length > 0 && (
           <>
-            <Sec title={w.directors!.length > 1 ? 'Ещё у этих режиссёров' : `Ещё: ${w.directors![0]}`} />
+            <Sec title={w.directors!.length > 1 ? tr('Ещё у этих режиссёров') : tr('Ещё: {0}', w.directors![0])} />
             <Rail items={c.more} note={(m) => (m.rating == null ? <span className="note">{m.year}</span> : <Marks rating={m.rating} size={12} />)} />
           </>
         )}
 
         {c.community.watchers > 1 && c.community.average != null && (
           <p className="note">
-            Средняя в Кинокубрике {fmt(Math.round(c.community.average * 10) / 10)}, {c.community.watchers}{' '}
+            {tr('Средняя в Кинокубрике {0}, {1}', fmt(Math.round(c.community.average * 10) / 10), c.community.watchers)}{' '}
             {plural(c.community.watchers, 'человек', 'человека', 'человек')}
           </p>
         )}
-        {c.attribution && <p className="note">{c.attribution}</p>}
+        {c.attribution && <p className="note">{trReady(c.attribution)}</p>}
       </main>
       {sheet && <FilmSheet id={id} c={c} value={value} onRate={set} onClose={() => setSheet(false)} />}
     </>
@@ -127,7 +129,7 @@ export async function mark(id: string, c: WorkCard, rating: number | null, liked
 
 export function FilmSkeleton() {
   return (
-    <div className="col" style={{ gap: 16 }} role="status" aria-label="Загружаем карточку">
+    <div className="col" style={{ gap: 16 }} role="status" aria-label={tr('Загружаем карточку')}>
       <div className="top">
         <div className="skel" style={{ width: 112, height: 168 }} />
         <div className="col grow" style={{ gap: 12 }}>

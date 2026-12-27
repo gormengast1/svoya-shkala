@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { Icon } from './ui/Icon.tsx';
 import { inTelegram, tg, hasSecondaryButton, haptic } from './tg.ts';
+import { tr } from './i18n.ts';
 
 // «Хром»: кнопка «Назад» и нижние кнопки. В Telegram это BackButton, MainButton и
 // SecondaryButton; в браузере те же кнопки рисует <FallbackBar/>.
@@ -148,7 +149,7 @@ export function FallbackTop() {
   const t = useTop();
   if (inTelegram || !t?.back) return null;
   return (
-    <button className="ib fb-back" onClick={() => t.back?.()} aria-label="Назад">
+    <button className="ib fb-back" onClick={() => t.back?.()} aria-label={tr('Назад')}>
       <Icon name="back" />
     </button>
   );

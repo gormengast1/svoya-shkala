@@ -7,8 +7,9 @@ import { FilmTile } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Empty, ErrorBox, GridSkeleton } from '../ui/States.tsx';
 import { usePages } from '../ui/usePages.tsx';
+import { tr } from '../i18n.ts';
 
-const SORTS: Partial<Record<FilmSort, string>> = { recent: 'Сначала недавние', rating: 'Сначала высокие', year: 'Сначала новые', title: 'По алфавиту' };
+const SORTS: Partial<Record<FilmSort, string>> = { recent: tr('Сначала недавние'), rating: tr('Сначала высокие'), year: tr('Сначала новые'), title: tr('По алфавиту') };
 const STEPS = Array.from({ length: 10 }, (_, i) => 5 - i / 2);
 
 // Всё, что посмотрел: сетка постеров с сортировкой и отбором по оценке
@@ -18,22 +19,22 @@ export function Films({ rating: from, liked, again }: { rating?: number; liked?:
   const [sort, setSort] = useState<FilmSort>(again ? 'views' : 'recent');
   const [rating, setRating] = useState(from);
   const d = usePages((offset) => api.films({ sort, rating, liked, again }, offset), [sort, rating, liked, again]);
-  const sorts = Object.entries(again ? { views: 'Чаще всего', ...SORTS } : SORTS);
+  const sorts = Object.entries(again ? { views: tr('Чаще всего'), ...SORTS } : SORTS);
 
   return (
     <main className="screen">
-      <h1>{liked ? 'Нравится' : again ? 'Пересматриваю' : from === 5 && rating === 5 ? 'Мои пятёрки' : 'Посмотрел'}</h1>
+      <h1>{liked ? tr('Нравится') : again ? tr('Пересматриваю') : from === 5 && rating === 5 ? tr('Мои пятёрки') : tr('Посмотрел')}</h1>
       <div className="chips">
-        <Pick label="Порядок" value={sort} onChange={(v) => setSort(v as FilmSort)} options={sorts} />
+        <Pick label={tr('Порядок')} value={sort} onChange={(v) => setSort(v as FilmSort)} options={sorts} />
         <Pick
-          label="Оценка"
+          label={tr('Оценка')}
           value={rating == null ? '' : String(rating)}
           onChange={(v) => setRating(v ? Number(v) : undefined)}
-          options={[['', 'Любая оценка'], ...STEPS.map((r): [string, string] => [String(r), `Оценка ${fmt(r)}`])]}
+          options={[['', tr('Любая оценка')], ...STEPS.map((r): [string, string] => [String(r), tr('Оценка {0}', fmt(r))])]}
         />
       </div>
       {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <GridSkeleton />)}
-      {d.items?.length === 0 && <Empty title="Таких фильмов нет" />}
+      {d.items?.length === 0 && <Empty title={tr('Таких фильмов нет')} />}
       {d.items && d.items.length > 0 && (
         <>
           <p className="note">{films(d.total)}</p>

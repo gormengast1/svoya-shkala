@@ -179,7 +179,7 @@ b, .m { font-weight: 500; }
 .fld::-webkit-search-cancel-button { display: none; }
 
 /* Длинное слово на узком телефоне переносим, а не режем и не выпускаем за край */
-.top h1, .top h2, .list b { hyphens: auto; overflow-wrap: anywhere; min-width: 0; }
+.top h1, .top h2, .list b { hyphens: auto; hyphenate-limit-chars: 8 4 4; overflow-wrap: anywhere; min-width: 0; }
 .list .grow { min-width: 0; }
 .big { margin-top: 8px; }
 

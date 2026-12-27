@@ -14,7 +14,7 @@ export async function recapRoutes(app: FastifyInstance, { db }: Deps) {
     const userId = requireUser(req);
     const { year } = z.object({ year: z.coerce.number().int().min(1900).max(2100).default(new Date().getFullYear()) }).parse(req.query);
     const rows = await db
-      .select({ e: entries, w: works, title: shownTitle })
+      .select({ e: entries, w: works, title: shownTitle(req.lang) })
       .from(entries)
       .innerJoin(works, eq(works.id, entries.workId))
       .where(

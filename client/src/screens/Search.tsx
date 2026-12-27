@@ -9,8 +9,9 @@ import { Icon } from '../ui/Icon.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { titleLang, tr } from '../i18n.ts';
 
-const KINDS = ['Фильмы', 'Книги'] as const;
+const KINDS = [tr('Фильмы'), tr('Книги')] as const;
 
 // Поиск фильма или книги. В режиме записи («+») выбор сразу открывает лист.
 export function Search({ logMode, kind: first }: { logMode: boolean; kind: Kind }) {
@@ -22,12 +23,12 @@ export function Search({ logMode, kind: first }: { logMode: boolean; kind: Kind 
   useEffect(() => input.current?.focus(), []);
 
   const book = kind === 'book';
-  const hint = book ? 'Название или автор' : 'Название фильма';
+  const hint = book ? tr('Название или автор') : tr('Название фильма');
   const s = q.trim();
   return (
     <main className="screen">
-      <h1>{logMode ? 'Что записать?' : 'Поиск'}</h1>
-      <Seg label="Что ищем" value={KINDS[book ? 1 : 0]} options={KINDS} onChange={(k) => (setKind(k === 'Книги' ? 'book' : 'film'), input.current?.focus())} />
+      <h1>{logMode ? tr('Что записать?') : tr('Поиск')}</h1>
+      <Seg label={tr('Что ищем')} value={KINDS[book ? 1 : 0]} options={KINDS} onChange={(k) => (setKind(k === tr('Книги') ? 'book' : 'film'), input.current?.focus())} />
       <input
         ref={input}
         className="fld"
@@ -80,7 +81,7 @@ function Row({ w, book, plus, off, onClick }: { w: RowData; book?: boolean; plus
     <button disabled={off} onClick={onClick}>
       <Poster title={w.title} path={w.poster} author={book ? by : undefined} w={40} />
       <span className="grow">
-        <b className="t16" lang="ru" style={{ display: 'block' }}>{w.title}</b>
+        <b className="t16" lang={titleLang} style={{ display: 'block' }}>{w.title}</b>
         <span className="note">{[by, w.year].filter(Boolean).join(', ')}</span>
       </span>
       <Icon name={plus ? 'plus' : 'chevron'} size={16} />
@@ -97,7 +98,7 @@ function useAdding() {
     try {
       then((await fn()).id);
     } catch (e) {
-      toast({ text: e instanceof Error ? e.message : 'Не получилось открыть' });
+      toast({ text: e instanceof Error ? e.message : tr('Не получилось открыть') });
     } finally {
       setAdding(false);
     }
@@ -122,13 +123,13 @@ function FindFilm({ q, logMode }: { q: string; logMode: boolean }) {
     if (!start.data || (!popular && !start.data.want.length)) return null;
     return (
       <>
-        <Sec title={popular ? 'Популярно на неделе' : 'Из «Хочу посмотреть»'} />
+        <Sec title={popular ? tr('Популярно на неделе') : tr('Из «Хочу посмотреть»')} />
         <div className="list" aria-busy={adding}>{popular ? start.data.popular.map(external) : start.data.want.map(mine)}</div>
       </>
     );
   }
   return (
-    <Found f={f} empty={!!f.data && !f.data.local.length && !f.data.external.length} hint="Проверь название или напиши его в оригинале">
+    <Found f={f} empty={!!f.data && !f.data.local.length && !f.data.external.length} hint={tr('Проверь название или напиши его в оригинале')}>
       <div className="list" aria-busy={adding}>
         {f.data?.local.map(mine)}
         {f.data?.external.map(external)}
@@ -149,7 +150,7 @@ function FindBook({ q, logMode }: { q: string; logMode: boolean }) {
   });
   const shelf = useLoad(() => api.books(), [], 'books');
   const open = (id: string) => (logMode ? nav.log(id) : nav.push({ name: 'book', id }));
-  const own = <button className="btn" onClick={() => nav.push({ name: 'own', title: q })}>Добавить свою книгу</button>;
+  const own = <button className="btn" onClick={() => nav.push({ name: 'own', title: q })}>{tr('Добавить свою книгу')}</button>;
 
   if (q.length < 2) {
     const now = shelf.data?.items.filter((b) => b.status === 'in_progress') ?? [];
@@ -158,13 +159,13 @@ function FindBook({ q, logMode }: { q: string; logMode: boolean }) {
       <>
         {now.length > 0 && (
           <>
-            <Sec title={logMode ? 'Отметить страницу' : 'Читаю сейчас'} />
+            <Sec title={logMode ? tr('Отметить страницу') : tr('Читаю сейчас')} />
             <div className="list">{now.map((b) => <Row key={b.id} w={b} book plus={logMode} onClick={() => (logMode ? nav.page(b.id) : open(b.id))} />)}</div>
           </>
         )}
         {want.length > 0 && (
           <>
-            <Sec title="Из «Хочу прочитать»" />
+            <Sec title={tr('Из «Хочу прочитать»')} />
             <div className="list">{want.map((b) => <Row key={b.id} w={b} book plus={logMode} onClick={() => open(b.id)} />)}</div>
           </>
         )}
@@ -172,15 +173,15 @@ function FindBook({ q, logMode }: { q: string; logMode: boolean }) {
     );
   }
   return (
-    <Found f={f} empty={!!f.data && !f.data.local.length && !f.data.far.length} hint="Проверь название или добавь книгу сам" action={own}>
+    <Found f={f} empty={!!f.data && !f.data.local.length && !f.data.far.length} hint={tr('Проверь название или добавь книгу сам')} action={own}>
       <div className="list" aria-busy={adding}>
         {f.data?.local.map((w) => <Row key={w.id} w={w} book plus={logMode} onClick={() => open(w.id)} />)}
         {f.data?.far.map((b) => (
           <Row key={JSON.stringify(b.refs)} w={{ ...b, directors: b.authors }} book plus={logMode} off={adding} onClick={() => void add(() => api.addBook(b.refs), open)} />
         ))}
       </div>
-      {f.data?.partial && <p className="note">Одна из баз книг сейчас не отвечает, поэтому нашлось не всё</p>}
-      <p className="note center">Нет нужной книги?</p>
+      {f.data?.partial && <p className="note">{tr('Одна из баз книг сейчас не отвечает, поэтому нашлось не всё')}</p>}
+      <p className="note center">{tr('Нет нужной книги?')}</p>
       {own}
     </Found>
   );
@@ -197,7 +198,7 @@ function Found({ f, empty, hint, action, children }: {
   if (!f.data) return <Skeleton rows={6} />;
   if (empty) {
     return (
-      <Empty title="Ничего не нашлось">
+      <Empty title={tr('Ничего не нашлось')}>
         <p className="note">{hint}</p>
         {action}
       </Empty>

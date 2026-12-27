@@ -154,7 +154,7 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
       q.year ? between(entries.watchedOn, `${q.year}-01-01`, `${q.year}-12-31`) : undefined,
     );
     const rows = await db
-      .select({ e: entries, title: shownTitle, kind: works.kind, year: works.year, poster: shownPoster(userId), directors: works.directors, reviewId: reviews.id })
+      .select({ e: entries, title: shownTitle(req.lang), kind: works.kind, year: works.year, poster: shownPoster(userId), directors: works.directors, reviewId: reviews.id })
       .from(entries)
       .innerJoin(works, eq(works.id, entries.workId))
       .leftJoin(reviews, eq(reviews.entryId, entries.id))

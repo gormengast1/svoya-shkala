@@ -1,16 +1,16 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { listItems, lists, works } from '../db/schema.ts';
-import { shownTitle } from './titles.ts';
+import { shownTitle, type Lang } from './titles.ts';
 
 // Четыре любимых фильма на профиле: обычный список вида favorites4, один на человека.
 export const FAVORITES = 4;
 
 const mine = (userId: string) => and(eq(lists.ownerId, userId), eq(lists.kind, 'favorites4'));
 
-export async function getFavorites(db: Db, userId: string) {
+export async function getFavorites(db: Db, userId: string, lang: Lang) {
   return db
-    .select({ id: works.id, title: shownTitle, year: works.year, poster: works.posterPath })
+    .select({ id: works.id, title: shownTitle(lang), year: works.year, poster: works.posterPath })
     .from(listItems)
     .innerJoin(lists, eq(lists.id, listItems.listId))
     .innerJoin(works, eq(works.id, listItems.workId))

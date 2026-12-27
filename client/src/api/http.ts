@@ -2,6 +2,7 @@ import { ApiError, type Api, type EntryResult, type WorkLite } from './types.ts'
 import { createOutbox, isPassing } from './outbox.ts';
 import { report } from '../report.ts';
 import { tg } from '../tg.ts';
+import { lang, tr, trReady } from '../i18n.ts';
 
 // Настоящий сервер. Вход — по initData Telegram, дальше токен сессии в заголовке.
 // Записи, которые не дошли, ложатся в очередь (outbox.ts); clientId не даёт серверу
@@ -16,7 +17,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
   let entering: ReturnType<typeof enter> | null = null;
 
   async function request<T>(method: string, path: string, body?: unknown | FormData): Promise<T> {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { 'x-lang': lang }; // на каком языке названия и описания
     if (token) headers.authorization = `Bearer ${token}`;
     let payload: BodyInit | undefined;
     if (body instanceof FormData) payload = body;
@@ -29,13 +30,13 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       const signal = AbortSignal.timeout(body instanceof FormData ? UPLOAD_TIMEOUT : TIMEOUT);
       res = await fetch(`${BASE}/v1${path}`, { method, headers, body: payload, signal });
     } catch {
-      throw new Error('Нет связи. Проверь интернет и попробуй ещё раз');
+      throw new Error(tr('Нет связи. Проверь интернет и попробуй ещё раз'));
     }
     if (!res.ok) {
       const j = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       // ответил не наш сервер, а площадка (срок вышел, функция упала): сам сервер об этом не узнает
       if (!j.error) report(`Ответ ${res.status} без объяснения: ${method} ${path.split('?')[0]!.replace(/[\da-f-]{36}|\d+/g, ':id')}`);
-      throw new ApiError(res.status, j.error ?? 'http', j.message ?? 'Сервер не ответил, попробуй ещё раз');
+      throw new ApiError(res.status, j.error ?? 'http', j.message ? trReady(j.message) : tr('Сервер не ответил, попробуй ещё раз'));
     }
     return (await res.json()) as T;
   }
@@ -188,10 +189,13 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     recap: (year) => call('GET', `/me/recap?year=${year}`),
     importFile(file) {
       // больше сервер не примет: у Vercel предел на запрос 4,5 МБ
-      if (file.size > 4_300_000) return Promise.reject(new Error('Файл больше 4 МБ. Проверь, что это ZIP из Letterboxd, а не другой архив'));
+      if (file.size > 4_300_000) return Promise.reject(new Error(tr('Файл больше 4 МБ. Проверь, что это ZIP из Letterboxd, а не другой архив')));
       const fd = new FormData();
       fd.append('file', file, file.name);
       return call('POST', '/imports', fd);
+    },
+    setLang: async (l) => {
+      await call('PATCH', '/me/settings', { lang: l === 'uz' ? 'uz-latn' : l });
     },
     exportData: async () => {
       await call('POST', '/me/export');

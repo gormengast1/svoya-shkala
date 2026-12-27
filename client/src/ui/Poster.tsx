@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { titleLang } from '../i18n.ts';
 
 export const posterUrl = (path: string | null | undefined, w: 'w185' | 'w342' | 'w780' = 'w185') => {
   if (!path) return null;
@@ -47,7 +48,7 @@ export function Poster({ title, path, author, big = false, w }: { title: string;
       ) : author != null ? (
         <Drawn title={title} author={author} small={(w ?? 100) < 88} />
       ) : (w ?? 100) >= 88 ? (
-        <span className="no" lang="ru" aria-hidden="true">{title}</span>
+        <span className="no" lang={titleLang} aria-hidden="true">{title}</span>
       ) : null}
     </span>
   );

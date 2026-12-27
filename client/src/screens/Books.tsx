@@ -8,6 +8,7 @@ import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
+import { tr } from '../i18n.ts';
 
 export const useShelf = () => useLoad(() => api.books(), [], 'books');
 
@@ -18,7 +19,7 @@ export function Books() {
   if (!d.data) {
     return (
       <main className="screen">
-        <h1>Книги</h1>
+        <h1>{tr('Книги')}</h1>
         {d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />}
       </main>
     );
@@ -31,7 +32,7 @@ export function Books() {
 
   return (
     <main className="screen">
-      <SearchHead title={now ? 'Читаю сейчас' : 'Книги'} kind="book" />
+      <SearchHead title={now ? tr('Читаю сейчас') : tr('Книги')} kind="book" />
       {now && (
         <div className="card" style={{ gap: 16 }}>
           <button className="top" onClick={() => nav.push({ name: 'book', id: now.id })}>
@@ -44,21 +45,21 @@ export function Books() {
             </span>
           </button>
           <div className="btns">
-            <button className="btn btn-main" onClick={() => nav.page(now.id)}>Отметить</button>
-            <button className="btn" onClick={() => nav.log(now.id)}>Дочитал</button>
+            <button className="btn btn-main" onClick={() => nav.page(now.id)}>{tr('Отметить')}</button>
+            <button className="btn" onClick={() => nav.log(now.id)}>{tr('Дочитал')}</button>
           </div>
         </div>
       )}
       {!now && (
         <div className="card">
-          <h2>{all.length ? 'Сейчас книги нет' : 'Что читаешь?'}</h2>
-          <p className="note">{want.length ? 'Возьми одну из списка ниже и нажми «Начать читать»' : 'Найди книгу и отмечай страницы: видно, сколько осталось и когда дочитаешь'}</p>
-          <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'search', kind: 'book' })}>Найти книгу</button></div>
+          <h2>{all.length ? tr('Сейчас книги нет') : tr('Что читаешь?')}</h2>
+          <p className="note">{want.length ? tr('Возьми одну из списка ниже и нажми «Начать читать»') : tr('Найди книгу и отмечай страницы: видно, сколько осталось и когда дочитаешь')}</p>
+          <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'search', kind: 'book' })}>{tr('Найти книгу')}</button></div>
         </div>
       )}
       {more.length > 0 && (
         <>
-          <Sec title="Ещё читаю" />
+          <Sec title={tr('Ещё читаю')} />
           <div className="list">
             {more.map((b) => (
               <button key={b.id} onClick={() => nav.push({ name: 'book', id: b.id })}>
@@ -76,17 +77,17 @@ export function Books() {
       )}
       {want.length > 0 && (
         <>
-          <Sec title="Дальше" link={`Все ${num(want.length)}`} onClick={() => nav.push({ name: 'library', shelf: 'want' })} />
+          <Sec title={tr('Дальше')} link={tr('Все {0}', num(want.length))} onClick={() => nav.push({ name: 'library', shelf: 'want' })} />
           <div className="rail">{want.slice(0, 14).map((b) => <BookTile key={b.id} b={b} />)}</div>
         </>
       )}
       {done.length > 0 && (
         <>
-          <Sec title="Прочитал" link={`Все ${num(done.length)}`} onClick={() => nav.push({ name: 'library', shelf: 'done' })} />
+          <Sec title={tr('Прочитал')} link={tr('Все {0}', num(done.length))} onClick={() => nav.push({ name: 'library', shelf: 'done' })} />
           <div className="rail">{done.slice(0, 14).map((b) => <BookTile key={b.id} b={b}><Marks rating={b.rating} liked={b.liked} size={12} /></BookTile>)}</div>
         </>
       )}
-      {all.length > 0 && <button className="btn" onClick={() => nav.push({ name: 'library' })}>Вся библиотека, {books(all.length)}</button>}
+      {all.length > 0 && <button className="btn" onClick={() => nav.push({ name: 'library' })}>{tr('Вся библиотека, {0}', books(all.length))}</button>}
     </main>
   );
 }

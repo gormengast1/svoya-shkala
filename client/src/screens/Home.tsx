@@ -10,6 +10,7 @@ import { Poster } from '../ui/Poster.tsx';
 import { freeTime, Ruler } from '../ui/Ruler.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { titleLang, tr } from '../i18n.ts';
 
 export function Home() {
   const nav = useNav();
@@ -26,7 +27,7 @@ export function Home() {
   if (!d.data) {
     return (
       <main className="screen">
-        <h1>Кино</h1>
+        <h1>{tr('Кино')}</h1>
         {d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={6} />}
       </main>
     );
@@ -39,17 +40,17 @@ export function Home() {
 
   return (
     <main className="screen">
-      <SearchHead title="Кино" kind="film" />
+      <SearchHead title={tr('Кино')} kind="film" />
       {recent.length === 0 && want.length === 0 && rated === 0 && <Welcome />}
       {want.length > 0 && (
         <>
-          <Sec title="Хочу посмотреть" link={`Все ${num(want.length)}`} onClick={() => nav.push({ name: 'want' })} />
+          <Sec title={tr('Хочу посмотреть')} link={tr('Все {0}', num(want.length))} onClick={() => nav.push({ name: 'want' })} />
           <Rail items={want.slice(0, 14)} />
           <button className="card" onClick={() => nav.push({ name: 'time' })}>
-            <span className="note">Сколько есть времени?</span>
+            <span className="note">{tr('Сколько есть времени?')}</span>
             <span className="row" style={{ marginTop: -8, alignItems: 'baseline' }}>
               <span className="serif t24 grow">{span(minutes)}</span>
-              <span className="m">{fit ? `${films(fit)} успеешь` : 'Подобрать фильм'}</span>
+              <span className="m">{fit ? tr('{0} успеешь', films(fit)) : tr('Подобрать фильм')}</span>
             </span>
             <Ruler value={minutes} />
           </button>
@@ -57,21 +58,21 @@ export function Home() {
       )}
       {recent.length > 0 && (
         <>
-          <Sec title="Недавно смотрел" link="Дневник" onClick={() => nav.setTab('diary')} />
+          <Sec title={tr('Недавно смотрел')} link={tr('Дневник')} onClick={() => nav.setTab('diary')} />
           <Rail
             items={recent.slice(0, 12)}
-            note={(e) => (e.pending ? <span className="note">{e.refused ? 'не принято' : 'ждёт отправки'}</span> : <Marks rating={e.rating} size={12} />)}
+            note={(e) => (e.pending ? <span className="note">{e.refused ? tr('не принято') : tr('ждёт отправки')}</span> : <Marks rating={e.rating} size={12} />)}
           />
         </>
       )}
       {popular.length > 0 && <Popular items={popular} />}
       {(rated > 0 || want.length > 0) && (
         <>
-          <Sec title="Списки" />
+          <Sec title={tr('Списки')} />
           <div className="list">
-            {fives > 0 && <LinkRow icon="star" text="Мои пятёрки" note={films(fives)} onClick={() => nav.push({ name: 'films', rating: 5 })} />}
-            <LinkRow icon="rewatch" text="Пересматриваю" note="Два раза и больше" onClick={() => nav.push({ name: 'films', again: true })} />
-            <LinkRow icon="clock" text="Короткие, до 100 минут" note="Из «Хочу посмотреть»" onClick={() => nav.push({ name: 'want', short: true })} />
+            {fives > 0 && <LinkRow icon="star" text={tr('Мои пятёрки')} note={films(fives)} onClick={() => nav.push({ name: 'films', rating: 5 })} />}
+            <LinkRow icon="rewatch" text={tr('Пересматриваю')} note={tr('Два раза и больше')} onClick={() => nav.push({ name: 'films', again: true })} />
+            <LinkRow icon="clock" text={tr('Короткие, до 100 минут')} note={tr('Из «Хочу посмотреть»')} onClick={() => nav.push({ name: 'want', short: true })} />
           </div>
         </>
       )}
@@ -88,19 +89,19 @@ function Popular({ items }: { items: TmdbLite[] }) {
     try {
       nav.push({ name: 'film', id: (await api.addTmdb(tmdbId)).id });
     } catch (e) {
-      toast({ text: e instanceof Error ? e.message : 'Не получилось открыть фильм' });
+      toast({ text: e instanceof Error ? e.message : tr('Не получилось открыть фильм') });
     } finally {
       setBusy(false);
     }
   }
   return (
     <>
-      <Sec title="Популярно на неделе" />
+      <Sec title={tr('Популярно на неделе')} />
       <div className="rail" aria-busy={busy}>
         {items.map((w) => (
           <button key={w.tmdbId} className="tile" disabled={busy} onClick={() => void open(w.tmdbId)}>
             <Poster title={w.title} path={w.poster} big />
-            <b lang="ru">{w.title}</b>
+            <b lang={titleLang}>{w.title}</b>
             <span className="note">{w.year}</span>
           </button>
         ))}
@@ -113,10 +114,10 @@ function Welcome() {
   const nav = useNav();
   return (
     <div className="card">
-      <h2>Перенеси фильмы из Letterboxd</h2>
-      <p className="note">Дневник, оценки, рецензии, любимые и «Хочу посмотреть» переедут одним файлом.</p>
-      <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'import' })}>Перенести</button></div>
-      <div className="btns"><button className="btn" onClick={() => nav.quickLog()}>Записать первый фильм</button></div>
+      <h2>{tr('Перенеси фильмы из Letterboxd')}</h2>
+      <p className="note">{tr('Дневник, оценки, рецензии, любимые и «Хочу посмотреть» переедут одним файлом.')}</p>
+      <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'import' })}>{tr('Перенести')}</button></div>
+      <div className="btns"><button className="btn" onClick={() => nav.quickLog()}>{tr('Записать первый фильм')}</button></div>
     </div>
   );
 }

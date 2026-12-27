@@ -1,23 +1,41 @@
-import { Bot, GrammyError, InlineKeyboard } from 'grammy';
+import { Bot, GrammyError, InlineKeyboard, type Context, type Middleware } from 'grammy';
 import { eq } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
-import { auditLog, datingProfiles, reports } from '../db/schema.ts';
+import { auditLog, datingProfiles, reports, users } from '../db/schema.ts';
 import { faultsText } from '../services/faults.ts';
+import { langOf, type Lang } from '../services/titles.ts';
+import { BOT_TEXTS as T } from './texts.ts';
 import { getStats, statsText } from '../services/stats.ts';
 
 // По умолчанию grammy ждёт ответа 500 секунд, функция на Vercel живёт 300
 const CLIENT = { client: { timeoutSeconds: 20 } };
 
+// Человек написал боту и тут же заблокировал его: ответить некому, это не сбой. Отдать
+// Telegram ошибку нельзя: он будет присылать то же сообщение каждую минуту.
+const blocked = (e: unknown) => e instanceof GrammyError && e.error_code === 403;
+const forgiveBlocked: Middleware = (_ctx, next) =>
+  next().catch((e) => {
+    if (!blocked(e)) throw e;
+  });
+
 // Основной бот: вход в Mini App, уведомления со ссылками startapp, приём файлов импорта.
 export function createMainBot(config: Config, db: Db) {
   const bot = new Bot(config.BOT_TOKEN, CLIENT);
-  const open = (startParam?: string) =>
-    new InlineKeyboard().webApp('Открыть', startParam ? `${config.MINI_APP_URL}?startapp=${startParam}` : config.MINI_APP_URL);
+  bot.use(forgiveBlocked);
+  const open = (lang: Lang, startParam?: string) =>
+    new InlineKeyboard().webApp(T.open[lang], startParam ? `${config.MINI_APP_URL}?startapp=${startParam}` : config.MINI_APP_URL);
+  // Язык из приложения, а кто в нём ещё не был, язык его Telegram. База не ответила: всё равно отвечаем.
+  const langFor = async (from?: { id: number; language_code?: string }): Promise<Lang> => {
+    const u = from && (await db.query.users.findFirst({ where: eq(users.tgId, from.id) }).catch(() => null));
+    return langOf(u?.lang ?? from?.language_code);
+  };
+  const say = async (ctx: Context, what: 'start' | 'file' | 'any', startParam?: string) => {
+    const lang = await langFor(ctx.from);
+    await ctx.reply(T[what][lang], { reply_markup: open(lang, startParam) });
+  };
 
-  bot.command('start', (ctx) =>
-    ctx.reply('Кинокубрик: твой дневник фильмов. Записывай, что посмотрел, ставь оценки, собирай «Хочу посмотреть». Историю из Letterboxd можно перенести целиком', { reply_markup: open() }),
-  );
+  bot.command('start', (ctx) => say(ctx, 'start'));
 
   // Сколько человек пользуются: только автору. Пока его номер не задан, подсказываем номер тому, кто спросил.
   bot.command('stats', async (ctx, next) => {
@@ -32,23 +50,19 @@ export function createMainBot(config: Config, db: Db) {
   });
 
   // Файл экспорта можно прислать прямо в чат: подсказываем открыть импорт.
-  bot.on('message:document', (ctx) =>
-    ctx.reply('Чтобы перенести историю, открой «Перенос из Letterboxd» в приложении и выбери этот файл', { reply_markup: open('import') }),
-  );
+  bot.on('message:document', (ctx) => say(ctx, 'file', 'import'));
 
-  bot.on('message:text', (ctx) =>
-    ctx.reply('Всё в приложении, открывай', { reply_markup: open() }),
-  );
+  bot.on('message:text', (ctx) => say(ctx, 'any'));
 
   return {
     bot,
     open,
-    async notify(tgId: number, text: string, startParam?: string) {
+    async notify(tgId: number, text: string, startParam?: string, lang: Lang = 'ru') {
       try {
-        await bot.api.sendMessage(tgId, text, { reply_markup: open(startParam) });
+        await bot.api.sendMessage(tgId, text, { reply_markup: open(lang, startParam) });
       } catch (e) {
         // приложение открыли по ссылке, а бота не запускали или выключили: писать некуда, это не сбой
-        if (!(e instanceof GrammyError && e.error_code === 403)) throw e;
+        if (!blocked(e)) throw e;
       }
     },
   };
@@ -57,6 +71,7 @@ export function createMainBot(config: Config, db: Db) {
 // Админ-бот: модерация анкет и жалоб. Отвечает только владельцу (ADMIN_TG_ID).
 export function createAdminBot(token: string, adminTgId: number, db: Db) {
   const bot = new Bot(token, CLIENT);
+  bot.use(forgiveBlocked);
   bot.use(async (ctx, next) => {
     if (ctx.from?.id !== adminTgId) return;
     await next();

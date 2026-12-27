@@ -32,6 +32,8 @@ export async function meRoutes(app: FastifyInstance, { db, jobs }: Deps) {
       })
       .parse(req.body);
     await db.update(users).set(b).where(eq(users.id, userId));
+    // фильмам, добавленным раньше, нужны названия на новом языке
+    if (b.lang && b.lang !== 'ru') await jobs.send('catalog.translate', { userId }, { singletonKey: userId });
     return { ok: true };
   });
 

@@ -381,6 +381,7 @@ export function createDemoApi(): Api {
     },
 
     importFile: () => Promise.reject(new Error('Импорт работает только в Telegram: в демо нет сервера')),
+    setLang: () => wait(undefined),
     exportData: () => Promise.reject(new Error('Файл с данными приходит в бот: в демо его нет')),
     deleteMe: () => Promise.reject(new Error('В демо удалять нечего')),
     sendFault: async () => {},

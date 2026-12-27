@@ -1,5 +1,6 @@
 // Ответы сервера (server/src/api). Демо-режим отдаёт то же самое.
 
+import type { Lang } from '../i18n.ts';
 export interface ScaleState {
   ready: boolean;
   total: number;
@@ -157,6 +158,7 @@ export interface WorkCard {
   title: string;
   overview: string | null;
   overviewByAi?: boolean;
+  overviewLang?: string | null; // язык описания фильма: узбекское есть не у всех
   want: boolean;
   my: {
     rating: number | null;
@@ -258,6 +260,7 @@ export interface Api {
   scale(kind?: 'film' | 'book'): Promise<Scale>;
   recap(year: number): Promise<Recap>;
   importFile(file: File): Promise<{ id: string; total: number }>;
+  setLang(l: Lang): Promise<void>;
   exportData(): Promise<void>; // файл придёт в бот
   deleteMe(): Promise<void>;
   sendFault(f: { crash: boolean; screen: string; message: string; stack: string | null; version: string }): Promise<void>;

@@ -20,6 +20,7 @@ import { FilmSkeleton } from './Film.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
 import { SHELVES } from './Library.tsx';
 import { useRating } from './useRating.ts';
+import { titleLang, tr } from '../i18n.ts';
 
 const day = (back: number) => isoDate(new Date(Date.now() - back * 86_400_000));
 
@@ -32,7 +33,7 @@ export function Book({ id }: { id: string }) {
   const [whole, setWhole] = useState(false);
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
-  const { patch, remove, removing } = useHistory(toast, 'Запись удалена');
+  const { patch, remove, removing } = useHistory(toast, tr('Запись удалена'));
   useChrome({ back: nav.pop });
 
   if (!c?.reading) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <FilmSkeleton />}</main>;
@@ -52,7 +53,7 @@ export function Book({ id }: { id: string }) {
       toast({ text: done });
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, 'Не получилось') });
+      toast({ text: say(e, tr('Не получилось')) });
     }
     bump();
   }
@@ -63,44 +64,44 @@ export function Book({ id }: { id: string }) {
         <header className="top">
           <Poster title={c.title} path={w.posterPath} author={author} big w={112} />
           <div className="col grow" style={{ gap: 8 }}>
-            <h1 className="t24" lang="ru">{c.title}</h1>
+            <h1 className="t24" lang={titleLang}>{c.title}</h1>
             {author && <p className="note">{author}</p>}
             <p className="note">{[w.year, r.pages && pages(r.pages)].filter(Boolean).join(' · ')}</p>
             {(!r.status || r.status === 'want') && (
-              <Chip on={r.status === 'want'} onClick={() => void (r.status ? api.removeBook(id).then(bump, (e) => toast({ text: say(e, 'Не получилось') })) : move('want', 'Добавили в «Хочу прочитать»'))}>
-                <Icon name={r.status ? 'check' : 'plus'} size={16} />Хочу прочитать
+              <Chip on={r.status === 'want'} onClick={() => void (r.status ? api.removeBook(id).then(bump, (e) => toast({ text: say(e, tr('Не получилось')) })) : move('want', tr('Добавили в «Хочу прочитать»')))}>
+                <Icon name={r.status ? 'check' : 'plus'} size={16} />{tr('Хочу прочитать')}
               </Chip>
             )}
             {r.status && r.status !== 'want' && <p className="m">{SHELVES.find(([s]) => s === r.status)![1]}</p>}
           </div>
-          <button className="ib edge" aria-label="Ещё" aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
+          <button className="ib edge" aria-label={tr('Ещё')} aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
         </header>
 
         {(reading || r.status === 'paused' || r.status === 'dropped') && (
-          <section className="card" aria-label="Сколько прочитано">
+          <section className="card" aria-label={tr('Сколько прочитано')}>
             <Progress b={r} />
             <PageLine b={r} time />
             <div className="btns">
               {reading
-                ? <button className="btn btn-main" onClick={() => nav.page(id)}>Отметить</button>
-                : <button className="btn btn-main" onClick={() => void move('in_progress', 'Теперь ты читаешь эту книгу')}>Читать дальше</button>}
-              {reading && <button className="btn" onClick={() => nav.log(id)}>Дочитал</button>}
+                ? <button className="btn btn-main" onClick={() => nav.page(id)}>{tr('Отметить')}</button>
+                : <button className="btn btn-main" onClick={() => void move('in_progress', tr('Теперь ты читаешь эту книгу'))}>{tr('Читать дальше')}</button>}
+              {reading && <button className="btn" onClick={() => nav.log(id)}>{tr('Дочитал')}</button>}
             </div>
           </section>
         )}
         {reading && read > 0 && (
           <section className="card">
-            <b>Страниц за неделю</b>
+            <b>{tr('Страниц за неделю')}</b>
             <Columns values={r.week} labels={r.week.map((_, i) => WEEK[weekday(day(6 - i))]!)} say={(i) => longDate(day(6 - i))} height={72} />
             <span className="note">
-              В среднем {Math.max(1, Math.round(read / 7))} в день{left != null && `. Дочитаешь к ${longDate(day(-left))}`}
+              {tr('В среднем {0} в день', Math.max(1, Math.round(read / 7)))}{left != null && '. '}{left != null && tr('Дочитаешь к {0}', longDate(day(-left)))}
             </span>
           </section>
         )}
         {(!r.status || r.status === 'want') && (
           <div className="btns">
-            <button className="btn btn-main" onClick={() => void move('in_progress', 'Теперь ты читаешь эту книгу')}>Начать читать</button>
-            <button className="btn" onClick={() => nav.log(id)}>Уже прочитал</button>
+            <button className="btn btn-main" onClick={() => void move('in_progress', tr('Теперь ты читаешь эту книгу'))}>{tr('Начать читать')}</button>
+            <button className="btn" onClick={() => nav.log(id)}>{tr('Уже прочитал')}</button>
           </div>
         )}
         {(r.status === 'done' || value != null) && (
@@ -111,23 +112,23 @@ export function Book({ id }: { id: string }) {
             peers={peers.data}
             liked={c.my.liked}
             onLike={() => void toggleLike(c, history, patch, async () => nav.log(id))}
-            empty="Прочитал, без оценки"
+            empty={tr('Прочитал, без оценки')}
           />
         )}
 
         {c.overview && (
           <div>
             <p className={`text about${whole ? '' : ' cut'}`}>{c.overview}</p>
-            {!whole && c.overview.length > 170 && <button className="link" onClick={() => setWhole(true)}>Полностью</button>}
+            {!whole && c.overview.length > 170 && <button className="link" onClick={() => setWhole(true)}>{tr('Полностью')}</button>}
           </div>
         )}
 
         {history.length > 0 && (
           <>
-            <Sec title="Когда читал" />
+            <Sec title={tr('Когда читал')} />
             <div className="list">
               {history.map((h, i) => (
-                <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} what="запись" />
+                <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} what={tr('Удалить запись')} />
               ))}
             </div>
           </>
@@ -135,13 +136,13 @@ export function Book({ id }: { id: string }) {
 
         {c.more.length > 0 && (
           <>
-            <Sec title={`Ещё: ${w.directors![0]}`} />
+            <Sec title={tr('Ещё: {0}', w.directors![0])} />
             <div className="rail">{c.more.map((m) => <BookTile key={m.id} b={{ ...m, directors: w.directors }}><Marks rating={m.rating} size={12} /></BookTile>)}</div>
           </>
         )}
-        {c.own && <p className="note">Эту книгу добавил ты, другие её не видят</p>}
+        {c.own && <p className="note">{tr('Эту книгу добавил ты, другие её не видят')}</p>}
         {!!c.sources?.length && (
-          <p className="note">Данные: {c.sources.map((s, i) => <span key={s.name}>{i > 0 && ', '}<Out href={s.url}>{s.name}</Out></span>)}</p>
+          <p className="note">{tr('Данные:')}{' '}{c.sources.map((s, i) => <span key={s.name}>{i > 0 && ', '}<Out href={s.url}>{s.name}</Out></span>)}</p>
         )}
       </main>
       {sheet && <BookSheet id={id} c={c} onClose={() => setSheet(false)} />}

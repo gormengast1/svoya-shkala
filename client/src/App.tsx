@@ -27,12 +27,13 @@ import { OwnBook } from './screens/OwnBook.tsx';
 import { PageSheet } from './screens/PageSheet.tsx';
 import { Time } from './screens/Time.tsx';
 import { Settings } from './screens/Settings.tsx';
+import { keepLang, tr } from './i18n.ts';
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: 'home', label: 'Кино', icon: 'film' },
-  { id: 'diary', label: 'Дневник', icon: 'diary' },
-  { id: 'books', label: 'Книги', icon: 'book' },
-  { id: 'profile', label: 'Профиль', icon: 'profile' },
+  { id: 'home', label: tr('Кино'), icon: 'film' },
+  { id: 'diary', label: tr('Дневник'), icon: 'diary' },
+  { id: 'books', label: tr('Книги'), icon: 'book' },
+  { id: 'profile', label: tr('Профиль'), icon: 'profile' },
 ];
 
 export function App() {
@@ -46,6 +47,8 @@ export function App() {
     setErr(null);
     api.login().then(
       ({ me, startParam: sp }) => {
+        // язык сменили на другом телефоне: открываемся заново уже на нём
+        if (keepLang(me.lang)) return location.reload();
         setMe(me);
         const r = routeFromStart(sp ?? startParam());
         if (r.tab) setTabState(r.tab);
@@ -85,7 +88,7 @@ export function App() {
     return (
       <div className="app">
         <main className="screen">
-          <h1>Кинокубрик</h1>
+          <h1>{tr('Кинокубрик')}</h1>
           <ErrorBox error={err} retry={start} />
         </main>
       </div>
@@ -183,11 +186,11 @@ function TabBar({ tab }: { tab: Tab }) {
     </button>
   );
   return (
-    <nav className="tabbar" aria-label="Разделы">
+    <nav className="tabbar" aria-label={tr('Разделы')}>
       {TABS.slice(0, 2).map(item)}
       <button className="add" onClick={() => nav.quickLog()}>
         <span><Icon name="plus" /></span>
-        Записать
+        {tr('Записать')}
       </button>
       {TABS.slice(2).map(item)}
     </nav>

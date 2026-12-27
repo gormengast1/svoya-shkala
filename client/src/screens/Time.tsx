@@ -10,8 +10,9 @@ import { Grid } from '../ui/Grid.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { freeTime, Ruler } from '../ui/Ruler.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
+import { tr } from '../i18n.ts';
 
-const FROM = [['want', 'Хочу посмотреть'], ['again', 'Пересмотреть']] as const;
+const FROM = [['want', tr('Хочу посмотреть')], ['again', tr('Пересмотреть')]] as const;
 
 // «Сколько у тебя времени»: что успеешь досмотреть, самое длинное первым
 export function Time() {
@@ -38,18 +39,18 @@ export function Time() {
     <main className="screen">
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <div className="grow">
-          <h1 className="t16" style={{ fontFamily: 'inherit', fontWeight: 400, letterSpacing: 0 }}>Сколько у тебя времени?</h1>
+          <h1 className="t16" style={{ fontFamily: 'inherit', fontWeight: 400, letterSpacing: 0 }}>{tr('Сколько у тебя времени?')}</h1>
           <div className="t56">{span(min)}</div>
         </div>
-        <span className="m" aria-live="polite">{d.data && (fit.length ? films(fit.length) : 'Ничего')}</span>
+        <span className="m" aria-live="polite">{d.data && (fit.length ? films(fit.length) : tr('Ничего'))}</span>
       </div>
       <Ruler value={min} onChange={change} />
-      <Chips label="Откуда выбирать" value={from} options={FROM} onChange={setFrom} />
+      <Chips label={tr('Откуда выбирать')} value={from} options={FROM} onChange={setFrom} />
       {!d.data && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={3} />)}
       {d.data && !first && (
         <div className="card">
-          <h2>Фильм не успеть</h2>
-          <p className="note">{d.data.length ? `За ${span(min)} из этого списка ничего не досмотреть. Прибавь времени на линейке.` : 'Список пока пуст.'}</p>
+          <h2>{tr('Фильм не успеть')}</h2>
+          <p className="note">{d.data.length ? tr('За {0} из этого списка ничего не досмотреть. Прибавь времени на линейке.', span(min)) : tr('Список пока пуст.')}</p>
         </div>
       )}
       {first && (
@@ -57,22 +58,22 @@ export function Time() {
           <button className="top" onClick={() => nav.push({ name: 'film', id: first.id })}>
             <Poster title={first.title} path={first.poster} big w={96} />
             <span className="col grow" style={{ gap: 8 }}>
-              <span className="m">Закончится в {endAt(first.runtime!)}</span>
+              <span className="m">{tr('Закончится в {0}', endAt(first.runtime!))}</span>
               <span className="serif t20">{first.title}</span>
               {first.directors && <span className="note">{first.directors.join(', ')}</span>}
               <span className="note">{[first.year, span(first.runtime!)].filter(Boolean).join(' · ')}</span>
             </span>
           </button>
           <div className="btns">
-            <button className="btn btn-main" onClick={() => nav.log(first.id)}>Посмотрел</button>
-            <button className="btn" onClick={() => nav.push({ name: 'film', id: first.id })}>Подробнее</button>
+            <button className="btn btn-main" onClick={() => nav.log(first.id)}>{tr('Посмотрел')}</button>
+            <button className="btn" onClick={() => nav.push({ name: 'film', id: first.id })}>{tr('Подробнее')}</button>
           </div>
         </div>
       )}
       {rest.length > 0 && (
         <>
-          <Sec title="Ещё успеешь" />
-          <Grid items={rest} step={24} note={(w) => <span className="note">до {endAt(w.runtime!)}</span>} />
+          <Sec title={tr('Ещё успеешь')} />
+          <Grid items={rest} step={24} note={(w) => <span className="note">{tr('до {0}', endAt(w.runtime!))}</span>} />
         </>
       )}
     </main>

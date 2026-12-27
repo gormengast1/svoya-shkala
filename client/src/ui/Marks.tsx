@@ -2,6 +2,7 @@ import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { rating as fmt } from '../format.ts';
 import { haptic } from '../tg.ts';
 import { Icon } from './Icon.tsx';
+import { tr } from '../i18n.ts';
 
 const STAR = 'M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.800 3.100 1.100-6.500L2.600 9.500l6.500-.9z';
 
@@ -23,7 +24,7 @@ export function Marks({ rating, liked, rewatch, review, inCinema, size = 14 }: {
   rating: number | null; liked?: boolean; rewatch?: boolean; review?: boolean; inCinema?: boolean; size?: number;
 }) {
   if (rating == null && !liked && !rewatch && !review && !inCinema) return null;
-  const say = [rating != null && `оценка ${fmt(rating)}`, liked && 'нравится', rewatch && 'повтор', inCinema && 'в зале', review && 'есть рецензия'].filter(Boolean).join(', ');
+  const say = [rating != null && tr('оценка {0}', fmt(rating)), liked && tr('нравится'), rewatch && tr('повтор'), inCinema && tr('в зале'), review && tr('есть рецензия')].filter(Boolean).join(', ');
   return (
     <span className="marks" role="img" aria-label={say}>
       {rating != null && (
@@ -65,11 +66,11 @@ export function RateInput({ value, onChange }: { value: number | null; onChange:
       className="rate-in"
       role="slider"
       tabIndex={0}
-      aria-label="Оценка"
+      aria-label={tr('Оценка')}
       aria-valuemin={0}
       aria-valuemax={5}
       aria-valuenow={value ?? 0}
-      aria-valuetext={value == null ? 'без оценки' : fmt(value)}
+      aria-valuetext={value == null ? tr('без оценки') : fmt(value)}
       onKeyDown={key}
       onPointerDown={(e) => {
         drag.current = undefined;

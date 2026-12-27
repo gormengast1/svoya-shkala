@@ -34,7 +34,7 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
     const years = await db.execute<{ year: number; n: number; books: number }>(sql`
       select extract(year from e.watched_on)::int as year, count(*) filter (where w.kind <> 'book')::int as n, count(*) filter (where w.kind = 'book')::int as books
       from entries e join works w on w.id = e.work_id where e.user_id = ${userId} and e.watched_on is not null group by 1 order by 1 desc`);
-    return { favorites: await getFavorites(db, userId), counts: r.rows[0]!, years: years.rows };
+    return { favorites: await getFavorites(db, userId, req.lang), counts: r.rows[0]!, years: years.rows };
   });
 
   app.put('/me/favorites', async (req) => {
@@ -68,7 +68,7 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
       id: string; title: string; year: number | null; poster: string | null; rating2: number | null; liked: boolean; views: number;
       runtime: number | null; directors: string[] | null; total: number;
     }>(sql`
-      select w.id, coalesce(t.title, w.original_title) as title, w.year, w.poster_path as poster, s.rating2, s.liked, s.views, w.runtime_min as runtime, w.directors,
+      select w.id, ${shownTitle(req.lang, 'w')} as title, w.year, w.poster_path as poster, s.rating2, s.liked, s.views, w.runtime_min as runtime, w.directors,
         count(*) over ()::int as total
       from (
         select e.work_id, max(e.watched_on) as watched_on, max(e.created_at) as created_at, bool_or(e.liked) as liked, count(*)::int as views,
@@ -77,7 +77,6 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
         from entries e where e.user_id = ${userId} group by e.work_id
       ) s
       join works w on w.id = s.work_id and w.kind = 'film'
-      left join work_texts t on t.work_id = w.id and t.lang = 'ru'
       where true
         ${q.rating == null ? sql`` : sql`and s.rating2 = ${Math.round(q.rating * 2)}`}
         ${q.min == null ? sql`` : sql`and s.rating2 >= ${Math.round(q.min * 2)}`}
@@ -100,7 +99,7 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
     const LIMIT = 20;
     const rows = await db
       .select({
-        id: entries.id, workId: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: shownPoster(userId), watchedOn: entries.watchedOn,
+        id: entries.id, workId: works.id, kind: works.kind, title: shownTitle(req.lang), year: works.year, poster: shownPoster(userId), watchedOn: entries.watchedOn,
         rating2: entries.rating2, liked: entries.liked, body: reviews.body, spoiler: reviews.spoiler,
       })
       .from(reviews)

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
+import { tr } from '../i18n.ts';
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="col" style={{ gap: 16 }} role="status" aria-label="Загружаем">
+    <div className="col" style={{ gap: 16 }} role="status" aria-label={tr('Загружаем')}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="row">
           <div className="skel" style={{ width: 40, height: 60 }} />
@@ -18,7 +19,7 @@ export function Skeleton({ rows = 4 }: { rows?: number }) {
 
 export function GridSkeleton() {
   return (
-    <div className="grid" role="status" aria-label="Загружаем">
+    <div className="grid" role="status" aria-label={tr('Загружаем')}>
       {Array.from({ length: 12 }, (_, i) => <div key={i} className="skel" style={{ aspectRatio: '2/3' }} />)}
     </div>
   );
@@ -27,8 +28,8 @@ export function GridSkeleton() {
 export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
   return (
     <div className="box" role="alert">
-      <p>{error instanceof Error ? error.message : 'Что-то пошло не так'}</p>
-      {retry && <button className="btn" onClick={retry}>Ещё раз</button>}
+      <p>{error instanceof Error ? error.message : tr('Что-то пошло не так')}</p>
+      {retry && <button className="btn" onClick={retry}>{tr('Ещё раз')}</button>}
     </div>
   );
 }

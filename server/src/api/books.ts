@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { shownTitle } from '../services/titles.ts';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import type { Db } from '../db/client.ts';
@@ -109,11 +110,10 @@ export async function bookRoutes(app: FastifyInstance, { db, books, fault }: Dep
   app.get('/me/books', async (req) => {
     const userId = requireUser(req);
     const r = await db.execute<{ rating2: number | null }>(sql`
-      select w.id, coalesce(t.title, w.original_title) as title, w.year, w.directors, coalesce(u.custom_poster, w.poster_path) as poster,
+      select w.id, ${shownTitle(req.lang, 'w')} as title, w.year, w.directors, coalesce(u.custom_poster, w.poster_path) as poster,
         u.status, coalesce(u.progress, 0) as page, coalesce(u.pages, w.pages) as pages, l.rating2, coalesce(l.liked, false) as liked
       from user_works u
       join works w on w.id = u.work_id and w.kind = 'book'
-      left join work_texts t on t.work_id = w.id and t.lang = 'ru'
       left join lateral (
         select (array_agg(e.rating2 order by e.watched_on desc nulls last, e.created_at desc) filter (where e.rating2 is not null))[1] as rating2, bool_or(e.liked) as liked
         from entries e where e.user_id = u.user_id and e.work_id = w.id

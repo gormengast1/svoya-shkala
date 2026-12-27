@@ -4,10 +4,12 @@ import type { Db } from '../db/client.ts';
 import type { Jobs } from './queue.ts';
 import { directorsOf, type TmdbClient } from '../services/tmdb.ts';
 import type { MainBot, AdminBot } from '../bot/bots.ts';
-import { datingProfiles, entries, events, importRows, imports, reports, reviews, users, userWorks, works, workTexts } from '../db/schema.ts';
+import { datingProfiles, entries, events, importRows, imports, reports, reviews, users, userWorks, works } from '../db/schema.ts';
+import { BOT_TEXTS as T } from '../bot/texts.ts';
 import { bestMatch } from '../import/matching.ts';
 import type { ImportedFilm } from '../import/letterboxd.ts';
 import { placeFavorite } from '../services/favorites.ts';
+import { langOf, saveTexts, translateOne, untranslatedOf } from '../services/titles.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
 
 interface Ctx {
@@ -130,19 +132,16 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
     const status = left.length ? 'failed' : 'done';
     await db.update(imports).set({ status, matched }).where(eq(imports.id, imp.id));
     await recomputeScale(db, imp.userId, 'film');
-    const tg = await tgIdOf(imp.userId);
+    const u = await db.query.users.findFirst({ where: eq(users.id, imp.userId) });
+    if (!u?.tgId) return;
+    const lang = langOf(u.lang);
     const notFound = imp.total - matched - left.length;
-    if (tg && left.length) {
-      await bot.notify(tg, `Перенесли ${matched} из ${imp.total}. База фильмов сейчас не отвечает: пришли тот же файл позже, повторов не будет`, 'import').catch(quiet);
-    } else if (tg) {
-      await bot.notify(
-        tg,
-        notFound > 0
-          ? `Перенесли ${matched} из ${imp.total}. Ещё ${notFound} не нашли. Их можно найти поиском и записать руками`
-          : `Перенесли все ${matched}. Дневник на месте`,
-        'diary',
-      ).catch(quiet);
-    }
+    const text = left.length
+      ? T.importStuck[lang](matched, imp.total)
+      : notFound > 0
+        ? T.importPart[lang](matched, imp.total, notFound)
+        : T.importDone[lang](matched);
+    await bot.notify(u.tgId, text, left.length ? 'import' : 'diary', lang).catch(quiet);
   });
 
   jobs.work('import.apply-row', async ({ rowId }) => {
@@ -177,10 +176,18 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
         refreshedAt: new Date(),
       })
       .where(eq(works.id, w.id));
-    await db
-      .insert(workTexts)
-      .values({ workId: w.id, lang: 'ru', title: m.title, overview: m.overview ?? null, source: 'tmdb' })
-      .onConflictDoUpdate({ target: [workTexts.workId, workTexts.lang], set: { title: m.title, overview: m.overview ?? null } });
+    await saveTexts(db, w.id, m);
+  });
+
+  // Человек выбрал английский или узбекский: названия для фильмов, добавленных раньше
+  jobs.work('catalog.translate', async ({ userId }, { until }) => {
+    const ids = await untranslatedOf(db, str(userId));
+    let cut = false;
+    await inParallel(ids, IMPORT_PARALLEL, async (id) => {
+      if (Date.now() > until) cut = true;
+      else await translateOne(db, tmdb, id).catch((e) => console.warn('[translate]', id, e instanceof Error ? e.message : e));
+    });
+    if (cut) await jobs.send('catalog.translate', { userId });
   });
 
   // ── Показы: напоминания за сутки и за 2 часа, вечером — «Был на показе?» ──
@@ -266,7 +273,7 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       .join('\n');
     const { InputFile } = await import('grammy');
     await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(csv, 'utf8'), 'kinokubrik-diary.csv'), {
-      caption: 'Твой дневник. Формат похож на экспорт Letterboxd',
+      caption: T.exportFilms[langOf(u.lang)],
     });
     const shelf = await db.execute<{ id: string; title: string; author: string | null; year: number | null; status: string; page: number | null; pages: number | null }>(sql`
       select w.id, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, u.status, u.progress as page, coalesce(u.pages, w.pages) as pages
@@ -281,7 +288,7 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
           [q(b.title), q(b.author), b.year ?? '', q(SHELF[b.status] ?? b.status), b.page ?? '', b.pages ?? '', r?.watched_on ?? '', r?.rating2 == null ? '' : r.rating2 / 2, q(r?.review)].join(','));
       }))
       .join('\n');
-    await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(books, 'utf8'), 'kinokubrik-books.csv'), { caption: 'Твои книги' });
+    await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(books, 'utf8'), 'kinokubrik-books.csv'), { caption: T.exportBooks[langOf(u.lang)] });
   });
 
   jobs.work('faults.clean', () => dropOldFaults(db));

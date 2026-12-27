@@ -18,6 +18,7 @@ let dir: string;
 let server: http.Server;
 let telegram: http.Server;
 let answer = true;
+let blocked = false;
 
 const listen = (s: http.Server) => new Promise<number>((r) => s.listen(0, '127.0.0.1', () => r((s.address() as AddressInfo).port)));
 
@@ -29,6 +30,7 @@ before(async () => {
       const method = req.url!.split('/').pop()!;
       calls.push({ method, body });
       if (!answer) return res.writeHead(502).end('{"ok":false,"error_code":502,"description":"Bad Gateway"}');
+      if (blocked && method === 'sendMessage') return res.writeHead(403).end('{"ok":false,"error_code":403,"description":"Forbidden: bot was blocked by the user"}');
       const result = method === 'getMe' ? { id: 1, is_bot: true, first_name: 'К', username: 'k_bot' } : { message_id: 1, date: 1, chat: { id: 5, type: 'private' } };
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ ok: true, result }));
@@ -82,4 +84,11 @@ test('собранный сервер: бот отвечает на /start', { t
   calls.length = 0;
   assert.equal((await hook('/start')).status, 200);
   assert.ok(calls.find((c) => c.method === 'sendMessage')?.body.includes('https://x.uz/'));
+});
+
+test('собранный сервер: бота заблокировали, Telegram не должен повторять сообщение', { timeout: 20_000 }, async () => {
+  blocked = true;
+  calls.length = 0;
+  assert.equal((await hook('/start')).status, 200);
+  assert.ok(calls.some((c) => c.method === 'sendMessage'));
 });

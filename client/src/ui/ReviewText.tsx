@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { tr } from '../i18n.ts';
 
 // Экспорт Letterboxd хранит рецензии с разметкой: оставляем текст и переносы, теги выбрасываем.
 export function plain(html: string): string {
@@ -10,11 +11,11 @@ export function ReviewText({ body, spoiler }: { body: string; spoiler: boolean }
   const [open, setOpen] = useState(false);
   const text = plain(body);
   const long = text.length > 420;
-  if (spoiler && !open) return <button className="link" style={{ textAlign: 'left' }} onClick={() => setOpen(true)}>Есть спойлеры. Показать</button>;
+  if (spoiler && !open) return <button className="link" style={{ textAlign: 'left' }} onClick={() => setOpen(true)}>{tr('Есть спойлеры. Показать')}</button>;
   return (
     <div className="text">
       {long && !open ? `${text.slice(0, 360).replace(/\s+\S*$/, '')}…` : text}
-      {long && !open && <button className="link" style={{ display: 'block' }} onClick={() => setOpen(true)}>Читать дальше</button>}
+      {long && !open && <button className="link" style={{ display: 'block' }} onClick={() => setOpen(true)}>{tr('Читать дальше')}</button>}
     </div>
   );
 }

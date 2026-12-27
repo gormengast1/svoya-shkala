@@ -23,6 +23,7 @@ import { recapRoutes } from './api/recap.ts';
 import { bookRoutes } from './api/books.ts';
 import { faultRoutes } from './api/faults.ts';
 import { cleanMessage, cleanStack, type ReportFault } from './services/faults.ts';
+import { langOf, type Lang } from './services/titles.ts';
 import { limitRequests } from './limits.ts';
 
 export interface Deps {
@@ -38,6 +39,7 @@ export interface Deps {
 declare module 'fastify' {
   interface FastifyRequest {
     userId: string | null;
+    lang: Lang; // на каком языке названия и описания
   }
 }
 
@@ -63,7 +65,9 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   app.decorateRequest('userId', null);
+  app.decorateRequest('lang', 'ru');
   app.addHook('onRequest', async (req) => {
+    req.lang = langOf(req.headers['x-lang']);
     const h = req.headers.authorization;
     if (h?.startsWith('Bearer ')) {
       req.userId = readSession(h.slice(7), deps.config.SESSION_SECRET)?.uid ?? null;

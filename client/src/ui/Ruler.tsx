@@ -1,4 +1,5 @@
-import { span } from '../format.ts';
+import { dec, span } from '../format.ts';
+import { tr } from '../i18n.ts';
 
 const MAX = 180;
 const x = (m: number) => (m / MAX) * 350;
@@ -16,12 +17,12 @@ export function Ruler({ value, onChange }: { value: number; onChange?: (v: numbe
         <rect x={x(value) - 8} y={2.5} width={20} height={57} rx={10} fill="var(--surface)" stroke="var(--accent)" strokeWidth={5} />
         {onChange && [30, 60, 90, 120, 150, 180].map((m) => (
           <text key={m} x={m === MAX ? 354 : x(m) + 2} y={78} textAnchor={m === MAX ? 'end' : 'middle'}>
-            {m === 30 ? '30 мин' : `${String(m / 60).replace('.', ',')} ч`}
+            {m === 30 ? tr('30 мин') : m % 60 ? dec(m / 60) : tr('{0} ч', m / 60)}
           </text>
         ))}
       </svg>
       {onChange && (
-        <input type="range" min={15} max={MAX} step={5} value={value} aria-label="Свободное время" aria-valuetext={span(value)} onChange={(e) => onChange(Number(e.target.value))} />
+        <input type="range" min={15} max={MAX} step={5} value={value} aria-label={tr('Свободное время')} aria-valuetext={span(value)} onChange={(e) => onChange(Number(e.target.value))} />
       )}
     </span>
   );

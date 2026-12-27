@@ -64,7 +64,7 @@ export function createTmdb(token: string, fetchImpl: typeof fetch = fetch, pause
       candidates(await get<Found>('/search/movie', { query, year: year ?? undefined, language: lang })),
     trending: async (lang = 'ru-RU') => candidates(await get<Found>('/trending/movie/week', { language: lang })),
     movie: (id, lang = 'ru-RU') =>
-      get(`/movie/${id}`, { language: lang, append_to_response: 'credits,keywords,videos,watch/providers,release_dates' }),
+      get(`/movie/${id}`, { language: lang, append_to_response: 'credits,translations' }),
     tv: (id, lang = 'ru-RU') => get(`/tv/${id}`, { language: lang, append_to_response: 'credits,keywords,watch/providers' }),
     season: (tvId, season, lang = 'ru-RU') => get(`/tv/${tvId}/season/${season}`, { language: lang }),
   };

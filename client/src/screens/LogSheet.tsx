@@ -12,6 +12,7 @@ import { Poster } from '../ui/Poster.tsx';
 import { RateNote } from '../ui/RateNote.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { tr } from '../i18n.ts';
 
 // «Записать»: лист снизу. Дата, оценка, в зале, пересмотр, нравится, рецензия.
 // Главная кнопка — MainButton Telegram «Записать».
@@ -57,15 +58,15 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
       bump();
       onDone();
       const text = r.queued
-        ? 'Записано. Нет сети — отправим, когда появится'
+        ? tr('Записано. Нет сети — отправим, когда появится')
         : r.label
-          ? `Записано · ${r.label}`
-          : 'Записано';
+          ? tr('Записано · {0}', r.label)
+          : tr('Записано');
       toast({
         text,
         icon: r.queued ? 'offline' : 'check',
         action: {
-          text: 'Отменить',
+          text: tr('Отменить'),
           onClick: () => {
             void api.deleteEntry(r.id ?? clientId).then(bump);
           },
@@ -73,14 +74,14 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
       });
     } catch (e) {
       haptic.fail();
-      toast({ text: e instanceof Error ? e.message : 'Не получилось записать' });
+      toast({ text: e instanceof Error ? e.message : tr('Не получилось записать') });
       setSaving(false);
     }
   }
 
   useChrome({
     back: onClose,
-    main: c ? { text: value == null ? 'Записать без оценки' : `Записать · ${fmt(value)}`, onClick: save, progress: saving } : null,
+    main: c ? { text: value == null ? tr('Записать без оценки') : tr('Записать · {0}', fmt(value)), onClick: save, progress: saving } : null,
   });
 
   const yesterday = isoDate(new Date(Date.now() - 86_400_000));
@@ -91,7 +92,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
   return (
     <>
       <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" aria-label="Запись" role="dialog" aria-modal="true">
+      <section className="sheet" aria-label={tr('Запись')} role="dialog" aria-modal="true">
         {d.error && !c ? <ErrorBox error={d.error} retry={d.reload} /> : null}
         {!c && !d.error ? <Skeleton rows={2} /> : null}
         {c && (
@@ -102,21 +103,21 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
                 <h2>{c.title}</h2>
                 <span className="note">{[c.work.directors?.join(', '), c.work.year].filter(Boolean).join(', ')}</span>
               </div>
-              <button className="ib edge" aria-label="Закрыть" onClick={onClose}><Icon name="close" /></button>
+              <button className="ib edge" aria-label={tr('Закрыть')} onClick={onClose}><Icon name="close" /></button>
             </div>
 
-            <div className="chips wrap" role="group" aria-label={book ? 'Когда дочитал' : 'Когда'}>
-              <Chip on={date === today()} onClick={() => setDate(today())}>Сегодня</Chip>
-              <Chip on={date === yesterday} onClick={() => setDate(yesterday)}>Вчера</Chip>
+            <div className="chips wrap" role="group" aria-label={book ? tr('Когда дочитал') : tr('Когда')}>
+              <Chip on={date === today()} onClick={() => setDate(today())}>{tr('Сегодня')}</Chip>
+              <Chip on={date === yesterday} onClick={() => setDate(yesterday)}>{tr('Вчера')}</Chip>
               <label className="chip" aria-pressed={date !== today() && date !== yesterday}>
-                <span>{date !== today() && date !== yesterday ? fullDate(date) : 'Другой день'}</span>
+                <span>{date !== today() && date !== yesterday ? fullDate(date) : tr('Другой день')}</span>
                 <input
                   type="date"
                   value={date}
                   max={today()}
                   onClick={(e) => e.currentTarget.showPicker?.()}
                   onChange={(e) => e.target.value && setDate(e.target.value)}
-                  aria-label={book ? 'Когда дочитал' : 'Дата просмотра'}
+                  aria-label={book ? tr('Когда дочитал') : tr('Дата просмотра')}
                 />
               </label>
             </div>
@@ -129,15 +130,15 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
               <RateNote value={value} counts={c.my.scale} peers={peers.data} />
             </div>
 
-            <div className="chips wrap" role="group" aria-label="Отметки">
-              {flag(liked, setLiked, 'like', 'Нравится')}
-              {flag(isRewatch, setRewatch, 'rewatch', 'Повтор')}
-              {!book && flag(inCinema, setInCinema, 'ticket', 'В зале')}
+            <div className="chips wrap" role="group" aria-label={tr('Отметки')}>
+              {flag(liked, setLiked, 'like', tr('Нравится'))}
+              {flag(isRewatch, setRewatch, 'rewatch', tr('Повтор'))}
+              {!book && flag(inCinema, setInCinema, 'ticket', tr('В зале'))}
             </div>
 
-            <textarea className="fld" placeholder={book ? 'Пара слов о книге' : 'Пара слов о фильме'} aria-label="Рецензия" value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />
+            <textarea className="fld" placeholder={book ? tr('Пара слов о книге') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />
             {review.trim() && (
-              <div className="chips wrap"><Chip on={spoiler} onClick={() => setSpoiler(!spoiler)}>Есть спойлеры</Chip></div>
+              <div className="chips wrap"><Chip on={spoiler} onClick={() => setSpoiler(!spoiler)}>{tr('Есть спойлеры')}</Chip></div>
             )}
           </>
         )}

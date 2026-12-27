@@ -1,14 +1,15 @@
 import { num, rating as fmt } from '../format.ts';
+import { tr } from '../i18n.ts';
 
 // Свои оценки от 0,5 до 5. Столбик открывает фильмы с этой оценкой.
 export function Bars({ counts, onPick }: { counts: number[]; onPick: (r: number) => void }) {
   const max = Math.max(1, ...counts);
   return (
-    <div className="bars" role="group" aria-label="Твои оценки" style={{ height: 120 }}>
+    <div className="bars" role="group" aria-label={tr('Твои оценки')} style={{ height: 120 }}>
       {counts.map((n, i) => {
         const r = (i + 1) / 2;
         return (
-          <button key={r} type="button" data-on={n === max ? '' : undefined} aria-label={`Оценка ${fmt(r)}: ${num(n)}`} onClick={() => onPick(r)} disabled={n === 0}>
+          <button key={r} type="button" data-on={n === max ? '' : undefined} aria-label={tr('Оценка {0}: {1}', fmt(r), num(n))} onClick={() => onPick(r)} disabled={n === 0}>
             <i style={{ height: Math.round((n / max) * 88) }} />
             <span aria-hidden="true">{fmt(r)}</span>
           </button>

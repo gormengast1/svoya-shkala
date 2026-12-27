@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTick } from '../store.ts';
+import { tr } from '../i18n.ts';
 
 interface Page<T> { items: T[]; next: number | null; total?: number }
 
@@ -72,9 +73,9 @@ export function usePages<T>(load: (offset: number) => Promise<Page<T>>, deps: un
 
   const tail =
     s.next == null || !s.items ? null : s.error ? (
-      <button className="btn" onClick={() => void more()}>Не загрузилось. Ещё раз</button>
+      <button className="btn" onClick={() => void more()}>{tr('Не загрузилось. Ещё раз')}</button>
     ) : (
-      <div ref={end} className="note center" role="status">Загружаем ещё</div>
+      <div ref={end} className="note center" role="status">{tr('Загружаем ещё')}</div>
     );
   return { ...s, tail, reload: () => setAgain((n) => n + 1) };
 }

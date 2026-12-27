@@ -11,6 +11,7 @@ export const JOBS = [
   'import.run',
   'import.apply-row',
   'catalog.refresh',
+  'catalog.translate',
   'events.schedule-reminders',
   'events.remind',
   'events.after',

@@ -4,9 +4,10 @@ import { num, plural, rating as fmt } from '../format.ts';
 import { Icon } from './Icon.tsx';
 import { RateInput } from './Marks.tsx';
 import { RateNote } from './RateNote.tsx';
+import { tr } from '../i18n.ts';
 
 // Оценка на карточке: звёзды, «Нравится» и место этой оценки среди своих.
-export function RatingCard({ value, onChange, counts, peers, liked, onLike, empty = 'Твоя оценка' }: {
+export function RatingCard({ value, onChange, counts, peers, liked, onLike, empty = tr('Твоя оценка') }: {
   value: number | null;
   onChange: (v: number | null) => void;
   counts: number[];
@@ -18,10 +19,10 @@ export function RatingCard({ value, onChange, counts, peers, liked, onLike, empt
   const n = counts[value == null ? -1 : stepIndex(value)] ?? 0;
   const max = Math.max(1, ...counts);
   return (
-    <section className="card" aria-label="Твоя оценка">
+    <section className="card" aria-label={tr('Твоя оценка')}>
       <div className="row" style={{ margin: '-12px 0' }}>
-        <span className="note grow">{value == null ? empty : 'Твоя оценка'}</span>
-        <button className="ib edge" style={{ margin: '0 -12px 0 0' }} aria-label="Нравится" aria-pressed={liked} onClick={onLike}><Icon name="like" fill={liked} /></button>
+        <span className="note grow">{value == null ? empty : tr('Твоя оценка')}</span>
+        <button className="ib edge" style={{ margin: '0 -12px 0 0' }} aria-label={tr('Нравится')} aria-pressed={liked} onClick={onLike}><Icon name="like" fill={liked} /></button>
       </div>
       <div className="rate">
         <RateInput value={value} onChange={onChange} />
@@ -35,8 +36,8 @@ export function RatingCard({ value, onChange, counts, peers, liked, onLike, empt
           </div>
           <span className="note">
             {value == null
-              ? `Всего твоих оценок: ${num(total(counts))}`
-              : `Такую оценку ты ставил ${num(n)} ${plural(n, 'раз', 'раза', 'раз')} из ${num(total(counts))}`}
+              ? tr('Всего твоих оценок: {0}', num(total(counts)))
+              : tr('Такую оценку ты ставил {0} {1} из {2}', num(n), plural(n, 'раз', 'раза', 'раз'), num(total(counts)))}
           </span>
         </>
       )}

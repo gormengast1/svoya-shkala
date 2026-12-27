@@ -3,16 +3,18 @@ import { z } from 'zod';
 import { and, arrayOverlaps, desc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
-import { entries, reviews, users, userWorks, works, workTexts } from '../db/schema.ts';
+import { entries, reviews, userWorks, works, workTexts } from '../db/schema.ts';
 import { fromRating2, getScale, type ScaleKind } from '../services/scaleStore.ts';
 import { lastRated } from '../services/lastRated.ts';
 import { bookSources } from '../services/books.ts';
 import { shownPoster } from '../services/covers.ts';
 import { readingOf, visibleTo } from './books.ts';
-import { shownTitle } from '../services/titles.ts';
+import { saveTexts, shownText, shownTitle, translateOne, type Lang } from '../services/titles.ts';
 import { directorsOf } from '../services/tmdb.ts';
 import { peersByStep } from '../domain/peers.ts';
 import { percentile, percentileLabel, scaleState } from '../domain/scale.ts';
+
+const TMDB_LANG: Record<Lang, string> = { ru: 'ru-RU', uz: 'ru-RU', en: 'en-US' }; // узбекских названий мало, ищем русские
 
 export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
   // Поиск: сначала наш каталог, потом TMDB (фильмы, которых у нас ещё нет).
@@ -21,7 +23,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const q = z.object({ q: z.string().min(1).max(200), kind: z.enum(['film', 'series', 'book']).optional() }).parse(req.query);
     const like = `%${q.q}%`;
     const local = await db
-      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: shownPoster(userId), directors: works.directors })
+      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: shownTitle(req.lang), year: works.year, poster: shownPoster(userId), directors: works.directors })
       .from(works)
       .leftJoin(workTexts, eq(workTexts.workId, works.id))
       .where(and(visibleTo(userId), or(ilike(works.originalTitle, like), ilike(workTexts.title, like), q.kind === 'book' ? sql`array_to_string(${works.directors}, ' ') ilike ${like}` : undefined), q.kind ? eq(works.kind, q.kind) : undefined))
@@ -30,7 +32,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     let external: { tmdbId: number; title: string; year: number | null; poster: string | null }[] = [];
     if (local.length < 5 && (!q.kind || q.kind === 'film')) {
       try {
-        external = (await tmdb.searchMovie(q.q)).slice(0, 10).map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year, poster: c.posterPath ?? null }));
+        external = (await tmdb.searchMovie(q.q, null, TMDB_LANG[req.lang])).slice(0, 10).map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year, poster: c.posterPath ?? null }));
       } catch (e) {
         req.log.warn(e, 'TMDB недоступен — показываем только наш каталог');
       }
@@ -38,14 +40,16 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     return { local, external };
   });
 
-  // «Популярно на неделе»: список один на всех, у TMDB спрашиваем раз в шесть часов.
-  let popular: { at: number; items: { tmdbId: number; title: string; year: number | null; poster: string | null }[] } | null = null;
+  // «Популярно на неделе»: список один на всех с тем же языком, у TMDB спрашиваем раз в шесть часов.
+  const kept = new Map<Lang, { at: number; items: { tmdbId: number; title: string; year: number | null; poster: string | null }[] }>();
   app.get('/popular', async (req) => {
     requireUser(req);
+    let popular = kept.get(req.lang);
     if (!popular || Date.now() - popular.at > 6 * 3600_000) {
       try {
-        const found = await tmdb.trending();
+        const found = await tmdb.trending(TMDB_LANG[req.lang]);
         popular = { at: Date.now(), items: found.filter((c) => c.posterPath).map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year, poster: c.posterPath ?? null })) };
+        kept.set(req.lang, popular);
       } catch (e) {
         req.log.warn(e, 'TMDB недоступен: показываем прошлый список');
       }
@@ -84,7 +88,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
       .onConflictDoNothing()
       .returning({ id: works.id });
     const id = w?.id ?? (await db.query.works.findFirst({ where: and(eq(works.kind, 'film'), eq(works.tmdbId, tmdbId)) }))!.id;
-    await db.insert(workTexts).values({ workId: id, lang: 'ru', title: m.title, overview: m.overview ?? null, source: 'tmdb' }).onConflictDoNothing();
+    await saveTexts(db, id, m);
     return { id };
   });
 
@@ -94,10 +98,15 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const work = await db.query.works.findFirst({ where: and(eq(works.id, id), visibleTo(userId)) });
     if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
-    const me = await db.query.users.findFirst({ where: eq(users.id, userId) });
-    const lang = me?.lang.startsWith('uz') ? me.lang : (me?.lang ?? 'ru');
-    const texts = await db.select().from(workTexts).where(eq(workTexts.workId, id));
-    const text = texts.find((t) => t.lang === lang) ?? texts.find((t) => t.lang === 'ru') ?? null;
+    const readTexts = () => db.select().from(workTexts).where(eq(workTexts.workId, id));
+    let texts = await readTexts();
+    if (req.lang !== 'ru' && work.tmdbId && work.kind === 'film' && !texts.some((t) => t.lang === 'en')) {
+      // не дождались: покажем что есть, перевод допишется к следующему разу
+      const asked = translateOne(db, tmdb, id).catch((e) => req.log.warn(e, 'Перевод карточки не пришёл'));
+      await Promise.race([asked, new Promise((r) => setTimeout(r, 4_000))]);
+      texts = await readTexts();
+    }
+    const text = shownText(texts, req.lang, work.originalTitle);
 
     const rows = await db
       .select({ e: entries, review: reviews.body, spoiler: reviews.spoiler })
@@ -124,7 +133,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const more = work.directors?.length
       ? await db
           .select({
-            id: works.id, title: shownTitle, year: works.year, poster: shownPoster(userId),
+            id: works.id, title: shownTitle(req.lang), year: works.year, poster: shownPoster(userId),
             rating2: sql<number | null>`(select e.rating2 from entries e where e.work_id = works.id and e.user_id = ${userId}
               and e.rating2 is not null and e.unfinished_at_min is null
               order by e.watched_on desc nulls last, e.created_at desc limit 1)`,
@@ -142,9 +151,10 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
       reading: reading && { status: reading.status, page: reading.page, pages: reading.pages ?? work.pages, ownCover: !!reading.cover, week: reading.week },
       sources: bookSources(work),
       want: status?.status === 'want',
-      title: text?.title ?? work.originalTitle,
-      overview: text?.overview ?? null,
-      overviewByAi: text?.source === 'ai',
+      title: text.title,
+      overview: text.overview,
+      overviewByAi: text.byAi,
+      overviewLang: work.kind === 'film' ? text.overviewLang : null,
       my: {
         rating,
         percentile: p,
@@ -167,6 +177,6 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const work = await db.query.works.findFirst({ where: eq(works.id, id) });
     if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
-    return { steps: peersByStep(work, await lastRated(db, userId, work.kind === 'book' ? 'book' : 'film')) };
+    return { steps: peersByStep(work, await lastRated(db, userId, work.kind === 'book' ? 'book' : 'film', req.lang)) };
   });
 }

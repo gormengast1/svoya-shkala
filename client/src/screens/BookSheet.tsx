@@ -9,6 +9,7 @@ import type { IconName } from '../icons-data.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { say } from './history.tsx';
+import { tr } from '../i18n.ts';
 
 // «…» на карточке книги: полки, своё фото обложки, число страниц.
 export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose: () => void }) {
@@ -27,7 +28,7 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
       onClose();
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, 'Не получилось') });
+      toast({ text: say(e, tr('Не получилось')) });
       setBusy(false);
     }
     bump();
@@ -48,27 +49,27 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
       <section className="sheet" role="dialog" aria-modal="true" aria-label={c.title}>
         <h2>{c.title}</h2>
         <div className="list">
-          {r.status === 'done' && item('rewatch', 'Перечитать', () => void act(() => api.setBook(id, { status: 'in_progress', page: 0 }), 'Читаешь заново'))}
-          {open && item('book', r.pages ? 'Страница и число страниц' : 'Указать число страниц', () => (onClose(), nav.page(id)))}
-          {r.status === 'in_progress' && item('clock', 'Отложить на время', move('paused', 'Отложили'))}
-          {open && r.status !== 'dropped' && item('close', 'Бросил', move('dropped', 'Отметили, что бросил'))}
+          {r.status === 'done' && item('rewatch', tr('Перечитать'), () => void act(() => api.setBook(id, { status: 'in_progress', page: 0 }), tr('Читаешь заново')))}
+          {open && item('book', r.pages ? tr('Страница и число страниц') : tr('Указать число страниц'), () => (onClose(), nav.page(id)))}
+          {r.status === 'in_progress' && item('clock', tr('Отложить на время'), move('paused', tr('Отложили')))}
+          {open && r.status !== 'dropped' && item('close', tr('Бросил'), move('dropped', tr('Отметили, что бросил')))}
           <label className={busy ? 'off' : undefined}>
             <Icon name="upload" />
-            <span className="grow t16">{r.ownCover ? 'Заменить своё фото обложки' : 'Поставить своё фото обложки'}</span>
+            <span className="grow t16">{r.ownCover ? tr('Заменить своё фото обложки') : tr('Поставить своё фото обложки')}</span>
             <input
               type="file"
               accept="image/*"
               className="over"
               disabled={busy}
-              aria-label="Фото обложки"
+              aria-label={tr('Фото обложки')}
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void act(async () => api.setCover(id, await shrink(f)), 'Обложка поменялась');
+                if (f) void act(async () => api.setCover(id, await shrink(f)), tr('Обложка поменялась'));
               }}
             />
           </label>
-          {r.ownCover && item('rewatch', 'Вернуть прежнюю обложку', () => void act(() => api.dropCover(id), 'Вернули прежнюю обложку'))}
-          {open && item('trash', 'Убрать из библиотеки', () => void act(() => api.removeBook(id), 'Убрали из библиотеки'))}
+          {r.ownCover && item('rewatch', tr('Вернуть прежнюю обложку'), () => void act(() => api.dropCover(id), tr('Вернули прежнюю обложку')))}
+          {open && item('trash', tr('Убрать из библиотеки'), () => void act(() => api.removeBook(id), tr('Убрали из библиотеки')))}
         </div>
       </section>
     </>

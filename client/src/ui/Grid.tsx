@@ -3,6 +3,7 @@ import type { WorkLite } from '../api/index.ts';
 import { useNav } from '../nav.tsx';
 import { Marks } from './Marks.tsx';
 import { Poster } from './Poster.tsx';
+import { titleLang } from '../i18n.ts';
 
 export type Tile = WorkLite & { rating?: number | null; liked?: boolean };
 
@@ -11,7 +12,7 @@ export function FilmTile({ w, bare = false, children }: { w: Tile; bare?: boolea
   return (
     <button type="button" className="tile" aria-label={bare ? w.title : undefined} onClick={() => nav.push({ name: 'film', id: w.id })}>
       <Poster title={w.title} path={w.poster} big />
-      {!bare && <b lang="ru">{w.title}</b>}
+      {!bare && <b lang={titleLang}>{w.title}</b>}
       {children ?? <Marks rating={w.rating ?? null} liked={w.liked} size={12} />}
     </button>
   );

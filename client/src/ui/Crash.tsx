@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
 import { report } from '../report.ts';
+import { tr } from '../i18n.ts';
 
 // Если экран упал, человек видит, что делать, а не пустоту.
 export class Crash extends Component<{ children: ReactNode }, { broken: boolean }> {
@@ -18,11 +19,11 @@ export class Crash extends Component<{ children: ReactNode }, { broken: boolean 
     return (
       <div className="app">
         <main className="screen">
-          <h1>Кинокубрик</h1>
+          <h1>{tr('Кинокубрик')}</h1>
           <div className="box" role="alert">
-            <h2>Экран не открылся</h2>
-            <p>Записи на месте. Сведения о сбое уйдут автору</p>
-            <button className="btn" onClick={() => location.reload()}>Открыть заново</button>
+            <h2>{tr('Экран не открылся')}</h2>
+            <p>{tr('Записи на месте. Сведения о сбое уйдут автору')}</p>
+            <button className="btn" onClick={() => location.reload()}>{tr('Открыть заново')}</button>
           </div>
         </main>
       </div>

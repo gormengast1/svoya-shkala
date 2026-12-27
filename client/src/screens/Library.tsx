@@ -7,13 +7,14 @@ import { BookTile, Progress } from '../ui/BookBits.tsx';
 import { Marks } from '../ui/Marks.tsx';
 import { Empty, ErrorBox, GridSkeleton } from '../ui/States.tsx';
 import { useShelf } from './Books.tsx';
+import { tr } from '../i18n.ts';
 
 export const SHELVES: (readonly [Shelf, string])[] = [
-  ['in_progress', 'Читаю'],
-  ['want', 'Хочу прочитать'],
-  ['done', 'Прочитал'],
-  ['paused', 'Отложил'],
-  ['dropped', 'Бросил'],
+  ['in_progress', tr('Читаю')],
+  ['want', tr('Хочу прочитать')],
+  ['done', tr('Прочитал')],
+  ['paused', tr('Отложил')],
+  ['dropped', tr('Бросил')],
 ];
 
 const STEP = 60;
@@ -30,19 +31,19 @@ export function Library({ shelf }: { shelf?: Shelf }) {
 
   return (
     <main className="screen">
-      <h1>Библиотека</h1>
+      <h1>{tr('Библиотека')}</h1>
       {!d.data && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <GridSkeleton />)}
       {d.data && (
         <Chips
-          label="Полка"
+          label={tr('Полка')}
           value={on}
-          options={[['all', `Все ${all.length}`] as const, ...SHELVES.filter(([s]) => s === on || count(s) > 0).map(([s, text]) => [s, `${text} ${count(s)}`] as const)]}
+          options={[['all', tr('Все {0}', all.length)] as const, ...SHELVES.filter(([s]) => s === on || count(s) > 0).map(([s, text]) => [s, `${text} ${count(s)}`] as const)]}
           onChange={(v) => (setOn(v), setN(STEP))}
         />
       )}
       {d.data && shown.length === 0 && (
-        <Empty title="Здесь пусто">
-          <button className="btn" onClick={() => nav.push({ name: 'search', kind: 'book' })}>Найти книгу</button>
+        <Empty title={tr('Здесь пусто')}>
+          <button className="btn" onClick={() => nav.push({ name: 'search', kind: 'book' })}>{tr('Найти книгу')}</button>
         </Empty>
       )}
       <div className="grid">
@@ -52,7 +53,7 @@ export function Library({ shelf }: { shelf?: Shelf }) {
           </BookTile>
         ))}
       </div>
-      {n < shown.length && <button className="btn" onClick={() => setN(n + STEP)}>Показать ещё</button>}
+      {n < shown.length && <button className="btn" onClick={() => setN(n + STEP)}>{tr('Показать ещё')}</button>}
     </main>
   );
 }

@@ -1,4 +1,4 @@
-import { webhookCallback } from 'grammy';
+import { webhookCallback, type Bot } from 'grammy';
 import { buildApp } from './app.ts';
 import { createAdminBot, createMainBot } from './bot/bots.ts';
 import type { Config } from './config.ts';
@@ -28,8 +28,16 @@ export async function createKinokubrik(config: Config) {
   registerHandlers({ db, jobs, tmdb, bot, admin });
 
   const app = await buildApp({ config, db, ai, tmdb, books: createBooks(config.GOOGLE_BOOKS_KEY), jobs, fault });
-  const secret = { secretToken: config.WEBHOOK_SECRET };
-  app.post('/tg/webhook', webhookCallback(bot.bot, 'fastify', secret));
-  if (admin) app.post('/tg/admin-webhook', webhookCallback(admin.bot, 'fastify', secret));
+  const hook = (path: string, b: Bot) => {
+    const handle = webhookCallback(b, 'fastify', { secretToken: config.WEBHOOK_SECRET });
+    app.post(path, async (req, reply) => {
+      // Знакомство с Telegram grammy повторяет без конца. Не вышло за 10 секунд: отвечаем
+      // ошибкой, её видно в /faults, а сообщение Telegram пришлёт ещё раз.
+      if (!b.isInited()) await b.init(AbortSignal.timeout(10_000) as never);
+      return handle(req, reply);
+    });
+  };
+  hook('/tg/webhook', bot.bot);
+  if (admin) hook('/tg/admin-webhook', admin.bot);
   return { app, jobs, pool };
 }

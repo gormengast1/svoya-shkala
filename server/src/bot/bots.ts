@@ -6,9 +6,12 @@ import { auditLog, datingProfiles, reports } from '../db/schema.ts';
 import { faultsText } from '../services/faults.ts';
 import { getStats, statsText } from '../services/stats.ts';
 
+// По умолчанию grammy ждёт ответа 500 секунд, функция на Vercel живёт 300
+const CLIENT = { client: { timeoutSeconds: 20 } };
+
 // Основной бот: вход в Mini App, уведомления со ссылками startapp, приём файлов импорта.
 export function createMainBot(config: Config, db: Db) {
-  const bot = new Bot(config.BOT_TOKEN);
+  const bot = new Bot(config.BOT_TOKEN, CLIENT);
   const open = (startParam?: string) =>
     new InlineKeyboard().webApp('Открыть', startParam ? `${config.MINI_APP_URL}?startapp=${startParam}` : config.MINI_APP_URL);
 
@@ -53,7 +56,7 @@ export function createMainBot(config: Config, db: Db) {
 
 // Админ-бот: модерация анкет и жалоб. Отвечает только владельцу (ADMIN_TG_ID).
 export function createAdminBot(token: string, adminTgId: number, db: Db) {
-  const bot = new Bot(token);
+  const bot = new Bot(token, CLIENT);
   bot.use(async (ctx, next) => {
     if (ctx.from?.id !== adminTgId) return;
     await next();

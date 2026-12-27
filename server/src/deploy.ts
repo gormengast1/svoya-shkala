@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile, cp } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
 import { setupBots } from './bot/setup.ts';
+import { bundle } from './bundle.ts';
 import { loadConfig } from './config.ts';
 import { migrateDb } from './db/migrate.ts';
 
@@ -14,16 +14,7 @@ const fn = `${out}/functions/api.func`;
 await rm(out, { recursive: true, force: true });
 await mkdir(fn, { recursive: true });
 await cp(`${root}client/dist`, `${out}/static`, { recursive: true, filter: (f) => !f.endsWith('.map') });
-await build({
-  entryPoints: [`${root}server/src/vercel.ts`],
-  outfile: `${fn}/index.js`,
-  bundle: true,
-  platform: 'node',
-  target: 'node22',
-  format: 'cjs',
-  external: ['pg-native'],
-  footer: { js: 'module.exports = module.exports.default;' },
-});
+await bundle(`${fn}/index.js`);
 await writeFile(`${fn}/package.json`, '{"type":"commonjs"}');
 await writeFile(
   `${fn}/.vc-config.json`,

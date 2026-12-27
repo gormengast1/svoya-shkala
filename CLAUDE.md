@@ -65,6 +65,7 @@ cd client && npm run typecheck && npm test && npm run build
 
 ## Грабли
 
+- Сборка для Vercel ведёт себя не так, как исходники: без `keepNames` esbuild переименовал `AbortSignal`, и бот молчал с запуска. Собранный файл проверяет `server/test/bundle.test.ts`.
 - Drizzle в подзапросе к одной таблице пишет `${works.id}` как голое `"id"`, и PostgreSQL берёт `entries.id`. В таких местах писать `works.id` текстом.
 - Node запускает TypeScript без сборки: импорты с `.ts`, без `enum` и без параметров-свойств в конструкторе.
 - TMDB иногда отвечает 429 и 5xx. Все запросы идут через повторы в `services/tmdb.ts`; одна ошибка не должна ронять весь перенос.

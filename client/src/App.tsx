@@ -19,7 +19,8 @@ import { Films } from './screens/Films.tsx';
 import { Reviews } from './screens/Reviews.tsx';
 import { Want } from './screens/Want.tsx';
 import { Import } from './screens/Import.tsx';
-import { Recap } from './screens/Recap.tsx';
+import { Recap, YearFilms } from './screens/Recap.tsx';
+import { YearPicture } from './screens/YearPicture.tsx';
 import { Books } from './screens/Books.tsx';
 import { Book } from './screens/Book.tsx';
 import { Library } from './screens/Library.tsx';
@@ -168,6 +169,10 @@ function Screen({ route }: { route: Route }) {
       return <Settings />;
     case 'recap':
       return <Recap year={route.year} />;
+    case 'yearFilms':
+      return <YearFilms title={route.title} items={route.items} />;
+    case 'yearPicture':
+      return <YearPicture recap={route.recap} />;
     case 'import':
       return <Import />;
     case 'quick':

@@ -1,6 +1,8 @@
 import { countsFrom, mean, percentile, percentileLabel, scaleState } from '@domain/scale.ts';
 import { buildRecap } from '@domain/recap.ts';
 import { peersByStep } from '@domain/peers.ts';
+import { today } from '../format.ts';
+import { lang } from '../i18n.ts';
 import type { Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
 
 // Демо без сервера: открывается в браузере и вне Telegram. Данные выдуманные,
@@ -17,6 +19,10 @@ interface Film {
   overview: string;
   directors?: string[];
   poster?: string | null;
+  actors?: string[];
+  keywords?: string[];
+  vote?: number;
+  votes?: number;
 }
 
 const F = (id: string, title: string, original: string, year: number, runtime: number, genres: string[], countries: string[], overview = ''): Film => ({
@@ -203,7 +209,7 @@ export function createDemoApi(): Api {
 
   return {
     demo: true,
-    login: () => wait({ me: { id: 'demo', name: 'Гость', lang: 'ru' }, startParam: custom?.start ?? null }),
+    login: () => wait({ me: { id: 'demo', name: 'Гость', lang }, startParam: custom?.start ?? null }),
 
     diary({ year, limit }) {
       const all = sorted().filter((e) => e.watchedOn && (!year || e.watchedOn.startsWith(`${year}-`)));
@@ -369,17 +375,20 @@ export function createDemoApi(): Api {
       return wait(
         buildRecap(
           year,
-          st.entries.filter((e) => e.watchedOn).map((e) => {
+          st.entries.map((e) => {
             const f = byId.get(e.workId)!;
             return {
-              workId: f.id, title: f.title, poster: f.poster ?? null, watchedOn: e.watchedOn, rating: e.rating, rewatch: e.rewatch, liked: e.liked,
+              workId: f.id, title: f.title, poster: f.poster ?? null, watchedOn: e.watchedOn || null, rating: e.rating, rewatch: e.rewatch, liked: e.liked,
               inCinema: e.inCinema, runtimeMin: f.runtime, genres: f.genres, countries: f.countries, released: f.year,
+              directors: directors(f), actors: f.actors ?? null, keywords: f.keywords ?? [], vote: f.vote ?? null, votes: f.votes ?? null,
             };
           }),
+          today(),
         ),
       );
     },
 
+    sendYearPicture: () => Promise.reject(new Error('Картинку присылает бот: в демо его нет')),
     importFile: () => Promise.reject(new Error('Импорт работает только в Telegram: в демо нет сервера')),
     setLang: () => wait(undefined),
     exportData: () => Promise.reject(new Error('Файл с данными приходит в бот: в демо его нет')),

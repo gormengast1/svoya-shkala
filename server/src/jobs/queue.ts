@@ -12,6 +12,7 @@ export const JOBS = [
   'import.apply-row',
   'catalog.refresh',
   'catalog.translate',
+  'catalog.year',
   'events.schedule-reminders',
   'events.remind',
   'events.after',

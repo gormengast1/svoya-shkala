@@ -20,6 +20,9 @@ export function plural(n: number, one: string, few: string, many: string) {
 const MONTHS = [tr('января'), tr('февраля'), tr('марта'), tr('апреля'), tr('мая'), tr('июня'), tr('июля'), tr('августа'), tr('сентября'), tr('октября'), tr('ноября'), tr('декабря')];
 export const MONTHS_NOM = [tr('Январь'), tr('Февраль'), tr('Март'), tr('Апрель'), tr('Май'), tr('Июнь'), tr('Июль'), tr('Август'), tr('Сентябрь'), tr('Октябрь'), tr('Ноябрь'), tr('Декабрь')];
 
+// «янв», «Jan»; у узбеков июнь и июль различает только четвёртая буква
+export const monthShort = (m: number) => (lang === 'en' ? MONTHS_NOM[m]!.slice(0, 3) : MONTHS_NOM[m]!.slice(0, lang === 'uz' ? 4 : 3).toLowerCase());
+
 export const today = () => isoDate(new Date());
 export const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -50,7 +53,15 @@ const COUNTRY: Record<string, string> = {
   NO: tr('Норвегия'), SE: tr('Швеция'), DK: tr('Дания'), FI: tr('Финляндия'), PL: tr('Польша'), HU: tr('Венгрия'), BE: tr('Бельгия'), IE: tr('Ирландия'), LV: tr('Латвия'),
   CA: tr('Канада'), AU: tr('Австралия'), TR: tr('Турция'), AR: tr('Аргентина'), KZ: tr('Казахстан'), GE: tr('Грузия'), AM: tr('Армения'), UA: tr('Украина'),
 };
-export const country = (c: string) => COUNTRY[c] ?? c;
+// Стран больше, чем в списке: остальные называет сам телефон
+const names = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames([lang], { type: 'region', fallback: 'none' }) : null;
+export function country(c: string): string {
+  try {
+    return COUNTRY[c] ?? names?.of(c) ?? c;
+  } catch {
+    return c;
+  }
+}
 
 // Жанры приходят от TMDB русскими словами. Незнакомый показываем как есть.
 export const genre = (g: string) => tr(`g:${g.toLowerCase()}`).replace(/^g:/, '');

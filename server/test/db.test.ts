@@ -208,7 +208,7 @@ test('вход открыт всем: чужие записи не видны и
   const [imp] = await db.insert(imports).values({ userId: a.id, source: 'letterboxd', status: 'done' }).returning();
 
   // всё, что отдаёт второму человеку сервер, не должно упоминать чужой фильм
-  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/recap?year=2026', '/me/scale']) {
+  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/year?year=2026', '/me/scale']) {
     const r = await b.call('GET', path);
     assert.equal(r.statusCode, 200, path);
     assert.doesNotMatch(r.body, /Чужое|Личное/, path);
@@ -304,7 +304,7 @@ test('книги: полка, страницы, дочитал и отменил
   assert.deepEqual((await call(a!.id, 'GET', '/me/books')).json().items.map((x: { status: string; rating: number }) => [x.status, x.rating]), [['done', 4.5]]);
   // книга не попадает в фильмы: счётчики, итоги и шкала у них свои
   assert.equal((await call(a!.id, 'GET', '/me/films')).json().total, 0);
-  assert.equal((await call(a!.id, 'GET', '/me/recap?year=2026')).json().films, 0);
+  assert.equal((await call(a!.id, 'GET', '/me/year?year=2026')).json().films, 0);
   assert.equal((await call(a!.id, 'GET', '/me/scale')).json().state.total, 0);
   const p = (await call(a!.id, 'GET', '/me/profile')).json();
   assert.deepEqual([p.counts.films, p.counts.books, p.counts.want, p.years], [0, 1, 0, [{ year: 2026, n: 0, books: 1 }]]);
@@ -343,4 +343,66 @@ test('книги: полка, страницы, дочитал и отменил
   // удаление человека забирает и его книги
   await db.delete(users).where(eq(users.id, a!.id));
   assert.equal(await db.$count(works, eq(works.id, own)), 0);
+});
+
+test('итоги года: подробности догружаются, картинка уходит только хозяину', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const jobs = createJobs(db);
+  const asked: number[] = [];
+  const tmdb = {
+    movie: async (id: number) => {
+      asked.push(id);
+      if (id === 900404) throw new Error('TMDB 404 на /movie/900404');
+      return {
+        title: 'Русское', runtime: 90, vote_average: 7.4, vote_count: 321, credits: { cast: [{ name: 'Актриса' }], crew: [{ job: 'Director', name: 'Режиссёр' }] },
+        keywords: { keywords: [{ name: 'loneliness' }] }, translations: { translations: [{ iso_639_1: 'en', data: { title: 'English' } }] },
+      };
+    },
+  } as unknown as TmdbClient;
+  registerHandlers({ db, jobs, tmdb, admin: null, bot: {} as never });
+  const sent: number[] = [];
+  let on = true;
+  const app = await buildApp({
+    config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs, tmdb, books: {} as never, ai: {} as never,
+    sendPicture: async (id) => (on && sent.push(id), on),
+  });
+  t.after(() => app.close());
+  const [u] = await db.insert(users).values([{ tgId: 9101, name: 'Я' }]).returning();
+  const headers = { authorization: `Bearer ${issueSession(u!.id, SECRET)}` };
+  const films = await db.insert(works).values([
+    { kind: 'film' as const, tmdbId: 900001, originalTitle: 'One', year: 2020 },
+    { kind: 'film' as const, tmdbId: 900404, originalTitle: 'Gone', year: 1990 },
+    { kind: 'film' as const, tmdbId: 900003, originalTitle: 'Old', year: 1950 },
+  ]).returning();
+  await db.insert(entries).values([
+    { userId: u!.id, workId: films[0]!.id, watchedOn: '2026-02-01', rating2: 9 },
+    { userId: u!.id, workId: films[1]!.id, watchedOn: '2026-02-02', rating2: 4 },
+    { userId: u!.id, workId: films[2]!.id, watchedOn: '2025-02-02', rating2: 4 },
+    { userId: u!.id, workId: films[2]!.id, watchedOn: '2026-02-03', unfinishedAtMin: 10 },
+  ]);
+  const get = async (lang = 'ru') => (await app.inject({ url: '/v1/me/year?year=2026&today=2026-12-27', headers: { ...headers, 'x-lang': lang } })).json();
+
+  assert.deepEqual([(await get()).waiting, (await get()).films], [2, 2]);
+  await jobs.run(5000);
+  assert.deepEqual(asked.filter((x) => x > 900000).sort(), [900001, 900404]); // прошлый год не трогаем, одна задача на два открытия
+  const r = await get('en');
+  assert.equal(r.waiting, 0);
+  assert.equal(r.works[films[0]!.id].title, 'English');
+  assert.deepEqual(r.above, [{ id: films[0]!.id, mine: 4.5, all: 3.7 }]);
+  assert.deepEqual(r.past, { films: 1, whole: false });
+
+  const send = (bytes: number[]) => {
+    const body = new FormData();
+    body.append('file', new Blob([Buffer.from(bytes)], { type: 'image/jpeg' }), 'y.jpg');
+    const q = new Request('http://x', { method: 'POST', body });
+    return q.arrayBuffer().then((b) => app.inject({ method: 'POST', url: '/v1/me/year/picture', headers: { ...headers, 'content-type': q.headers.get('content-type')! }, payload: Buffer.from(b) }));
+  };
+  assert.equal((await send([0xff, 0xd8, 0xff, 1])).statusCode, 200);
+  assert.deepEqual(sent, [9101]);
+  assert.equal((await send([1, 2, 3])).statusCode, 400);
+  on = false;
+  assert.equal((await send([0xff, 0xd8, 0xff, 1])).statusCode, 409);
+  assert.equal((await app.inject({ method: 'POST', url: '/v1/me/year/picture' })).statusCode, 401);
 });

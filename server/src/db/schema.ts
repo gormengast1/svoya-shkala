@@ -124,6 +124,10 @@ export const works = pgTable(
     posterPath: text('poster_path'),
     backdropPath: text('backdrop_path'),
     popularity: real('popularity'),
+    vote: real('vote'), // средняя оценка в TMDB, 0…10
+    votes: integer('votes'),
+    actors: text('actors').array(), // первые восемь в титрах
+    keywords: text('keywords').array(), // null — у TMDB ещё не спрашивали
     refreshedAt: timestamp('refreshed_at', { withTimezone: true }),
     createdAt: created(),
   },

@@ -1,12 +1,12 @@
 import { useState, type CSSProperties } from 'react';
 import { titleLang } from '../i18n.ts';
 
-export const posterUrl = (path: string | null | undefined, w: 'w185' | 'w342' | 'w780' = 'w185') => {
+export const posterUrl = (path: string | null | undefined, w: 'w92' | 'w154' | 'w185' | 'w342' | 'w780' = 'w185') => {
   if (!path) return null;
   if (!/^(https?:|data:|\/v1\/)/.test(path)) return `https://image.tmdb.org/t/p/${w}${path}`;
   // у Open Library размер в имени файла, у Google отдельным параметром
-  if (path.includes('covers.openlibrary.org')) return w === 'w185' ? path.replace('-L.jpg', '-M.jpg') : path;
-  if (path.includes('books.google') && w !== 'w185') return `${path}&fife=w480`;
+  if (path.includes('covers.openlibrary.org')) return w !== 'w342' && w !== 'w780' ? path.replace('-L.jpg', '-M.jpg') : path;
+  if (path.includes('books.google') && (w === 'w342' || w === 'w780')) return `${path}&fife=w480`;
   return path;
 };
 

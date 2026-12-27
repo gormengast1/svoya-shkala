@@ -33,6 +33,7 @@ export interface Deps {
   tmdb: TmdbClient;
   books: BooksClient;
   jobs: Jobs;
+  sendPicture?: (tgId: number, jpeg: Buffer, lang: Lang) => Promise<boolean>; // false — бот у человека выключен
   fault?: ReportFault;
 }
 

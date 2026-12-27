@@ -1,5 +1,6 @@
 import { ApiError, type Api, type EntryResult, type WorkLite } from './types.ts';
 import { createOutbox, isPassing } from './outbox.ts';
+import { today } from '../format.ts';
 import { report } from '../report.ts';
 import { tg } from '../tg.ts';
 import { lang, tr, trReady } from '../i18n.ts';
@@ -186,7 +187,12 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     },
     reviews: (offset) => call('GET', `/me/reviews?offset=${offset}`),
     scale: (kind = 'film') => call('GET', `/me/scale?kind=${kind}`),
-    recap: (year) => call('GET', `/me/recap?year=${year}`),
+    recap: (year) => call('GET', `/me/year?year=${year}&today=${today()}`),
+    async sendYearPicture(jpeg) {
+      const fd = new FormData();
+      fd.append('file', jpeg, 'year.jpg');
+      await call('POST', '/me/year/picture', fd);
+    },
     importFile(file) {
       // больше сервер не примет: у Vercel предел на запрос 4,5 МБ
       if (file.size > 4_300_000) return Promise.reject(new Error(tr('Файл больше 4 МБ. Проверь, что это ZIP из Letterboxd, а не другой архив')));

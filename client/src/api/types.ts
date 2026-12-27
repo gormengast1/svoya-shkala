@@ -1,3 +1,4 @@
+import type { Recap } from '@domain/recap.ts';
 // Ответы сервера (server/src/api). Демо-режим отдаёт то же самое.
 
 import type { Lang } from '../i18n.ts';
@@ -202,24 +203,7 @@ export interface Scale {
   mean: number | null;
 }
 
-export interface Recap {
-  year: number;
-  films: number;
-  entries: number;
-  rewatches: number;
-  inCinema: number;
-  hours: number;
-  average: number | null;
-  byMonth: number[];
-  byWeekday: number[]; // с понедельника
-  streak: { days: number; to: string } | null;
-  gap: number;
-  oldest: { workId: string; title: string; year: number } | null;
-  topRated: { workId: string; title: string; poster: string | null; rating: number }[];
-  genres: { name: string; n: number }[];
-  countries: { code: string; n: number }[];
-  busiestDay: { date: string; n: number } | null;
-}
+export type { Recap } from '@domain/recap.ts';
 
 export interface ImportStatus {
   id: string;
@@ -259,6 +243,7 @@ export interface Api {
   reviews(offset: number): Promise<{ items: MyReview[]; next: number | null }>;
   scale(kind?: 'film' | 'book'): Promise<Scale>;
   recap(year: number): Promise<Recap>;
+  sendYearPicture(jpeg: Blob): Promise<void>; // придёт сообщением от бота
   importFile(file: File): Promise<{ id: string; total: number }>;
   setLang(l: Lang): Promise<void>;
   exportData(): Promise<void>; // файл придёт в бот

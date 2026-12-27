@@ -2,14 +2,15 @@ import { dropOldFaults } from '../services/faults.ts';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import type { Jobs } from './queue.ts';
-import { directorsOf, type TmdbClient } from '../services/tmdb.ts';
+import type { TmdbClient } from '../services/tmdb.ts';
+import { refreshOne, saveDetails, undetailedOf } from '../services/details.ts';
 import type { MainBot, AdminBot } from '../bot/bots.ts';
 import { datingProfiles, entries, events, importRows, imports, reports, reviews, users, userWorks, works } from '../db/schema.ts';
 import { BOT_TEXTS as T } from '../bot/texts.ts';
 import { bestMatch } from '../import/matching.ts';
 import type { ImportedFilm } from '../import/letterboxd.ts';
 import { placeFavorite } from '../services/favorites.ts';
-import { langOf, saveTexts, translateOne, untranslatedOf } from '../services/titles.ts';
+import { langOf, translateOne, untranslatedOf } from '../services/titles.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
 
 interface Ctx {
@@ -157,26 +158,7 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
   jobs.work('catalog.refresh', async ({ workId }) => {
     const w = await db.query.works.findFirst({ where: eq(works.id, str(workId)) });
     if (!w?.tmdbId || w.kind !== 'film') return;
-    const m = (await tmdb.movie(w.tmdbId)) as {
-      title: string; overview?: string; release_date?: string; runtime?: number; poster_path?: string; backdrop_path?: string | null; popularity?: number;
-      genres?: { name: string }[]; production_countries?: { iso_3166_1: string }[];
-      credits?: { crew?: { job?: string; name?: string }[] };
-    };
-    await db
-      .update(works)
-      .set({
-        releaseDate: m.release_date || null,
-        runtimeMin: m.runtime ?? null,
-        posterPath: m.poster_path ?? null,
-        backdropPath: m.backdrop_path ?? null,
-        popularity: m.popularity ?? null,
-        genres: m.genres?.map((g) => g.name),
-        countries: m.production_countries?.map((c) => c.iso_3166_1),
-        directors: directorsOf(m),
-        refreshedAt: new Date(),
-      })
-      .where(eq(works.id, w.id));
-    await saveTexts(db, w.id, m);
+    await saveDetails(db, w.id, await tmdb.movie(w.tmdbId));
   });
 
   // Человек выбрал английский или узбекский: названия для фильмов, добавленных раньше
@@ -188,6 +170,16 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       else await translateOne(db, tmdb, id).catch((e) => console.warn('[translate]', id, e instanceof Error ? e.message : e));
     });
     if (cut) await jobs.send('catalog.translate', { userId });
+  });
+
+  // Итоги года открыли, а у части фильмов нет тем и актёров: они добавлены до того, как мы стали их хранить
+  jobs.work('catalog.year', async ({ userId, year }, { until }) => {
+    let cut = false;
+    await inParallel(await undetailedOf(db, str(userId), Number(year)), IMPORT_PARALLEL, async ({ id, tmdbId }) => {
+      if (Date.now() > until) cut = true;
+      else await refreshOne(db, tmdb, id, tmdbId).catch((e) => console.warn('[year]', id, e instanceof Error ? e.message : e));
+    });
+    if (cut) await jobs.send('catalog.year', { userId, year });
   });
 
   // ── Показы: напоминания за сутки и за 2 часа, вечером — «Был на показе?» ──

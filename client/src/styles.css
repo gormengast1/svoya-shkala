@@ -247,11 +247,44 @@ b, .m { font-weight: 500; }
 .cal .c[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal .now { box-shadow: inset 0 0 0 1px var(--accent); color: var(--ink); }
 
-.ring { width: 104px; height: 104px; flex: none; }
-.ring text { font: 500 2rem var(--serif); fill: var(--ink); }
-.list > .fact { display: block; }
-.fact > :first-child { display: block; color: var(--ink2); }
-.fact > :last-child { display: block; font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
+/* Итоги года: лист, где полоска — постер в день просмотра */
+.yr { --h: 40px; --g: 4px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; }
+.yr-l, .yr-n { display: grid; grid-auto-rows: calc(var(--h) + var(--g)); font-size: 0.75rem; line-height: var(--h); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.yr-n { text-align: right; min-width: 16px; }
+.yr-f { position: relative; height: calc((var(--h) + var(--g)) * 12); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.yr-f u { display: block; height: var(--h); margin-bottom: var(--g); background: var(--dis); }
+.yr-f b { position: absolute; top: calc((var(--h) + var(--g)) * var(--m)); width: calc(100% / 31 - 1px); height: var(--h); display: flex; flex-direction: column; gap: 1px; }
+.yr-f b i { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--line2); transition: opacity 0.2s; }
+.yr-f img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.yr-f[data-dim] i:not([data-on]) { opacity: 0.12; }
+.yr-f [data-day] { z-index: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
+.yr-f s { position: absolute; top: calc((var(--h) + var(--g)) * var(--m)); height: var(--h); box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }
+/* под листом: высота одна, что бы ни показывали, иначе лист прыгает под пальцем */
+.yr-c { min-height: 60px; }
+.yr-c .yr-r { min-height: 60px; padding: 0; }
+.yr-sum { display: flex; align-items: baseline; gap: 12px; }
+.yr-p { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.yr-p .lk { margin: -12px 0; }
+.yr-p > .note { margin-top: -8px; }
+.yr-g { display: flex; flex-direction: column; }
+.yr-r { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 8px 0; text-align: left; }
+.yr-r .grow { gap: 0; overflow-wrap: anywhere; }
+button.yr-r:active, .yr-s:active, .yr-e button:active { opacity: 0.6; }
+.yr-r > svg { color: var(--ink2); }
+.yr-st { display: flex; flex: none; }
+.yr-st .poster + .poster { margin-left: -16px; }
+.yr-vs { text-align: right; flex: none; }
+.yr-vs b { font: 500 1.25rem/1.5rem var(--serif); color: var(--ink); }
+.yr-s { min-height: 48px; padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.yr-b { position: relative; display: block; height: 8px; background: var(--track); }
+.yr-b i { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
+.yr-b u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink2); box-shadow: 0 0 0 2px var(--bg); }
+.yr-d { height: 132px; }
+.yr-e { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+.yr-e button { display: flex; gap: 12px; align-items: flex-start; text-align: left; }
+.yr-e .col { gap: 0; }
+.yr-e b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; hyphens: auto; overflow-wrap: anywhere; }
+.yr-pic { display: block; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 9/16; border-radius: 8px; }
 
 /* Свободное время */
 .rul { position: relative; display: block; }
@@ -318,6 +351,8 @@ b, .m { font-weight: 500; }
   :root { --pad: 16px; }
   h1 { font-size: 1.75rem; line-height: 2.25rem; }
   .t56 { font-size: 3rem; }
+  .yr { gap: 0 4px; }
+  .yr-e { grid-template-columns: minmax(0, 1fr); }
   .tabbar { padding-left: 4px; padding-right: 4px; }
   .chip > span { padding: 0 12px; }
 }

@@ -1,4 +1,4 @@
-import { Bot, GrammyError, InlineKeyboard, type Context, type Middleware } from 'grammy';
+import { Bot, GrammyError, InlineKeyboard, InputFile, type Context, type Middleware } from 'grammy';
 import { eq } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
@@ -63,6 +63,16 @@ export function createMainBot(config: Config, db: Db) {
       } catch (e) {
         // приложение открыли по ссылке, а бота не запускали или выключили: писать некуда, это не сбой
         if (!blocked(e)) throw e;
+      }
+    },
+    // Файлом, а не фотографией: Telegram сжал бы мелкие полоски листа. false — бот выключен
+    async sendPicture(tgId: number, jpeg: Buffer, lang: Lang) {
+      try {
+        await bot.api.sendDocument(tgId, new InputFile(jpeg, 'kinokubrik.jpg'), { caption: T.picture[lang] });
+        return true;
+      } catch (e) {
+        if (!blocked(e)) throw e;
+        return false;
       }
     },
   };

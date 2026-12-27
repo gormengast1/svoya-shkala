@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { MOODS, THEMES } from '../../server/src/domain/themes.ts';
 import { TEXTS } from '../src/texts.ts';
 
 // Надпись без перевода на экране видна только тому, кто выбрал этот язык. Ищем их в коде.
@@ -49,6 +50,10 @@ test('все надписи идут через словарь', () => {
 
 test('у каждой надписи есть английский и узбекский', () => {
   assert.deepEqual(all.flatMap((x) => x.used).filter((k) => !TEXTS[k]), []);
+});
+
+test('темы и настроения переведены', () => {
+  assert.deepEqual([...Object.keys(THEMES), ...Object.keys(MOODS)].filter((k) => !TEXTS[`t:${k}`]), []);
 });
 
 test('ответы сервера переведены', () => {

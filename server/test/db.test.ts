@@ -4,12 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { buildApp } from '../src/app.ts';
+import { signInitData } from '../src/auth/initData.ts';
 import { issueSession } from '../src/auth/session.ts';
 import type { Config } from '../src/config.ts';
 import { createDb } from '../src/db/client.ts';
-import { entries, importRows, imports, users, works, workTexts } from '../src/db/schema.ts';
+import { entries, importRows, imports, jobQueue, users, works, workTexts } from '../src/db/schema.ts';
 import { registerHandlers } from '../src/jobs/handlers.ts';
-import type { Jobs } from '../src/jobs/queue.ts';
+import { createJobs } from '../src/jobs/queue.ts';
 import type { TmdbClient } from '../src/services/tmdb.ts';
 
 // Настоящие запросы к PostgreSQL. Нужна пустая база:
@@ -22,20 +23,20 @@ test('база: карточка, «наравне», правка оценки,
   t.after(() => pool.end());
   await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
 
-  const handlers = new Map<string, (d: Record<string, unknown>) => Promise<void>>();
-  const jobs: Jobs = { send: async () => {}, work: async (n, h) => void handlers.set(n, h), schedule: async () => {}, stop: async () => {} };
+  const jobs = createJobs(db);
   const broken = new Set(['Сбой']);
   const tmdb = {
     async searchMovie(title: string, year?: number | null) {
-      if (broken.has(title)) throw new Error('TMDB 502');
+      if (broken.delete(title)) throw new Error('TMDB 502'); // к следующему кругу TMDB «ожил»
       return title === 'Нет такого' ? [] : [{ id: String(title.length * 1000 + (year ?? 0)), title, originalTitle: title, year: year ?? null, posterPath: '/p.jpg' }];
     },
+    movie: async () => ({ title: 'По-русски', runtime: 100, poster_path: '/p.jpg' }),
     trending: async () => [{ id: '1', title: 'Новинка', originalTitle: 'New', year: 2026, posterPath: '/n.jpg' }],
   } as unknown as TmdbClient;
   const said: string[] = [];
-  await registerHandlers({
+  registerHandlers({
     db, jobs, tmdb, admin: {} as never, bot: { notify: async (_: number, s: string) => void said.push(s) } as never,
-    pause: async () => void broken.clear(), // к следующему кругу TMDB «ожил»
+    passGapSec: 0,
   });
   const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/app/', NODE_ENV: 'production' } as Config, db, jobs, tmdb, ai: {} as never });
   t.after(() => app.close());
@@ -113,7 +114,11 @@ test('база: карточка, «наравне», правка оценки,
     ] },
   });
   await db.insert(importRows).values([row('Обычный'), row('Сбой'), row('Нет такого')]);
-  await handlers.get('import.run')!({ importId: imp!.id });
+  await jobs.send('import.run', { importId: imp!.id });
+  const first = jobs.run(20_000);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await createJobs(db).run(1000), 0); // разбирает кто-то один
+  await first;
   const st = await get(`/imports/${imp!.id}`);
   assert.deepEqual([st.status, st.matched, st.notFound.length], ['done', 2, 1]);
   assert.match(said[0]!, /Перенесли 2 из 3/);
@@ -122,6 +127,53 @@ test('база: карточка, «наравне», правка оценки,
     .innerJoin(works, eq(works.id, entries.workId)).where(eq(works.originalTitle, 'Обычный')).orderBy(entries.watchedOn);
   assert.deepEqual(mine.map((e) => e.liked), [false, true]);
   const [w] = await db.select().from(works).where(eq(works.originalTitle, 'Обычный'));
-  assert.deepEqual((await get('/me/profile')).favorites.map((f: { title: string }) => f.title), ['Солярис', 'Сталкер', 'Обычный']);
-  assert.equal(w!.posterPath, '/p.jpg'); // постер сразу, не дожидаясь фоновой задачи
+  assert.deepEqual((await get('/me/profile')).favorites.map((f: { title: string }) => f.title), ['Солярис', 'Сталкер', 'По-русски']);
+  assert.equal(w!.posterPath, '/p.jpg');
+});
+
+test('очередь: повтор после ошибки, отложенные, без дублей, замок', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  await db.delete(jobQueue);
+  const jobs = createJobs(db);
+  const seen: string[] = [];
+  jobs.work('events.remind', async ({ n }) => void seen.push(String(n)));
+  jobs.work('events.after', async () => {
+    throw new Error('сбой');
+  });
+  await jobs.send('events.remind', { n: 1 }, { singletonKey: 'x' });
+  await jobs.send('events.remind', { n: 2 }, { singletonKey: 'x' });
+  await jobs.send('events.remind', { n: 3 }, { startAfter: 3600 });
+  await jobs.send('events.after', {});
+  assert.equal(await jobs.run(3000), 2);
+  assert.deepEqual(seen, ['1']);
+  const left = await db.select().from(jobQueue).orderBy(jobQueue.name);
+  assert.deepEqual(left.map((j) => [j.name, j.attempts, j.failedAt]), [['events.after', 1, null], ['events.remind', 0, null]]);
+  assert.match(left[0]!.error!, /сбой/);
+  assert.ok(left[0]!.runAt.getTime() > Date.now() + 30_000);
+
+  // оборванная задача: замок истёк, её берут снова
+  await db.update(jobQueue).set({ lockedUntil: new Date(Date.now() - 1000), runAt: new Date(0) }).where(eq(jobQueue.name, 'events.remind'));
+  await jobs.run(3000);
+  assert.deepEqual(seen, ['1', '3']);
+});
+
+test('вход: без списка никого, дальше по списку', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const BOT = '1:test';
+  const enter = async (id: number, ACCESS = '', token = BOT) => {
+    const app = await buildApp({ config: { ACCESS, BOT_TOKEN: BOT, SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: {} as never, ai: {} as never });
+    const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: 'Т' }) });
+    p.set('hash', signInitData(p, token));
+    const r = await app.inject({ method: 'POST', url: '/v1/auth/telegram', payload: { initData: p.toString() } });
+    await app.close();
+    return r.statusCode;
+  };
+  assert.equal(await enter(5001), 403);
+  assert.equal(await enter(5001, '5001,5002'), 200);
+  assert.equal(await enter(5003, 'all'), 200);
+  assert.equal(await enter(5001, 'all', '2:чужой'), 401); // подпись не нашим ботом
 });

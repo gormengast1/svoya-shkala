@@ -1,4 +1,4 @@
-import { Bot, InlineKeyboard } from 'grammy';
+import { Bot, GrammyError, InlineKeyboard } from 'grammy';
 import { eq } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
@@ -11,36 +11,41 @@ export function createMainBot(config: Config) {
     new InlineKeyboard().webApp('Открыть', startParam ? `${config.MINI_APP_URL}?startapp=${startParam}` : config.MINI_APP_URL);
 
   bot.command('start', (ctx) =>
-    ctx.reply('Кинокубрик: записывай фильмы, сериалы и книги — каждая оценка встанет на твою личную шкалу', { reply_markup: open() }),
+    ctx.reply('Кинокубрик: твой дневник фильмов. Записывай, что посмотрел, ставь оценки, собирай «Хочу посмотреть». Историю из Letterboxd можно перенести целиком', { reply_markup: open() }),
   );
 
   // Файл экспорта можно прислать прямо в чат: подсказываем открыть импорт.
   bot.on('message:document', (ctx) =>
-    ctx.reply('Чтобы перенести историю, открой «Импорт» в приложении и выбери этот файл', { reply_markup: open('import') }),
+    ctx.reply('Чтобы перенести историю, открой «Перенос из Letterboxd» в приложении и выбери этот файл', { reply_markup: open('import') }),
   );
 
   bot.on('message:text', (ctx) =>
-    ctx.reply('Я присылаю новые серии, показы и итоги. Всё остальное — в приложении', { reply_markup: open() }),
+    ctx.reply('Всё в приложении, открывай', { reply_markup: open() }),
   );
 
   return {
     bot,
     open,
     async notify(tgId: number, text: string, startParam?: string) {
-      await bot.api.sendMessage(tgId, text, { reply_markup: open(startParam) });
+      try {
+        await bot.api.sendMessage(tgId, text, { reply_markup: open(startParam) });
+      } catch (e) {
+        // приложение открыли по ссылке, а бота не запускали или выключили: писать некуда, это не сбой
+        if (!(e instanceof GrammyError && e.error_code === 403)) throw e;
+      }
     },
   };
 }
 
 // Админ-бот: модерация анкет и жалоб. Отвечает только владельцу (ADMIN_TG_ID).
-export function createAdminBot(config: Config, db: Db) {
-  const bot = new Bot(config.ADMIN_BOT_TOKEN);
+export function createAdminBot(token: string, adminTgId: number, db: Db) {
+  const bot = new Bot(token);
   bot.use(async (ctx, next) => {
-    if (ctx.from?.id !== config.ADMIN_TG_ID) return;
+    if (ctx.from?.id !== adminTgId) return;
     await next();
   });
 
-  const log = (action: string, details: object) => db.insert(auditLog).values({ actorTgId: config.ADMIN_TG_ID, action, details });
+  const log = (action: string, details: object) => db.insert(auditLog).values({ actorTgId: adminTgId, action, details });
 
   bot.callbackQuery(/^dating:(approve|reject):(.+)$/, async (ctx) => {
     const [, action, userId] = ctx.match;
@@ -61,12 +66,12 @@ export function createAdminBot(config: Config, db: Db) {
   return {
     bot,
     async askDating(userId: string, summary: string) {
-      await bot.api.sendMessage(config.ADMIN_TG_ID, `Новая анкета\n${summary}`, {
+      await bot.api.sendMessage(adminTgId, `Новая анкета\n${summary}`, {
         reply_markup: new InlineKeyboard().text('Одобрить', `dating:approve:${userId}`).text('Отклонить', `dating:reject:${userId}`),
       });
     },
     async askReport(reportId: string, summary: string) {
-      await bot.api.sendMessage(config.ADMIN_TG_ID, `Жалоба\n${summary}`, {
+      await bot.api.sendMessage(adminTgId, `Жалоба\n${summary}`, {
         reply_markup: new InlineKeyboard().text('Принять меры', `report:act:${reportId}`).text('Закрыть', `report:close:${reportId}`),
       });
     },

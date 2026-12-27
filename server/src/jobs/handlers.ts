@@ -14,8 +14,8 @@ interface Ctx {
   jobs: Jobs;
   tmdb: TmdbClient;
   bot: MainBot;
-  admin: AdminBot;
-  pause?: (ms: number) => Promise<unknown>;
+  admin: AdminBot | null; // без админ-бота анкеты и жалобы ждут в базе
+  passGapSec?: number;
 }
 
 const str = (v: unknown) => String(v);
@@ -32,7 +32,10 @@ async function inParallel<T>(items: readonly T[], n: number, fn: (x: T) => Promi
   );
 }
 
-export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }: Ctx) {
+// Фильмы уже перенесены: из-за недошедшего сообщения переносить заново не нужно.
+const quiet = (e: unknown) => console.warn('Сообщение о переносе не ушло:', e instanceof Error ? e.message : e);
+
+export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }: Ctx) {
   const tgIdOf = async (userId: string) => (await db.query.users.findFirst({ where: eq(users.id, userId) }))?.tgId;
 
   // ── Импорт: сопоставление с TMDB и запись в дневник ──
@@ -80,7 +83,9 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
     return (await db.query.works.findFirst({ where: and(eq(works.kind, 'film'), eq(works.tmdbId, tmdbId)) }))!.id;
   }
 
-  await jobs.work('import.run', async ({ importId }) => {
+  // Большая история не помещается в один запуск: к сроку until ставим продолжение, оно берёт оставшиеся строки.
+  jobs.work('import.run', async ({ importId, pass: p }, { until }) => {
+    const pass = Number(p ?? 0);
     const imp = await db.query.imports.findFirst({ where: eq(imports.id, str(importId)) });
     if (!imp) return;
     await db.update(imports).set({ status: 'running' }).where(eq(imports.id, imp.id));
@@ -105,11 +110,19 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
 
     // Книги: сопоставление через Google Books — следующий шаг, строки остаются в ожидании.
     let left = imp.source === 'letterboxd' ? await pending() : [];
-    for (let pass = 0; left.length && pass < IMPORT_PASSES; pass++) {
-      if (pass) await pause(pass * 30_000);
+    if (left.length) {
+      let cut = false;
       // Одна строка с ошибкой не останавливает остальные: она остаётся pending до следующего круга.
-      await inParallel(left, IMPORT_PARALLEL, (row) => importRow(row).catch((e) => console.error('[import]', imp.id, row.id, e)));
+      await inParallel(left, IMPORT_PARALLEL, async (row) => {
+        if (Date.now() > until) cut = true;
+        else await importRow(row).catch((e) => console.error('[import]', imp.id, row.id, e));
+      });
       left = await pending();
+      if (left.length && (cut || pass + 1 < IMPORT_PASSES)) {
+        await db.update(imports).set({ matched: await matchedNow() }).where(eq(imports.id, imp.id));
+        await jobs.send('import.run', { importId, pass: cut ? pass : pass + 1 }, { startAfter: cut ? 0 : (pass + 1) * passGapSec });
+        return;
+      }
     }
 
     const matched = await matchedNow();
@@ -119,7 +132,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
     const tg = await tgIdOf(imp.userId);
     const notFound = imp.total - matched - left.length;
     if (tg && left.length) {
-      await bot.notify(tg, `Перенесли ${matched} из ${imp.total}. База фильмов сейчас не отвечает: пришли тот же файл позже, повторов не будет`, 'import');
+      await bot.notify(tg, `Перенесли ${matched} из ${imp.total}. База фильмов сейчас не отвечает: пришли тот же файл позже, повторов не будет`, 'import').catch(quiet);
     } else if (tg) {
       await bot.notify(
         tg,
@@ -127,11 +140,11 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
           ? `Перенесли ${matched} из ${imp.total}. Ещё ${notFound} не нашли сами — можно выбрать вручную`
           : `Перенесли все ${matched}. Твоя шкала готова`,
         notFound > 0 ? `import-${imp.id}` : 'scale',
-      );
+      ).catch(quiet);
     }
   });
 
-  await jobs.work('import.apply-row', async ({ rowId }) => {
+  jobs.work('import.apply-row', async ({ rowId }) => {
     const row = await db.query.importRows.findFirst({ where: eq(importRows.id, str(rowId)) });
     if (!row?.workId) return;
     const imp = await db.query.imports.findFirst({ where: eq(imports.id, row.importId) });
@@ -141,7 +154,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
   });
 
   // ── Каталог: подробности из TMDB ──
-  await jobs.work('catalog.refresh', async ({ workId }) => {
+  jobs.work('catalog.refresh', async ({ workId }) => {
     const w = await db.query.works.findFirst({ where: eq(works.id, str(workId)) });
     if (!w?.tmdbId || w.kind !== 'film') return;
     const m = (await tmdb.movie(w.tmdbId)) as {
@@ -167,10 +180,10 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
       .insert(workTexts)
       .values({ workId: w.id, lang: 'ru', title: m.title, overview: m.overview ?? null, source: 'tmdb' })
       .onConflictDoUpdate({ target: [workTexts.workId, workTexts.lang], set: { title: m.title, overview: m.overview ?? null } });
-  }, { parallel: 15, pollSec: 1 });
+  });
 
   // ── Показы: напоминания за сутки и за 2 часа, вечером — «Был на показе?» ──
-  await jobs.work('events.schedule-reminders', async ({ eventId, userId }) => {
+  jobs.work('events.schedule-reminders', async ({ eventId, userId }) => {
     const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
     if (!ev) return;
     const t = ev.startsAt.getTime();
@@ -182,7 +195,7 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
     await jobs.send('events.after', { eventId, userId }, { startAfter: new Date(t + 3 * 3600_000), singletonKey: `${eventId}:${userId}:after` });
   });
 
-  await jobs.work('events.remind', async ({ eventId, userId }) => {
+  jobs.work('events.remind', async ({ eventId, userId }) => {
     const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
     const tg = await tgIdOf(str(userId));
     if (ev && tg && ev.status === 'published') {
@@ -191,14 +204,14 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
     }
   });
 
-  await jobs.work('events.after', async ({ eventId, userId }) => {
+  jobs.work('events.after', async ({ eventId, userId }) => {
     const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
     const tg = await tgIdOf(str(userId));
     if (ev && tg) await bot.notify(tg, `Был на «${ev.title}»? Оцени — запись встанет в дневник с пометкой «в зале»`, `event-${ev.id}-after`);
   });
 
   // ── Сериалы: 60 дней без отметок — тихо на паузу ──
-  await jobs.work('series.autopause', async () => {
+  jobs.work('series.autopause', async () => {
     await db
       .update(userWorks)
       .set({ status: 'paused' })
@@ -212,18 +225,18 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
   });
 
   // ── Модерация ──
-  await jobs.work('moderation.dating-profile', async ({ userId }) => {
+  jobs.work('moderation.dating-profile', async ({ userId }) => {
     const p = await db.query.datingProfiles.findFirst({ where: eq(datingProfiles.userId, str(userId)) });
     const u = await db.query.users.findFirst({ where: eq(users.id, str(userId)) });
-    if (p && u) await admin.askDating(u.id, `${u.name}, ${p.birthYear ?? '?'}\n«${p.phrase ?? ''}»\nИщет: ${(p.lookingFor ?? []).join(', ')}`);
+    if (admin && p && u) await admin.askDating(u.id, `${u.name}, ${p.birthYear ?? '?'}\n«${p.phrase ?? ''}»\nИщет: ${(p.lookingFor ?? []).join(', ')}`);
   });
 
-  await jobs.work('moderation.report', async ({ reportId }) => {
+  jobs.work('moderation.report', async ({ reportId }) => {
     const r = await db.query.reports.findFirst({ where: eq(reports.id, str(reportId)) });
-    if (r) await admin.askReport(r.id, `${r.targetType} ${r.targetId}\n${r.reason}`);
+    if (admin && r) await admin.askReport(r.id, `${r.targetType} ${r.targetId}\n${r.reason}`);
   });
 
-  await jobs.work('dating.mutual', async ({ a, b }) => {
+  jobs.work('dating.mutual', async ({ a, b }) => {
     for (const [me, other] of [[a, b], [b, a]] as const) {
       const tg = await tgIdOf(str(me));
       const o = await db.query.users.findFirst({ where: eq(users.id, str(other)) });
@@ -232,14 +245,14 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
   });
 
   // ── Аккаунт ──
-  await jobs.work('account.purge', async ({ userId }) => {
+  jobs.work('account.purge', async ({ userId }) => {
     const u = await db.query.users.findFirst({ where: eq(users.id, str(userId)) });
     if (u?.deletedAt && Date.now() - u.deletedAt.getTime() >= 29 * 86_400_000) {
       await db.delete(users).where(eq(users.id, u.id)); // всё остальное удаляется каскадом
     }
   });
 
-  await jobs.work('account.export', async ({ userId }) => {
+  jobs.work('account.export', async ({ userId }) => {
     const u = await db.query.users.findFirst({ where: and(eq(users.id, str(userId)), isNull(users.deletedAt)) });
     if (!u) return;
     const rows = await db.execute<{ title: string; year: number | null; watched_on: string | null; rating2: number | null; rewatch: boolean; review: string | null }>(sql`
@@ -256,6 +269,6 @@ export async function registerHandlers({ db, jobs, tmdb, bot, admin, pause = (ms
     });
   });
 
-  // Расписание (по Ташкенту).
-  await jobs.schedule('series.autopause', '15 4 * * *');
+  // Раз в сутки, в 4 утра по Ташкенту.
+  jobs.daily('series.autopause', 23);
 }

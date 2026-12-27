@@ -10,6 +10,12 @@ import { users } from '../db/schema.ts';
 const LANGS = new Set(['ru', 'uz', 'en']);
 
 export async function authRoutes(app: FastifyInstance, { config, db }: Deps) {
+  // Свой номер человек видит здесь же, чтобы передать его автору и попасть в список.
+  function checkAccess(tgId: number) {
+    if (config.ACCESS === 'all' || config.ACCESS.split(',').some((x) => Number(x) === tgId)) return;
+    throw new ApiError(403, 'closed', `Кинокубрик пока закрыт. Чтобы войти, передай автору свой номер в Telegram: ${tgId}`);
+  }
+
   // Mini App шлёт window.Telegram.WebApp.initData, получает токен сессии.
   app.post('/auth/telegram', async (req) => {
     const { initData } = z.object({ initData: z.string().min(1) }).parse(req.body);
@@ -21,6 +27,7 @@ export async function authRoutes(app: FastifyInstance, { config, db }: Deps) {
       throw e;
     }
     const tg = data.user;
+    checkAccess(tg.id);
     const lang = LANGS.has(tg.language_code ?? '') ? (tg.language_code === 'uz' ? 'uz-latn' : tg.language_code!) : 'ru';
     const name = [tg.first_name, tg.last_name].filter(Boolean).join(' ');
 

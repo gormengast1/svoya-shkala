@@ -19,18 +19,19 @@
     "@anthropic-ai/sdk": "^0.60.0",
     "@fastify/cors": "^11.0.0",
     "@fastify/multipart": "^9.0.0",
+    "@vercel/functions": "^4.0.8",
     "drizzle-orm": "^0.44.0",
     "fastify": "^5.4.0",
     "fflate": "^0.8.2",
     "grammy": "^1.37.0",
     "pg": "^8.16.0",
-    "pg-boss": "^10.3.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/pg": "^8.15.0",
     "drizzle-kit": "^0.31.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.0"
   }
 }

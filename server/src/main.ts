@@ -1,39 +1,13 @@
-import { webhookCallback } from 'grammy';
+import { setupBots } from './bot/setup.ts';
 import { loadConfig } from './config.ts';
-import { createDb } from './db/client.ts';
-import { aiCalls } from './db/schema.ts';
-import { createJobs } from './jobs/queue.ts';
-import { registerHandlers } from './jobs/handlers.ts';
-import { createTmdb } from './services/tmdb.ts';
-import { createAi } from './services/ai.ts';
-import { createAdminBot, createMainBot } from './bot/bots.ts';
-import { buildApp } from './app.ts';
+import { createKinokubrik } from './create.ts';
 
-// Один процесс: API, оба бота (вебхуки) и фоновые задачи.
+// Свой сервер: один процесс, внутри API, боты (вебхуки) и фоновые задачи.
 const config = loadConfig();
-const { db, pool } = createDb(config.DATABASE_URL);
-const jobs = await createJobs(config.DATABASE_URL);
-const tmdb = createTmdb(config.TMDB_TOKEN);
-const ai = createAi(config.ANTHROPIC_API_KEY, config.AI_MODEL, (u) => {
-  // считаем расход ИИ без текста запросов
-  void db.insert(aiCalls).values(u).catch(() => {});
-});
-const main = createMainBot(config);
-const admin = createAdminBot(config, db);
-await Promise.all([main.bot.init(), admin.bot.init()]);
-
-await registerHandlers({ db, jobs, tmdb, bot: main, admin });
-
-const app = await buildApp({ config, db, ai, tmdb, jobs });
-app.post('/tg/webhook', webhookCallback(main.bot, 'fastify', { secretToken: config.WEBHOOK_SECRET }));
-app.post('/tg/admin-webhook', webhookCallback(admin.bot, 'fastify', { secretToken: config.WEBHOOK_SECRET }));
-
-if (config.NODE_ENV === 'production') {
-  await main.bot.api.setWebhook(`${config.PUBLIC_URL}/tg/webhook`, { secret_token: config.WEBHOOK_SECRET });
-  await admin.bot.api.setWebhook(`${config.PUBLIC_URL}/tg/admin-webhook`, { secret_token: config.WEBHOOK_SECRET });
-}
-
+const { app, jobs, pool } = await createKinokubrik(config);
+if (config.NODE_ENV === 'production') await setupBots(config);
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
+jobs.start();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

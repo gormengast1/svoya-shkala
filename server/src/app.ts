@@ -69,7 +69,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       return reply.status(400).send({ error: 'validation', message: 'Проверьте поля', issues: err.issues });
     }
     req.log.error(err);
-    return reply.status(500).send({ error: 'internal', message: 'Что-то пошло не так, запись сохранена и уйдёт позже' });
+    return reply.status(500).send({ error: 'internal', message: 'Что-то пошло не так на сервере. Попробуй ещё раз' });
   });
 
   app.get('/health', async () => ({ ok: true }));

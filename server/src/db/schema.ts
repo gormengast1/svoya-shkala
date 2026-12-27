@@ -377,3 +377,21 @@ export const auditLog = pgTable('audit_log', {
   details: jsonb('details'),
   createdAt: created(),
 });
+
+// Очередь фоновых задач (jobs/queue.ts). key не даёт поставить одно и то же дважды.
+export const jobQueue = pgTable(
+  'job_queue',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    key: text('key'),
+    data: jsonb('data').notNull(),
+    runAt: timestamp('run_at', { withTimezone: true }).notNull().defaultNow(),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    attempts: integer('attempts').notNull().default(0),
+    error: text('error'),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('job_queue_name_key').on(t.name, t.key), index('job_queue_run_at').on(t.runAt)],
+);

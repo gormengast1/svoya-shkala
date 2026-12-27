@@ -1,6 +1,6 @@
 import type { Candidate } from '../import/matching.ts';
 
-// TMDB API v3 с токеном чтения (Bearer). На карточке нужна подпись «данные TMDB»,
+// TMDB API v3. Подходит и короткий «Ключ API», и длинный токен чтения (Bearer). На карточке нужна подпись «данные TMDB»,
 // а у «где посмотреть» — «JustWatch».
 const BASE = 'https://api.themoviedb.org/3';
 
@@ -19,15 +19,19 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const passing = (status: number) => status === 429 || status >= 500;
 
 export function createTmdb(token: string, fetchImpl: typeof fetch = fetch, pause: (ms: number) => Promise<unknown> = wait): TmdbClient {
+  const short = /^[0-9a-f]{32}$/i.test(token); // короткий ключ TMDB принимает только в адресе
+  const headers: Record<string, string> = short ? { accept: 'application/json' } : { accept: 'application/json', Authorization: `Bearer ${token}` };
+
   async function get<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
     const url = new URL(BASE + path);
     for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, String(v));
+    if (short) url.searchParams.set('api_key', token);
     for (let attempt = 0; ; attempt++) {
       let res: Response | null = null;
       let failure: unknown;
       try {
         res = await fetchImpl(url, {
-          headers: { Authorization: `Bearer ${token}`, accept: 'application/json' },
+          headers,
           signal: AbortSignal.timeout(15_000),
         });
         if (res.ok) return (await res.json()) as T;

@@ -19,6 +19,8 @@ import { reportRoutes } from './api/reports.ts';
 import { wantRoutes } from './api/want.ts';
 import { profileRoutes } from './api/profile.ts';
 import { recapRoutes } from './api/recap.ts';
+import { faultRoutes } from './api/faults.ts';
+import { cleanMessage, cleanStack, type ReportFault } from './services/faults.ts';
 import { limitRequests } from './limits.ts';
 
 export interface Deps {
@@ -27,6 +29,7 @@ export interface Deps {
   ai: Ai;
   tmdb: TmdbClient;
   jobs: Jobs;
+  fault?: ReportFault;
 }
 
 declare module 'fastify' {
@@ -66,12 +69,18 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
 
   limitRequests(app);
 
-  app.setErrorHandler((err, req, reply) => {
+  app.setErrorHandler(async (err, req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });
     if (err instanceof ZodError) {
       return reply.status(400).send({ error: 'validation', message: 'Проверьте поля', issues: err.issues });
     }
-    req.log.error(err);
+    // запрос с ошибкой, которую Fastify понял сам: слишком большой, не JSON
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status < 500) return reply.status(status).send({ error: 'request', message: 'Не получилось прочитать запрос' });
+    // в журнал тоже без значений из запроса: там бывают рецензии
+    const where = `${req.method} ${req.routeOptions.url ?? 'неизвестный адрес'}`;
+    req.log.error({ where, message: cleanMessage(err), stack: cleanStack((err as Error).stack) });
+    await deps.fault?.({ side: 'server', where, error: err, userId: req.userId });
     return reply.status(500).send({ error: 'internal', message: 'Что-то пошло не так на сервере. Попробуй ещё раз' });
   });
 
@@ -93,6 +102,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       await wantRoutes(v1, deps);
       await profileRoutes(v1, deps);
       await recapRoutes(v1, deps);
+      await faultRoutes(v1, deps);
     },
     { prefix: '/v1' },
   );

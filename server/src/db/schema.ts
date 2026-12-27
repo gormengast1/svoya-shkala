@@ -54,6 +54,31 @@ export const userDays = pgTable(
   (t) => [primaryKey({ columns: [t.day, t.userId] })],
 );
 
+// Сбои без личных данных (services/faults.ts): одинаковые сложены в одну строку
+export const faults = pgTable('faults', {
+  id: text('id').primaryKey(), // отпечаток: где и что сломалось
+  side: text('side').notNull(),
+  place: text('place').notNull(),
+  message: text('message').notNull(),
+  stack: text('stack'),
+  version: text('version').notNull(),
+  times: integer('times').notNull().default(1),
+  firstAt: timestamp('first_at', { withTimezone: true }).notNull().defaultNow(),
+  lastAt: timestamp('last_at', { withTimezone: true }).notNull().defaultNow(),
+  toldAt: timestamp('told_at', { withTimezone: true }), // когда бот написал автору
+});
+
+// Скольких людей задел сбой
+export const faultPeople = pgTable(
+  'fault_people',
+  {
+    faultId: text('fault_id').notNull().references(() => faults.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    firstAt: timestamp('first_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.faultId, t.userId] }), index('fault_people_user').on(t.userId, t.firstAt)],
+);
+
 export const follows = pgTable(
   'follows',
   {

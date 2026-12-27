@@ -1,5 +1,6 @@
 import { ApiError, type Api, type EntryResult, type WorkLite } from './types.ts';
 import { createOutbox, isPassing } from './outbox.ts';
+import { report } from '../report.ts';
 import { tg } from '../tg.ts';
 
 // Настоящий сервер. Вход — по initData Telegram, дальше токен сессии в заголовке.
@@ -32,6 +33,8 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     }
     if (!res.ok) {
       const j = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+      // ответил не наш сервер, а площадка (срок вышел, функция упала): сам сервер об этом не узнает
+      if (!j.error) report(`Ответ ${res.status} без объяснения: ${method} ${path.split('?')[0]!.replace(/[\da-f-]{36}|\d+/g, ':id')}`);
       throw new ApiError(res.status, j.error ?? 'http', j.message ?? 'Сервер не ответил, попробуй ещё раз');
     }
     return (await res.json()) as T;
@@ -176,6 +179,9 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     },
     deleteMe: async () => {
       await call('DELETE', '/me');
+    },
+    sendFault: async (f) => {
+      await call('POST', '/faults', f);
     },
     importStatus: (id) => call('GET', `/imports/${id}`),
   };

@@ -1,3 +1,4 @@
+import { dropOldFaults } from '../services/faults.ts';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import type { Jobs } from './queue.ts';
@@ -269,6 +270,9 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
     });
   });
 
+  jobs.work('faults.clean', () => dropOldFaults(db));
+
   // Раз в сутки, в 4 утра по Ташкенту.
+  jobs.daily('faults.clean', 23);
   jobs.daily('series.autopause', 23);
 }

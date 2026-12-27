@@ -215,6 +215,7 @@ export interface Api {
   importFile(file: File): Promise<{ id: string; total: number }>;
   exportData(): Promise<void>; // файл придёт в бот
   deleteMe(): Promise<void>;
+  sendFault(f: { crash: boolean; screen: string; message: string; stack: string | null; version: string }): Promise<void>;
   importStatus(id: string): Promise<ImportStatus>;
 }
 

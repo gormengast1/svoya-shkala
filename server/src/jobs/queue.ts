@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
+import { cleanMessage, cleanStack, type ReportFault } from '../services/faults.ts';
 
 // Очередь фоновых задач в той же PostgreSQL, таблица job_queue. Без постоянного процесса:
 // на Vercel задачи разбирает run() после ответа на любой запрос, на своём сервере тот же
@@ -19,6 +20,7 @@ export const JOBS = [
   'dating.mutual',
   'account.export',
   'account.purge',
+  'faults.clean',
 ] as const;
 export type JobName = (typeof JOBS)[number];
 
@@ -50,7 +52,7 @@ interface Row extends Record<string, unknown> {
   attempts: number;
 }
 
-export function createJobs(db: Db): Jobs {
+export function createJobs(db: Db, fault?: ReportFault): Jobs {
   const handlers = new Map<string, Handler>();
   const dailyAt = new Map<string, number>();
   let running = false;
@@ -111,13 +113,15 @@ export function createJobs(db: Db): Jobs {
       if (hour == null) await db.execute(sql`delete from job_queue where id = ${job.id}`);
       else await db.execute(sql`update job_queue set run_at = ${nextDay(hour).toISOString()}::timestamptz, locked_until = null, attempts = 0 where id = ${job.id}`);
     } catch (e) {
-      console.error('[jobs]', job.name, job.id, e);
+      console.error('[jobs]', job.name, job.id, cleanMessage(e), cleanStack((e as Error)?.stack));
       const last = job.attempts >= TRIES && !dailyAt.has(job.name);
       await db.execute(sql`
-        update job_queue set locked_until = null, error = ${String(e).slice(0, 500)},
+        update job_queue set locked_until = null, error = ${cleanMessage(e)},
           run_at = now() + make_interval(secs => ${60 * 2 ** Math.min(job.attempts - 1, 6)}),
           failed_at = ${last ? sql`now()` : sql`null`}
         where id = ${job.id}`);
+      // повторы часто чинят сами себя: о задаче сообщаем, когда она сдалась совсем
+      if (last || dailyAt.has(job.name)) await fault?.({ side: 'job', where: job.name, error: e });
     }
   }
 

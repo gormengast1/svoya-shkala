@@ -36,6 +36,13 @@
       "when": 1798370070065,
       "tag": "0004_user_days",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798370329895,
+      "tag": "0005_faults",
+      "breakpoints": true
     }
   ]
 }

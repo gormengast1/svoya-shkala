@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { api, type Me } from './api/index.ts';
 import { FallbackBottom, FallbackTop, useChrome } from './chrome.tsx';
 import { NavCtx, routeFromStart, useNav, type Nav, type Route, type Tab } from './nav.tsx';
+import { setScreen } from './report.ts';
 import { boot, inTelegram, startParam } from './tg.ts';
 import { applyTheme } from './theme.ts';
 import { Icon } from './ui/Icon.tsx';
@@ -70,6 +71,9 @@ export function App() {
     }),
     [tab],
   );
+
+  const shown = sheet ? 'log' : (stack[stack.length - 1]?.name ?? tab);
+  setScreen(me ? shown : 'start');
 
   if (err) {
     return (

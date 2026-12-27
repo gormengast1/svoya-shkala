@@ -20,6 +20,8 @@ export interface Stats {
   entries: number;
   entriesWeek: number;
   imported: number;
+  faults: number;
+  faultPeople: number;
   days: { day: string; n: number }[];
 }
 
@@ -34,7 +36,9 @@ export async function getStats(db: Db): Promise<Stats> {
       (select count(distinct user_id) from user_days where day > ${TODAY} - 30)::int as month,
       (select count(*) from entries where source <> 'import')::int as entries,
       (select count(*) from entries where source <> 'import' and created_at > now() - interval '7 days')::int as "entriesWeek",
-      (select count(distinct user_id) from imports where status = 'done')::int as imported`);
+      (select count(distinct user_id) from imports where status = 'done')::int as imported,
+      (select count(*) from faults where last_at > now() - interval '7 days')::int as faults,
+      (select count(distinct p.user_id) from fault_people p join faults f on f.id = p.fault_id where f.last_at > now() - interval '7 days')::int as "faultPeople"`);
   const days = await db.execute<{ day: string; n: number }>(sql`
     select to_char(d, 'DD.MM') as day, (select count(*) from user_days u where u.day = d::date)::int as n
     from generate_series(${TODAY} - 6, ${TODAY}, interval '1 day') d order by d`);
@@ -51,4 +55,6 @@ export const statsText = (s: Stats) =>
     '',
     `Записали сами: ${s.entries}, за неделю ${s.entriesWeek}`,
     `Перенесли Letterboxd: ${s.imported}`,
+    '',
+    s.faults ? `Разных сбоев за неделю: ${s.faults}, задели людей: ${s.faultPeople}. Подробно: /faults` : 'За неделю сбоев не было',
   ].join('\n');

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { buildApp } from '../src/app.ts';
 import { signInitData } from '../src/auth/initData.ts';
@@ -10,6 +10,7 @@ import type { Config } from '../src/config.ts';
 import { createDb } from '../src/db/client.ts';
 import { entries, importRows, imports, jobQueue, users, works, workTexts } from '../src/db/schema.ts';
 import { registerHandlers } from '../src/jobs/handlers.ts';
+import { createFaults, faultsText } from '../src/services/faults.ts';
 import { getStats } from '../src/services/stats.ts';
 import { createJobs } from '../src/jobs/queue.ts';
 import type { TmdbClient } from '../src/services/tmdb.ts';
@@ -235,4 +236,37 @@ test('вход открыт всем: чужие записи не видны и
   for (let i = 0; i < 320 && last === 200; i++) last = (await a.call('GET', '/me/scale')).statusCode;
   assert.equal(last, 429);
   assert.equal((await b.call('GET', '/me/scale')).statusCode, 200);
+});
+
+test('сбои: без личного, одинаковые вместе, автору один раз', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const told: string[] = [];
+  const fault = createFaults(db, async (s) => void told.push(s));
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: {} as never, ai: {} as never, fault });
+  t.after(() => app.close());
+  app.get('/v1/boom/:id', () => db.execute(sql`select ${'Моя рецензия'}::int`));
+  const [a, b] = await db.insert(users).values([{ tgId: 8001, name: 'А' }, { tgId: 8002, name: 'Б' }]).returning();
+  const as = (id: string) => ({ authorization: `Bearer ${issueSession(id, SECRET)}` });
+
+  assert.equal((await app.inject({ url: '/v1/boom/1', headers: as(a!.id) })).statusCode, 500);
+  await app.inject({ url: '/v1/boom/2', headers: as(b!.id) });
+  await app.inject({ url: '/v1/boom/3', headers: as(b!.id) });
+  assert.equal(told.length, 1);
+  let text = await faultsText(db);
+  assert.match(text, /GET \/v1\/boom\/:id[^]*invalid input syntax[^]*Сколько раз: 3, людей: 2/);
+  assert.doesNotMatch(text + told[0], /рецензия/);
+
+  const send = (payload: object, headers = as(a!.id)) => app.inject({ method: 'POST', url: '/v1/faults', headers, payload });
+  const bug = { screen: 'film', version: 'abc1234', message: "TypeError: Cannot read properties of undefined (reading 'map')", stack: 'at x (https://k.app/assets/index-A1.js:1:2345)' };
+  assert.equal((await send(bug)).statusCode, 200);
+  assert.equal(told.length, 1); // мелкое только по команде
+  await send({ ...bug, crash: true, message: 'Error: «Тайное кино» 1:AAAAAAAAAAAAAAAAAAAAAAAA' });
+  assert.equal(told.length, 2);
+  assert.equal((await send(bug, {} as never)).statusCode, 401);
+  assert.equal((await app.inject({ method: 'POST', url: '/v1/faults', headers: { ...as(a!.id), 'content-type': 'application/json' }, payload: '{' })).statusCode, 400);
+  text = await faultsText(db);
+  assert.match(text, /reading 'map'[^]*index-A1\.js:1:2345/);
+  assert.doesNotMatch(text, /Тайное|AAAA|k\.app/);
 });

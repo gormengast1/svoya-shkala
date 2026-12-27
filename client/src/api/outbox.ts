@@ -8,6 +8,7 @@ export interface Queued {
   entry: NewEntry;
   title: string;
   poster: string | null;
+  kind?: string;
   at: string;
   refused?: string; // почему сервер отказал
 }
@@ -55,7 +56,7 @@ export function createOutbox(o: { store: Store; key: string; send: (e: NewEntry)
   return {
     list,
     has,
-    add(entry: NewEntry, show: { title: string; poster: string | null }) {
+    add(entry: NewEntry, show: { title: string; poster: string | null; kind?: string }) {
       if (!has(entry.clientId)) write([...list(), { entry, ...show, at: new Date().toISOString() }]);
     },
     remove: (clientId: string) => change(clientId, () => null),

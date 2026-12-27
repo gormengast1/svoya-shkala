@@ -1,9 +1,9 @@
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { dayLabel } from '../format.ts';
-import { useNav } from '../nav.tsx';
+import { cardOf, useNav } from '../nav.tsx';
 import { Marks } from '../ui/Marks.tsx';
-import { Poster } from '../ui/Poster.tsx';
+import { authorOf, Poster } from '../ui/Poster.tsx';
 import { ReviewText } from '../ui/ReviewText.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { usePages } from '../ui/usePages.tsx';
@@ -16,11 +16,11 @@ export function Reviews() {
     <main className="screen">
       <h1>Рецензии</h1>
       {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />)}
-      {d.items?.length === 0 && <Empty title="Рецензий пока нет"><p className="note">Напиши пару слов, когда записываешь фильм</p></Empty>}
+      {d.items?.length === 0 && <Empty title="Рецензий пока нет"><p className="note">Напиши пару слов, когда записываешь фильм или книгу</p></Empty>}
       {d.items?.map((r) => (
         <article key={r.id} className="card">
-          <button className="row" onClick={() => nav.push({ name: 'film', id: r.workId })}>
-            <Poster title={r.title} path={r.poster} w={40} />
+          <button className="row" onClick={() => nav.push(cardOf(r, r.workId))}>
+            <Poster title={r.title} path={r.poster} author={authorOf(r)} w={40} />
             <span className="grow col">
               <b className="t16">{r.title}</b>
               <span className="note">{[r.year, r.watchedOn && dayLabel(r.watchedOn)].filter(Boolean).join(', ')}</span>

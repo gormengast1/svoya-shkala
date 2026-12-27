@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -19,6 +20,7 @@ import type { PrivacySettings } from '../domain/privacy.ts';
 
 // Оценки храним в полузвёздах: 1…10 (0,5 → 1, 5 → 10), чтобы не было дробей в базе.
 
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 const id = () => uuid('id').primaryKey().defaultRandom();
 const created = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -108,13 +110,16 @@ export const works = pgTable(
     tmdbId: integer('tmdb_id'),
     googleBooksId: text('google_books_id'),
     openLibraryId: text('open_library_id'),
+    fantlabId: integer('fantlab_id'),
+    // своя книга человека: видна только ему и уходит вместе с ним
+    addedBy: uuid('added_by').references(() => users.id, { onDelete: 'cascade' }),
     originalTitle: text('original_title').notNull(),
     year: smallint('year'),
     runtimeMin: smallint('runtime_min'),
     pages: smallint('pages'),
     countries: text('countries').array(),
     genres: text('genres').array(),
-    directors: text('directors').array(),
+    directors: text('directors').array(), // у книги авторы
     releaseDate: date('release_date'),
     posterPath: text('poster_path'),
     backdropPath: text('backdrop_path'),
@@ -125,6 +130,9 @@ export const works = pgTable(
   (t) => [
     uniqueIndex('works_tmdb').on(t.kind, t.tmdbId),
     uniqueIndex('works_gbooks').on(t.googleBooksId),
+    uniqueIndex('works_openlibrary').on(t.openLibraryId),
+    uniqueIndex('works_fantlab').on(t.fantlabId),
+    index('works_added_by').on(t.addedBy),
   ],
 );
 
@@ -212,10 +220,24 @@ export const userWorks = pgTable(
     editionId: uuid('edition_id').references(() => editions.id),
     progress: integer('progress'), // страница, % или номер серии
     progressUnit: text('progress_unit'), // pages | percent | episodes
+    pages: smallint('pages'), // страниц в своём издании, если не как в каталоге
     customPoster: text('custom_poster'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.workId] }), index('user_works_status').on(t.userId, t.status)],
+);
+
+// Свои фото обложек, JPEG до 400 КБ
+export const covers = pgTable(
+  'covers',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    workId: uuid('work_id').notNull().references(() => works.id, { onDelete: 'cascade' }),
+    data: bytea('data').notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('covers_one').on(t.userId, t.workId)],
 );
 
 export const progressEvents = pgTable(

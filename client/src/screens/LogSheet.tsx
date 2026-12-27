@@ -20,6 +20,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
   const d = useLoad(() => api.work(workId), [workId]);
   const c = d.data;
   const peers = useLoad(() => api.peers(workId), [workId]);
+  const book = !!c?.reading;
   const seen = (c?.my.history.length ?? 0) > 0;
 
   const [date, setDate] = useState(today());
@@ -48,7 +49,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
           review: review.trim() ? { body: review.trim(), spoiler } : undefined,
           clientId,
         },
-        { title: c.title, poster: c.work.posterPath },
+        { title: c.title, poster: c.work.posterPath, kind: book ? 'book' : 'film' },
       );
       haptic.ok();
       // записал — из «Хочу» убираем
@@ -96,7 +97,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
         {c && (
           <>
             <div className="top">
-              <Poster title={c.title} path={c.work.posterPath} w={56} />
+              <Poster title={c.title} path={c.work.posterPath} author={book ? (c.work.directors?.join(', ') ?? '') : undefined} w={56} />
               <div className="col grow">
                 <h2>{c.title}</h2>
                 <span className="note">{[c.work.directors?.join(', '), c.work.year].filter(Boolean).join(', ')}</span>
@@ -104,7 +105,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
               <button className="ib edge" aria-label="Закрыть" onClick={onClose}><Icon name="close" /></button>
             </div>
 
-            <div className="chips wrap" role="group" aria-label="Когда">
+            <div className="chips wrap" role="group" aria-label={book ? 'Когда дочитал' : 'Когда'}>
               <Chip on={date === today()} onClick={() => setDate(today())}>Сегодня</Chip>
               <Chip on={date === yesterday} onClick={() => setDate(yesterday)}>Вчера</Chip>
               <label className="chip" aria-pressed={date !== today() && date !== yesterday}>
@@ -115,7 +116,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
                   max={today()}
                   onClick={(e) => e.currentTarget.showPicker?.()}
                   onChange={(e) => e.target.value && setDate(e.target.value)}
-                  aria-label="Дата просмотра"
+                  aria-label={book ? 'Когда дочитал' : 'Дата просмотра'}
                 />
               </label>
             </div>
@@ -131,10 +132,10 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
             <div className="chips wrap" role="group" aria-label="Отметки">
               {flag(liked, setLiked, 'like', 'Нравится')}
               {flag(isRewatch, setRewatch, 'rewatch', 'Повтор')}
-              {flag(inCinema, setInCinema, 'ticket', 'В зале')}
+              {!book && flag(inCinema, setInCinema, 'ticket', 'В зале')}
             </div>
 
-            <textarea className="fld" placeholder="Пара слов о фильме" aria-label="Рецензия" value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />
+            <textarea className="fld" placeholder={book ? 'Пара слов о книге' : 'Пара слов о фильме'} aria-label="Рецензия" value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />
             {review.trim() && (
               <div className="chips wrap"><Chip on={spoiler} onClick={() => setSpoiler(!spoiler)}>Есть спойлеры</Chip></div>
             )}

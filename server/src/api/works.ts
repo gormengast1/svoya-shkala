@@ -6,6 +6,9 @@ import { ApiError, requireUser } from '../app.ts';
 import { entries, reviews, users, userWorks, works, workTexts } from '../db/schema.ts';
 import { fromRating2, getScale, type ScaleKind } from '../services/scaleStore.ts';
 import { lastRated } from '../services/lastRated.ts';
+import { bookSources } from '../services/books.ts';
+import { shownPoster } from '../services/covers.ts';
+import { readingOf, visibleTo } from './books.ts';
 import { shownTitle } from '../services/titles.ts';
 import { directorsOf } from '../services/tmdb.ts';
 import { peersByStep } from '../domain/peers.ts';
@@ -14,14 +17,14 @@ import { percentile, percentileLabel, scaleState } from '../domain/scale.ts';
 export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
   // Поиск: сначала наш каталог, потом TMDB (фильмы, которых у нас ещё нет).
   app.get('/search', async (req) => {
-    requireUser(req);
+    const userId = requireUser(req);
     const q = z.object({ q: z.string().min(1).max(200), kind: z.enum(['film', 'series', 'book']).optional() }).parse(req.query);
     const like = `%${q.q}%`;
     const local = await db
-      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: works.posterPath, directors: works.directors })
+      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: shownPoster(userId), directors: works.directors })
       .from(works)
       .leftJoin(workTexts, eq(workTexts.workId, works.id))
-      .where(and(or(ilike(works.originalTitle, like), ilike(workTexts.title, like)), q.kind ? eq(works.kind, q.kind) : undefined))
+      .where(and(visibleTo(userId), or(ilike(works.originalTitle, like), ilike(workTexts.title, like), q.kind === 'book' ? sql`array_to_string(${works.directors}, ' ') ilike ${like}` : undefined), q.kind ? eq(works.kind, q.kind) : undefined))
       .limit(20);
 
     let external: { tmdbId: number; title: string; year: number | null; poster: string | null }[] = [];
@@ -89,7 +92,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
   app.get('/works/:id', async (req) => {
     const userId = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const work = await db.query.works.findFirst({ where: eq(works.id, id) });
+    const work = await db.query.works.findFirst({ where: and(eq(works.id, id), visibleTo(userId)) });
     if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
     const me = await db.query.users.findFirst({ where: eq(users.id, userId) });
     const lang = me?.lang.startsWith('uz') ? me.lang : (me?.lang ?? 'ru');
@@ -121,19 +124,23 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const more = work.directors?.length
       ? await db
           .select({
-            id: works.id, title: shownTitle, year: works.year, poster: works.posterPath,
+            id: works.id, title: shownTitle, year: works.year, poster: shownPoster(userId),
             rating2: sql<number | null>`(select e.rating2 from entries e where e.work_id = works.id and e.user_id = ${userId}
               and e.rating2 is not null and e.unfinished_at_min is null
               order by e.watched_on desc nulls last, e.created_at desc limit 1)`,
           })
           .from(works)
-          .where(and(eq(works.kind, work.kind), ne(works.id, id), arrayOverlaps(works.directors, work.directors)))
+          .where(and(eq(works.kind, work.kind), visibleTo(userId), ne(works.id, id), arrayOverlaps(works.directors, work.directors)))
           .orderBy(desc(works.popularity))
           .limit(20)
       : [];
 
+    const reading = work.kind === 'book' ? await readingOf(db, userId, id) : null;
     return {
-      work,
+      work: { ...work, posterPath: reading?.cover ?? work.posterPath, addedBy: undefined },
+      own: work.addedBy === userId,
+      reading: reading && { status: reading.status, page: reading.page, pages: reading.pages ?? work.pages, ownCover: !!reading.cover, week: reading.week },
+      sources: bookSources(work),
       want: status?.status === 'want',
       title: text?.title ?? work.originalTitle,
       overview: text?.overview ?? null,

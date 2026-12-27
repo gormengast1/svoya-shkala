@@ -7,7 +7,8 @@ import { haptic } from '../tg.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import type { IconName } from '../icons-data.ts';
-import { mark, say } from './Film.tsx';
+import { mark } from './Film.tsx';
+import { say } from './history.tsx';
 
 // «…» на карточке: то, что делают редко. Оценка, «нравится» и запись — прямо на экране.
 export function FilmSheet({ id, c, value, onRate, onClose }: {

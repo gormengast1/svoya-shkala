@@ -6,6 +6,7 @@ import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
 import type { Ai } from './services/ai.ts';
 import type { TmdbClient } from './services/tmdb.ts';
+import type { BooksClient } from './services/books.ts';
 import type { Jobs } from './jobs/queue.ts';
 import { readSession } from './auth/session.ts';
 import { authRoutes } from './api/auth.ts';
@@ -19,6 +20,7 @@ import { reportRoutes } from './api/reports.ts';
 import { wantRoutes } from './api/want.ts';
 import { profileRoutes } from './api/profile.ts';
 import { recapRoutes } from './api/recap.ts';
+import { bookRoutes } from './api/books.ts';
 import { faultRoutes } from './api/faults.ts';
 import { cleanMessage, cleanStack, type ReportFault } from './services/faults.ts';
 import { limitRequests } from './limits.ts';
@@ -28,6 +30,7 @@ export interface Deps {
   db: Db;
   ai: Ai;
   tmdb: TmdbClient;
+  books: BooksClient;
   jobs: Jobs;
   fault?: ReportFault;
 }
@@ -102,6 +105,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       await wantRoutes(v1, deps);
       await profileRoutes(v1, deps);
       await recapRoutes(v1, deps);
+      await bookRoutes(v1, deps);
       await faultRoutes(v1, deps);
     },
     { prefix: '/v1' },

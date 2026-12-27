@@ -3,7 +3,7 @@ import { api, type TmdbLite } from '../api/index.ts';
 import { films, num, span } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
-import { LinkRow, Sec } from '../ui/Bits.tsx';
+import { LinkRow, SearchHead, Sec } from '../ui/Bits.tsx';
 import { Rail } from '../ui/Grid.tsx';
 import { Marks } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
@@ -33,13 +33,13 @@ export function Home() {
   }
   const { diary, want, popular, fives, rated } = d.data;
   // один фильм один раз: пересмотр не должен стоять рядом с собой
-  const recent = [...new Map([...api.pendingDiary(), ...diary].reverse().map((e) => [e.workId, { ...e, id: e.workId }])).values()].reverse();
+  const recent = [...new Map([...api.pendingDiary(), ...diary].filter((e) => e.kind !== 'book').reverse().map((e) => [e.workId, { ...e, id: e.workId }])).values()].reverse();
   const minutes = freeTime.get();
   const fit = want.filter((w) => w.runtime && w.runtime <= minutes).length;
 
   return (
     <main className="screen">
-      <h1>Кино</h1>
+      <SearchHead title="Кино" kind="film" />
       {recent.length === 0 && want.length === 0 && rated === 0 && <Welcome />}
       {want.length > 0 && (
         <>

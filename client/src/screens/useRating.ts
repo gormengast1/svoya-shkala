@@ -38,7 +38,7 @@ export function useRating(id: string, c: WorkCard | null, toast: ReturnType<type
     if (v == null) return;
     const r = await api.createEntry(
       { workId: id, watchedOn: null, rating: v, rewatch: false, liked: false, inCinema: false, clientId: crypto.randomUUID() },
-      { title: now.title, poster: now.work.posterPath },
+      { title: now.title, poster: now.work.posterPath, kind: now.reading ? 'book' : 'film' },
     );
     made.current = r.id;
     if (now.want && !r.queued) await api.setWant(id, false).catch(() => {});

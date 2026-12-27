@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { and, between, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
-import { entries, reviews, works } from '../db/schema.ts';
+import { visibleTo } from './books.ts';
+import { shownPoster } from '../services/covers.ts';
+import { entries, reviews, userWorks, works } from '../db/schema.ts';
 import { recomputeScale, toRating2, fromRating2, type ScaleKind } from '../services/scaleStore.ts';
 import { shownTitle } from '../services/titles.ts';
 import { percentile, percentileLabel, scaleState, stepIndex } from '../domain/scale.ts';
@@ -42,7 +44,7 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
   app.post('/entries', async (req, reply) => {
     const userId = requireUser(req);
     const b = entryBody.parse(req.body);
-    const work = await db.query.works.findFirst({ where: eq(works.id, b.workId) });
+    const work = await db.query.works.findFirst({ where: and(eq(works.id, b.workId), visibleTo(userId)) });
     if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
 
     // Нельзя отметить до премьеры, кроме фестиваля или предпоказа.
@@ -78,6 +80,13 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
           clientId: b.clientId,
         })
         .returning({ id: entries.id });
+      // дочитал: книга сама переходит в прочитанные
+      if (work.kind === 'book') {
+        await tx
+          .insert(userWorks)
+          .values({ userId, workId: b.workId, status: 'done' })
+          .onConflictDoUpdate({ target: [userWorks.userId, userWorks.workId], set: { status: 'done', updatedAt: new Date() } });
+      }
       if (b.review && e) await tx.insert(reviews).values({ entryId: e.id, ...b.review });
       return e!.id;
     });
@@ -118,6 +127,13 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
     if (!e) throw new ApiError(404, 'entry', 'Запись не найдена');
     const work = await db.query.works.findFirst({ where: eq(works.id, e.workId) });
     await recomputeScale(db, userId, scaleKindOf(work?.kind ?? 'film'));
+    // «Отменить» после «Дочитал» возвращает книгу туда, где она была
+    if (work?.kind === 'book' && !(await db.$count(entries, and(eq(entries.userId, userId), eq(entries.workId, e.workId))))) {
+      await db
+        .update(userWorks)
+        .set({ status: sql`(case when coalesce(${userWorks.progress}, 0) > 0 then 'in_progress' else 'want' end)::user_work_status` })
+        .where(and(eq(userWorks.userId, userId), eq(userWorks.workId, e.workId), eq(userWorks.status, 'done')));
+    }
     return { ok: true };
   });
 
@@ -138,7 +154,7 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
       q.year ? between(entries.watchedOn, `${q.year}-01-01`, `${q.year}-12-31`) : undefined,
     );
     const rows = await db
-      .select({ e: entries, title: shownTitle, kind: works.kind, year: works.year, poster: works.posterPath, directors: works.directors, reviewId: reviews.id })
+      .select({ e: entries, title: shownTitle, kind: works.kind, year: works.year, poster: shownPoster(userId), directors: works.directors, reviewId: reviews.id })
       .from(entries)
       .innerJoin(works, eq(works.id, entries.workId))
       .leftJoin(reviews, eq(reviews.entryId, entries.id))

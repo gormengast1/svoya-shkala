@@ -210,13 +210,24 @@ export function createDemoApi(): Api {
       return wait({ items: all.slice(0, limit).map(item), total: all.length, next: null });
     },
 
-    search(q) {
+    search(q, kind) {
+      if (kind === 'book') return wait({ local: [], external: [] });
       const s = q.trim().toLowerCase();
       const local = CATALOG.filter((f) => f.title.toLowerCase().includes(s) || f.original.toLowerCase().includes(s))
         .slice(0, 20)
         .map((f) => ({ ...lite(f), kind: 'film', directors: directors(f) }));
       return wait({ local, external: [] }, 250);
     },
+
+    // книги живут в чужих базах, в демо их нет и выдумывать не будем
+    bookSearch: () => wait({ items: [], partial: false }),
+    addBook: () => Promise.reject(new Error('Книги работают только в Telegram')),
+    addOwnBook: () => Promise.reject(new Error('Книги работают только в Telegram')),
+    books: () => wait({ items: [] }),
+    setBook: () => Promise.reject(new Error('Книги работают только в Telegram')),
+    removeBook: () => Promise.reject(new Error('Книги работают только в Telegram')),
+    setCover: () => Promise.reject(new Error('Книги работают только в Telegram')),
+    dropCover: () => Promise.reject(new Error('Книги работают только в Telegram')),
 
     addTmdb: () => Promise.reject(new Error('В демо каталог ограничен')),
 
@@ -306,6 +317,7 @@ export function createDemoApi(): Api {
       wait({
         favorites: (st.favorites ?? []).map((id) => lite(byId.get(id)!)),
         counts: {
+          books: 0,
           films: new Set(st.entries.map((e) => e.workId)).size,
           diary: st.entries.filter((e) => e.watchedOn).length,
           liked: new Set(st.entries.filter((e) => e.liked).map((e) => e.workId)).size,
@@ -315,7 +327,7 @@ export function createDemoApi(): Api {
         years: [...st.entries.reduce((m, e) => {
           const y = Number(e.watchedOn.slice(0, 4));
           return y ? m.set(y, (m.get(y) ?? 0) + 1) : m;
-        }, new Map<number, number>())].map(([year, n]) => ({ year, n })).sort((a, b) => b.year - a.year),
+        }, new Map<number, number>())].map(([year, n]) => ({ year, n, books: 0 })).sort((a, b) => b.year - a.year),
       }),
     setFavorites(ids) {
       st.favorites = ids;

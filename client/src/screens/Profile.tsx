@@ -1,6 +1,6 @@
 import { api, type Me } from '../api/index.ts';
 import { resetDemo } from '../api/demo.ts';
-import { films, num, plural, rating } from '../format.ts';
+import { books, films, num, plural, rating } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
 import { Bars } from '../ui/Bars.tsx';
@@ -18,6 +18,7 @@ export function Profile({ me }: { me: Me }) {
   const year = new Date().getFullYear();
   const p = d.data;
   const now = p?.years.find((y) => y.year === year)?.n ?? 0;
+  const read = p?.years.find((y) => y.year === year)?.books ?? 0;
   const counts = p?.scale.counts ?? [];
   const most = Math.max(0, ...counts);
 
@@ -27,7 +28,7 @@ export function Profile({ me }: { me: Me }) {
         <span className="avatar" aria-hidden="true">{me.name.slice(0, 1)}</span>
         <div className="grow">
           <h1 className="t24">{me.name}</h1>
-          {p && <p className="note">В {year} году: {films(now)}</p>}
+          {p && <p className="note">В {year} году: {[films(now), read > 0 && books(read)].filter(Boolean).join(' и ')}</p>}
         </div>
         <button className="ib edge" style={{ marginBottom: 'auto', marginTop: -4 }} aria-label="Настройки" onClick={() => nav.push({ name: 'settings' })}><Icon name="settings" /></button>
       </div>
@@ -61,6 +62,7 @@ export function Profile({ me }: { me: Me }) {
 
           <div className="list">
             <LinkRow icon="chart" text={`Итоги ${year}`} onClick={() => nav.push({ name: 'recap', year })} />
+            {p.counts.books > 0 && <LinkRow icon="book" text="Прочитанные книги" note={books(p.counts.books)} onClick={() => nav.push({ name: 'library', shelf: 'done' })} />}
             <LinkRow icon="like" text="Нравится" note={films(p.counts.liked)} onClick={() => nav.push({ name: 'films', liked: true })} />
             <LinkRow icon="review" text="Рецензии" note={num(p.counts.reviews)} onClick={() => nav.push({ name: 'reviews' })} />
             <LinkRow icon="upload" text="Перенести из Letterboxd" onClick={() => nav.push({ name: 'import' })} />

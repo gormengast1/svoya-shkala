@@ -1,0 +1,222 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import type { Deps } from '../app.ts';
+import { ApiError, requireUser } from '../app.ts';
+import type { Db } from '../db/client.ts';
+import { covers, progressEvents, userWorks, works, workTexts } from '../db/schema.ts';
+import { sameBook } from '../domain/books.ts';
+import { fromRating2 } from '../services/scaleStore.ts';
+
+const STATUS = ['want', 'in_progress', 'paused', 'dropped', 'done'] as const;
+const MAX_PAGES = 10_000;
+const START_JUMP = 100;
+const OWN_PER_DAY = 100;
+const COVERS_PER_DAY = 50;
+const COVER_BYTES = 400_000;
+
+// Книга, которую человек добавил сам, видна только ему: общий каталог без проверки не пополняем
+export const visibleTo = (userId: string) => or(isNull(works.addedBy), eq(works.addedBy, userId));
+
+async function bookOf(db: Db, userId: string, id: string) {
+  const w = await db.query.works.findFirst({ where: and(eq(works.id, id), eq(works.kind, 'book'), visibleTo(userId)) });
+  if (!w) throw new ApiError(404, 'work', 'Не нашли эту книгу');
+  return w;
+}
+
+const idParam = (req: { params: unknown }) => z.object({ id: z.string().uuid() }).parse(req.params).id;
+const dayAgo = () => new Date(Date.now() - 86_400_000);
+
+export async function bookRoutes(app: FastifyInstance, { db, books, fault }: Deps) {
+  // Поиск книг в чужих базах. Свой каталог отдаёт /search, строки с теми же книгами клиент не повторяет.
+  app.get('/books/search', async (req) => {
+    requireUser(req);
+    const { q } = z.object({ q: z.string().trim().min(2).max(200) }).parse(req.query);
+    const r = await books.search(q);
+    for (const f of r.failed) {
+      req.log.warn({ source: f.source }, 'Источник книг не ответил');
+      await fault?.({ side: 'source', where: f.source, error: f.error });
+    }
+    return {
+      items: r.items.map(({ refs, title, authors, year, pages, cover }) => ({ refs, title, authors, year, pages, poster: cover })),
+      partial: r.failed.length > 0,
+    };
+  });
+
+  // Книга из чужой базы попадает в наш каталог при первом открытии.
+  app.post('/books', async (req) => {
+    requireUser(req);
+    const refs = z
+      .object({ google: z.string().regex(/^[\w-]{1,40}$/).optional(), openlibrary: z.string().regex(/^OL\d{1,12}W$/).optional(), fantlab: z.number().int().positive().max(2 ** 31 - 1).optional() })
+      .refine((r) => r.google || r.openlibrary || r.fantlab)
+      .parse(req.body);
+    const known = () =>
+      db.query.works.findFirst({
+        where: and(eq(works.kind, 'book'), or(
+          refs.google ? eq(works.googleBooksId, refs.google) : undefined,
+          refs.openlibrary ? eq(works.openLibraryId, refs.openlibrary) : undefined,
+          refs.fantlab ? eq(works.fantlabId, refs.fantlab) : undefined,
+        )),
+      });
+    const old = await known();
+    if (old) return { id: old.id };
+
+    const b = await books.get(refs);
+    if (!b) throw new ApiError(404, 'work', 'Не нашли эту книгу');
+    // та же книга в другом издании: второй карточки не заводим
+    const twins = await db.query.works.findMany({ where: and(eq(works.kind, 'book'), isNull(works.addedBy), sql`lower(${works.originalTitle}) = lower(${b.title})`), limit: 20 });
+    const twin = twins.find((w) => sameBook({ title: w.originalTitle, authors: w.directors ?? [] }, b));
+    if (twin) {
+      await db
+        .update(works)
+        .set({
+          googleBooksId: twin.googleBooksId ?? b.refs.google ?? null, openLibraryId: twin.openLibraryId ?? b.refs.openlibrary ?? null, fantlabId: twin.fantlabId ?? b.refs.fantlab ?? null,
+          posterPath: twin.posterPath ?? b.cover, pages: twin.pages ?? b.pages,
+        })
+        .where(eq(works.id, twin.id));
+      return { id: twin.id };
+    }
+
+    const [w] = await db
+      .insert(works)
+      .values({
+        kind: 'book', originalTitle: b.title, year: b.year, pages: b.pages, directors: b.authors, posterPath: b.cover, refreshedAt: new Date(),
+        googleBooksId: b.refs.google ?? null, openLibraryId: b.refs.openlibrary ?? null, fantlabId: b.refs.fantlab ?? null,
+      })
+      .onConflictDoNothing()
+      .returning({ id: works.id });
+    if (!w) return { id: (await known())!.id }; // двое открыли одновременно
+    await db.insert(workTexts).values({ workId: w.id, lang: 'ru', title: b.title, overview: b.overview, source: 'google' }).onConflictDoNothing();
+    return { id: w.id };
+  });
+
+  // Своя книга: для изданий, которых нет нигде.
+  app.post('/books/own', async (req, reply) => {
+    const userId = requireUser(req);
+    const b = z
+      .object({ title: z.string().trim().min(1).max(200), author: z.string().trim().max(200).default(''), pages: z.number().int().min(1).max(MAX_PAGES).nullable().default(null) })
+      .parse(req.body);
+    const authors = b.author.split(',').map((x) => x.trim()).filter(Boolean);
+    const mine = await db.query.works.findMany({ where: and(eq(works.kind, 'book'), eq(works.addedBy, userId), sql`lower(${works.originalTitle}) = lower(${b.title})`) });
+    const twin = mine.find((w) => sameBook({ title: w.originalTitle, authors: w.directors ?? [] }, { title: b.title, authors }));
+    if (twin) return { id: twin.id };
+    if ((await db.$count(works, and(eq(works.addedBy, userId), gt(works.createdAt, dayAgo())))) >= OWN_PER_DAY) throw new ApiError(429, 'too-many', 'На сегодня книг хватит, продолжи завтра');
+    const [w] = await db.insert(works).values({ kind: 'book', originalTitle: b.title, directors: authors, pages: b.pages, addedBy: userId }).returning({ id: works.id });
+    return reply.status(201).send({ id: w!.id });
+  });
+
+  // Вся полка разом: в телефоне её раскладывают по статусам.
+  app.get('/me/books', async (req) => {
+    const userId = requireUser(req);
+    const r = await db.execute<{ rating2: number | null }>(sql`
+      select w.id, coalesce(t.title, w.original_title) as title, w.year, w.directors, coalesce(u.custom_poster, w.poster_path) as poster,
+        u.status, coalesce(u.progress, 0) as page, coalesce(u.pages, w.pages) as pages, l.rating2, coalesce(l.liked, false) as liked
+      from user_works u
+      join works w on w.id = u.work_id and w.kind = 'book'
+      left join work_texts t on t.work_id = w.id and t.lang = 'ru'
+      left join lateral (
+        select (array_agg(e.rating2 order by e.watched_on desc nulls last, e.created_at desc) filter (where e.rating2 is not null))[1] as rating2, bool_or(e.liked) as liked
+        from entries e where e.user_id = u.user_id and e.work_id = w.id
+      ) l on true
+      where u.user_id = ${userId}
+      order by u.updated_at desc, w.id
+      limit 3000`);
+    return { items: r.rows.map(({ rating2, ...b }) => ({ ...b, rating: fromRating2(rating2) })) };
+  });
+
+  // Полка, страница и число страниц в своём издании. Меняем только то, что прислали.
+  app.put('/me/books/:id', async (req) => {
+    const userId = requireUser(req);
+    const id = idParam(req);
+    const b = z
+      .object({ status: z.enum(STATUS).optional(), page: z.number().int().min(0).max(MAX_PAGES).optional(), pages: z.number().int().min(1).max(MAX_PAGES).optional() })
+      .parse(req.body);
+    const work = await bookOf(db, userId, id);
+    return db.transaction(async (tx) => {
+      const [now] = await tx.select().from(userWorks).where(and(eq(userWorks.userId, userId), eq(userWorks.workId, id))).for('update');
+      const pages = b.pages ?? now?.pages ?? work.pages;
+      const was = now?.progress ?? 0;
+      const page = Math.min(b.page ?? was, pages ?? MAX_PAGES);
+      const status = b.status ?? (b.page != null ? 'in_progress' : (now?.status ?? 'want'));
+      const set = { status, progress: page, progressUnit: 'pages', pages: b.pages ?? now?.pages ?? null, updatedAt: new Date() };
+      await tx.insert(userWorks).values({ userId, workId: id, ...set }).onConflictDoUpdate({ target: [userWorks.userId, userWorks.workId], set });
+      // Большой скачок с нуля значит, что книгу начали до приложения: это место, где человек
+      // сейчас, а не темп. Перечитывание с начала тоже не темп.
+      if (b.page != null && page > was && !(was === 0 && page > START_JUMP)) {
+        await tx.insert(progressEvents).values({ userId, workId: id, amount: page - was });
+      }
+      // Назад — это отмена или опечатка: вычитаем не больше, чем засчитали сегодня.
+      if (b.page != null && page < was && now?.status !== 'done') {
+        const r = await tx.execute<{ n: number }>(sql`
+          select coalesce(sum(amount), 0)::int as n from progress_events
+          where user_id = ${userId} and work_id = ${id}
+            and (at at time zone 'Asia/Tashkent')::date = (now() at time zone 'Asia/Tashkent')::date`);
+        const back = Math.min(was - page, r.rows[0]?.n ?? 0);
+        if (back > 0) await tx.insert(progressEvents).values({ userId, workId: id, amount: -back });
+      }
+      return { status, page, pages };
+    });
+  });
+
+  app.delete('/me/books/:id', async (req) => {
+    const userId = requireUser(req);
+    const id = idParam(req);
+    await db.delete(userWorks).where(and(eq(userWorks.userId, userId), eq(userWorks.workId, id)));
+    await db.delete(progressEvents).where(and(eq(progressEvents.userId, userId), eq(progressEvents.workId, id)));
+    return { ok: true };
+  });
+
+  // Своё фото обложки: телефон сжимает его до 480 точек в ширину, здесь только проверяем.
+  app.post('/me/books/:id/cover', async (req) => {
+    const userId = requireUser(req);
+    const id = idParam(req);
+    await bookOf(db, userId, id);
+    const file = await req.file();
+    const data = await file?.toBuffer();
+    if (!data?.length || data.length > COVER_BYTES || !(data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff)) {
+      throw new ApiError(400, 'cover', 'Не получилось прочитать фото. Попробуй другое');
+    }
+    if ((await db.$count(covers, and(eq(covers.userId, userId), gt(covers.createdAt, dayAgo())))) >= COVERS_PER_DAY) throw new ApiError(429, 'too-many', 'На сегодня фото хватит, продолжи завтра');
+    const poster = await db.transaction(async (tx) => {
+      await tx.delete(covers).where(and(eq(covers.userId, userId), eq(covers.workId, id)));
+      const [c] = await tx.insert(covers).values({ userId, workId: id, data }).returning({ id: covers.id });
+      const url = `/v1/covers/${c!.id}`;
+      await tx
+        .insert(userWorks)
+        .values({ userId, workId: id, status: 'want', customPoster: url })
+        .onConflictDoUpdate({ target: [userWorks.userId, userWorks.workId], set: { customPoster: url } });
+      return url;
+    });
+    return { poster };
+  });
+
+  app.delete('/me/books/:id/cover', async (req) => {
+    const userId = requireUser(req);
+    const id = idParam(req);
+    await db.delete(covers).where(and(eq(covers.userId, userId), eq(covers.workId, id)));
+    await db.update(userWorks).set({ customPoster: null }).where(and(eq(userWorks.userId, userId), eq(userWorks.workId, id)));
+    return { ok: true };
+  });
+
+  // Картинка для <img>: заголовок входа браузер туда не поставит, поэтому пускает случайный номер в адресе.
+  app.get('/covers/:id', async (req, reply) => {
+    const c = await db.query.covers.findFirst({ where: eq(covers.id, idParam(req)) });
+    if (!c) throw new ApiError(404, 'cover', 'Фото не найдено');
+    return reply
+      .header('content-type', 'image/jpeg')
+      .header('cache-control', 'private, max-age=31536000, immutable')
+      .header('x-content-type-options', 'nosniff')
+      .send(c.data);
+  });
+}
+
+// Что карточка показывает о чтении: полка, страница, страницы за последние семь дней по Ташкенту
+export async function readingOf(db: Db, userId: string, workId: string) {
+  const u = await db.query.userWorks.findFirst({ where: and(eq(userWorks.userId, userId), eq(userWorks.workId, workId)) });
+  const r = await db.execute<{ n: number }>(sql`
+    select greatest(0, coalesce(sum(p.amount), 0))::int as n
+    from generate_series((now() at time zone 'Asia/Tashkent')::date - 6, (now() at time zone 'Asia/Tashkent')::date, interval '1 day') d
+    left join progress_events p on p.user_id = ${userId} and p.work_id = ${workId} and (p.at at time zone 'Asia/Tashkent')::date = d::date
+    group by d order by d`);
+  return { status: u?.status ?? null, page: u?.progress ?? 0, pages: u?.pages ?? null, cover: u?.customPoster ?? null, week: r.rows.map((x) => x.n) };
+}

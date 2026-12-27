@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { IconName } from '../icons-data.ts';
+import { useNav, type Kind } from '../nav.tsx';
 import { haptic } from '../tg.ts';
 import { Icon } from './Icon.tsx';
 
@@ -10,6 +11,17 @@ export function Sec({ title, link, onClick }: { title: string; link?: string; on
     <div className="sec">
       <h2>{title}</h2>
       {link && <button className="lk" onClick={onClick}>{link}</button>}
+    </div>
+  );
+}
+
+// Заголовок вкладки с поиском справа
+export function SearchHead({ title, kind }: { title: string; kind: Kind }) {
+  const nav = useNav();
+  return (
+    <div className="row">
+      <h1 className="grow">{title}</h1>
+      <button className="ib" style={{ margin: '-4px -12px -4px 0' }} aria-label={kind === 'book' ? 'Найти книгу' : 'Найти фильм'} onClick={() => nav.push({ name: 'search', kind })}><Icon name="search" /></button>
     </div>
   );
 }
@@ -40,6 +52,11 @@ export function Seg<T extends string>({ value, options, onChange, label }: { val
       ))}
     </div>
   );
+}
+
+// Ссылка наружу
+export function Out({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="out" href={href} target="_blank" rel="noreferrer">{children}</a>;
 }
 
 export function LinkRow({ icon, text, note, onClick }: { icon: IconName; text: string; note?: string; onClick: () => void }) {

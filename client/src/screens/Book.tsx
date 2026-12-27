@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import { daysLeft } from '@domain/books.ts';
+import { api, type Shelf } from '../api/index.ts';
+import { useChrome } from '../chrome.tsx';
+import { isoDate, longDate, pages, WEEK, weekday } from '../format.ts';
+import { useNav } from '../nav.tsx';
+import { bump, useLoad } from '../store.ts';
+import { haptic } from '../tg.ts';
+import { Columns } from '../ui/Bars.tsx';
+import { Chip, Out, Sec } from '../ui/Bits.tsx';
+import { BookTile, PageLine, Progress } from '../ui/BookBits.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { Marks } from '../ui/Marks.tsx';
+import { Poster } from '../ui/Poster.tsx';
+import { RatingCard } from '../ui/RatingCard.tsx';
+import { ErrorBox } from '../ui/States.tsx';
+import { useToast } from '../ui/Toast.tsx';
+import { BookSheet } from './BookSheet.tsx';
+import { FilmSkeleton } from './Film.tsx';
+import { say, toggleLike, useHistory, Visit } from './history.tsx';
+import { SHELVES } from './Library.tsx';
+import { useRating } from './useRating.ts';
+
+const day = (back: number) => isoDate(new Date(Date.now() - back * 86_400_000));
+
+export function Book({ id }: { id: string }) {
+  const nav = useNav();
+  const toast = useToast();
+  const d = useLoad(() => api.work(id), [id]);
+  const c = d.data;
+  const [sheet, setSheet] = useState(false);
+  const [whole, setWhole] = useState(false);
+  const { value, set } = useRating(id, c, toast);
+  const peers = useLoad(() => api.peers(id), [id]);
+  const { patch, remove, removing } = useHistory(toast, 'Запись удалена');
+  useChrome({ back: nav.pop });
+
+  if (!c?.reading) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <FilmSkeleton />}</main>;
+
+  const w = c.work;
+  const r = c.reading;
+  const author = w.directors?.join(', ') ?? '';
+  const history = c.my.history.filter((h) => h.id !== removing);
+  const reading = r.status === 'in_progress';
+  const read = r.week.reduce((a, b) => a + b, 0);
+  const left = r.pages ? daysLeft(r.page, r.pages, r.week) : null;
+
+  async function move(status: Shelf, done: string) {
+    try {
+      await api.setBook(id, { status });
+      haptic.select();
+      toast({ text: done });
+    } catch (e) {
+      haptic.fail();
+      toast({ text: say(e, 'Не получилось') });
+    }
+    bump();
+  }
+
+  return (
+    <>
+      <main className="screen">
+        <header className="top">
+          <Poster title={c.title} path={w.posterPath} author={author} big w={112} />
+          <div className="col grow" style={{ gap: 8 }}>
+            <h1 className="t24" lang="ru">{c.title}</h1>
+            {author && <p className="note">{author}</p>}
+            <p className="note">{[w.year, r.pages && pages(r.pages)].filter(Boolean).join(' · ')}</p>
+            {(!r.status || r.status === 'want') && (
+              <Chip on={r.status === 'want'} onClick={() => void (r.status ? api.removeBook(id).then(bump, (e) => toast({ text: say(e, 'Не получилось') })) : move('want', 'Добавили в «Хочу прочитать»'))}>
+                <Icon name={r.status ? 'check' : 'plus'} size={16} />Хочу прочитать
+              </Chip>
+            )}
+            {r.status && r.status !== 'want' && <p className="m">{SHELVES.find(([s]) => s === r.status)![1]}</p>}
+          </div>
+          <button className="ib edge" aria-label="Ещё" aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
+        </header>
+
+        {(reading || r.status === 'paused' || r.status === 'dropped') && (
+          <section className="card" aria-label="Сколько прочитано">
+            <Progress b={r} />
+            <PageLine b={r} time />
+            <div className="btns">
+              {reading
+                ? <button className="btn btn-main" onClick={() => nav.page(id)}>Отметить</button>
+                : <button className="btn btn-main" onClick={() => void move('in_progress', 'Теперь ты читаешь эту книгу')}>Читать дальше</button>}
+              {reading && <button className="btn" onClick={() => nav.log(id)}>Дочитал</button>}
+            </div>
+          </section>
+        )}
+        {reading && read > 0 && (
+          <section className="card">
+            <b>Страниц за неделю</b>
+            <Columns values={r.week} labels={r.week.map((_, i) => WEEK[weekday(day(6 - i))]!)} say={(i) => longDate(day(6 - i))} height={72} />
+            <span className="note">
+              В среднем {Math.max(1, Math.round(read / 7))} в день{left != null && `. Дочитаешь к ${longDate(day(-left))}`}
+            </span>
+          </section>
+        )}
+        {(!r.status || r.status === 'want') && (
+          <div className="btns">
+            <button className="btn btn-main" onClick={() => void move('in_progress', 'Теперь ты читаешь эту книгу')}>Начать читать</button>
+            <button className="btn" onClick={() => nav.log(id)}>Уже прочитал</button>
+          </div>
+        )}
+        {(r.status === 'done' || value != null) && (
+          <RatingCard
+            value={value}
+            onChange={set}
+            counts={c.my.scale}
+            peers={peers.data}
+            liked={c.my.liked}
+            onLike={() => void toggleLike(c, history, patch, async () => nav.log(id))}
+            empty="Прочитал, без оценки"
+          />
+        )}
+
+        {c.overview && (
+          <div>
+            <p className={`text about${whole ? '' : ' cut'}`}>{c.overview}</p>
+            {!whole && c.overview.length > 170 && <button className="link" onClick={() => setWhole(true)}>Полностью</button>}
+          </div>
+        )}
+
+        {history.length > 0 && (
+          <>
+            <Sec title="Когда читал" />
+            <div className="list">
+              {history.map((h, i) => (
+                <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} what="запись" />
+              ))}
+            </div>
+          </>
+        )}
+
+        {c.more.length > 0 && (
+          <>
+            <Sec title={`Ещё: ${w.directors![0]}`} />
+            <div className="rail">{c.more.map((m) => <BookTile key={m.id} b={{ ...m, directors: w.directors }}><Marks rating={m.rating} size={12} /></BookTile>)}</div>
+          </>
+        )}
+        {c.own && <p className="note">Эту книгу добавил ты, другие её не видят</p>}
+        {!!c.sources?.length && (
+          <p className="note">Данные: {c.sources.map((s, i) => <span key={s.name}>{i > 0 && ', '}<Out href={s.url}>{s.name}</Out></span>)}</p>
+        )}
+      </main>
+      {sheet && <BookSheet id={id} c={c} onClose={() => setSheet(false)} />}
+    </>
+  );
+}

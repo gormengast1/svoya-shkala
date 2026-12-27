@@ -20,6 +20,13 @@ export function ToastHost({ children, low }: { children: ReactNode; low: boolean
     timer.current = window.setTimeout(() => setT(null), spec.action ? 5000 : 3000);
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Сообщение без кнопки уходит с первым касанием: иначе оно закрывает открытый лист
+  useEffect(() => {
+    if (!t || t.action) return;
+    const off = () => setT(null);
+    window.addEventListener('pointerdown', off, true);
+    return () => window.removeEventListener('pointerdown', off, true);
+  }, [t]);
   return (
     <Ctx.Provider value={show}>
       {children}

@@ -1,8 +1,14 @@
 import { createContext, useContext } from 'react';
+import type { Shelf } from './api/index.ts';
 
-export type Tab = 'home' | 'search' | 'diary' | 'profile';
+export type Kind = 'film' | 'book';
+export type Tab = 'home' | 'diary' | 'books' | 'profile';
 export type Route =
   | { name: 'film'; id: string }
+  | { name: 'book'; id: string }
+  | { name: 'library'; shelf?: Shelf }
+  | { name: 'own'; title: string } // добавить книгу, которой нигде нет
+  | { name: 'search'; kind: Kind }
   | { name: 'want'; short?: boolean }
   | { name: 'time' }
   | { name: 'settings' }
@@ -10,7 +16,7 @@ export type Route =
   | { name: 'import' }
   | { name: 'films'; rating?: number; liked?: boolean; again?: boolean }
   | { name: 'reviews' }
-  | { name: 'quick' }; // «+»: поиск сразу в режиме записи
+  | { name: 'quick'; kind?: Kind }; // «+»: поиск сразу в режиме записи
 
 export interface Nav {
   tab: Tab;
@@ -19,12 +25,17 @@ export interface Nav {
   pop(): void;
   // «Записать»: лист снизу поверх текущего экрана
   log(workId: string): void;
+  // «Я на странице»: лист для книги
+  page(workId: string): void;
   // «+»: поиск сразу в режиме записи
   quickLog(): void;
 }
 
 export const NavCtx = createContext<Nav>(null as unknown as Nav);
 export const useNav = () => useContext(NavCtx);
+
+// Карточка по виду работы: в дневнике и рецензиях фильмы и книги вместе
+export const cardOf = (w: { kind?: string }, id: string): Route => ({ name: w.kind === 'book' ? 'book' : 'film', id });
 
 // startapp из ссылки или кнопки бота → куда открыть
 export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
@@ -33,6 +44,7 @@ export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
   if (p === 'scale') return { tab: 'profile' };
   if (p === 'want') return { tab: 'home', route: { name: 'want' } };
   if (p === 'time') return { tab: 'home', route: { name: 'time' } };
+  if (p === 'books') return { tab: 'books' };
   if (p === 'diary') return { tab: 'diary' };
   const recap = /^recap_?(\d{4})?$/.exec(p);
   if (recap) return { tab: 'profile', route: { name: 'recap', year: Number(recap[1] ?? new Date().getFullYear()) } };

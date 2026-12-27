@@ -16,6 +16,7 @@ export interface Me {
 export interface DiaryItem {
   id: string;
   workId: string;
+  kind?: string; // нет — фильм
   title: string;
   year: number | null;
   poster: string | null;
@@ -63,6 +64,38 @@ export interface TmdbLite {
   poster: string | null;
 }
 
+// Номера одной книги в Google Books, Open Library и FantLab
+export interface BookRefs {
+  google?: string;
+  openlibrary?: string;
+  fantlab?: number;
+}
+// Книга из чужих баз, которой может ещё не быть в нашем каталоге
+export interface BookHit {
+  refs: BookRefs;
+  title: string;
+  authors: string[];
+  year: number | null;
+  pages: number | null;
+  poster: string | null;
+}
+export type Shelf = 'want' | 'in_progress' | 'paused' | 'dropped' | 'done';
+export interface MyBook extends WorkLite {
+  directors: string[] | null; // авторы
+  status: Shelf;
+  page: number;
+  pages: number | null;
+  rating: number | null;
+  liked: boolean;
+}
+export interface Reading {
+  status: Shelf | null;
+  page: number;
+  pages: number | null;
+  ownCover: boolean;
+  week: number[]; // страниц за каждый из последних семи дней, сегодня последний
+}
+
 export interface MyFilm extends WorkLite {
   rating: number | null;
   liked: boolean;
@@ -83,6 +116,7 @@ export interface FilmQuery {
 
 export interface MyReview extends MyFilm {
   workId: string; // id — это запись
+  kind?: string;
   watchedOn: string | null;
   body: string;
   spoiler: boolean;
@@ -90,8 +124,8 @@ export interface MyReview extends MyFilm {
 
 export interface MyProfile {
   favorites: WorkLite[];
-  counts: { films: number; diary: number; liked: number; reviews: number; want: number };
-  years: { year: number; n: number }[]; // записи дневника по годам, новые сверху
+  counts: { films: number; books: number; diary: number; liked: number; reviews: number; want: number };
+  years: { year: number; n: number; books: number }[]; // записи дневника по годам: фильмы и книги, новые сверху
 }
 
 export interface HistoryItem {
@@ -136,6 +170,9 @@ export interface WorkCard {
   community: { average: number | null; watchers: number };
   more: (WorkLite & { rating: number | null })[]; // ещё у того же режиссёра
   attribution: string | null;
+  own?: boolean; // книга, которую добавил сам
+  reading?: Reading | null; // только у книг
+  sources?: { name: string; url: string }[];
 }
 
 export interface NewEntry {
@@ -194,12 +231,20 @@ export interface Api {
   readonly demo: boolean;
   login(): Promise<{ me: Me; startParam: string | null }>;
   diary(q: { year?: number; limit: number }): Promise<Diary>;
-  search(q: string): Promise<SearchResult>;
+  search(q: string, kind: 'film' | 'book'): Promise<SearchResult>;
+  bookSearch(q: string): Promise<{ items: BookHit[]; partial: boolean }>; // в чужих базах
+  addBook(refs: BookRefs): Promise<{ id: string }>;
+  addOwnBook(b: { title: string; author: string; pages: number | null }): Promise<{ id: string }>;
+  books(): Promise<{ items: MyBook[] }>;
+  setBook(id: string, p: { status?: Shelf; page?: number; pages?: number }): Promise<void>;
+  removeBook(id: string): Promise<void>;
+  setCover(id: string, photo: Blob): Promise<void>;
+  dropCover(id: string): Promise<void>;
   addTmdb(tmdbId: number): Promise<{ id: string }>;
   work(id: string): Promise<WorkCard>;
   peers(id: string): Promise<WorkLite[][]>; // «Наравне с…»: ряд на каждый шаг шкалы
   patchEntry(id: string, p: EntryPatch): Promise<void>;
-  createEntry(e: NewEntry, show: { title: string; poster: string | null }): Promise<EntryResult>;
+  createEntry(e: NewEntry, show: { title: string; poster: string | null; kind?: string }): Promise<EntryResult>;
   pendingDiary(): DiaryItem[]; // записи, которые ждут сети
   retryPending(clientId: string): void;
   deleteEntry(id: string): Promise<void>;
@@ -210,7 +255,7 @@ export interface Api {
   setFavorites(ids: string[]): Promise<void>;
   films(q: FilmQuery, offset: number): Promise<{ items: MyFilm[]; total: number; next: number | null }>;
   reviews(offset: number): Promise<{ items: MyReview[]; next: number | null }>;
-  scale(): Promise<Scale>;
+  scale(kind?: 'film' | 'book'): Promise<Scale>;
   recap(year: number): Promise<Recap>;
   importFile(file: File): Promise<{ id: string; total: number }>;
   exportData(): Promise<void>; // файл придёт в бот

@@ -6,7 +6,7 @@ import type { Db } from '../db/client.ts';
 // видит их только автор. Названия, рецензии, номера и токены сюда не попадают:
 // из текста ошибки убираем всё, что мог ввести человек.
 
-export type FaultSide = 'server' | 'job' | 'client' | 'crash'; // crash: экран не открылся совсем
+export type FaultSide = 'server' | 'job' | 'client' | 'crash' | 'source'; // crash: экран не открылся совсем, source: не ответила чужая база
 
 export interface Fault {
   side: FaultSide;
@@ -66,7 +66,7 @@ export function createFaults(db: Db, tell: (text: string) => Promise<void> = asy
       on conflict (id) do update set times = faults.times + 1, last_at = now(), stack = excluded.stack, version = excluded.version`);
     if (f.userId) await db.execute(sql`insert into fault_people (fault_id, user_id) values (${id}, ${f.userId}) on conflict do nothing`);
 
-    if (f.side === 'client') return; // мелкое видно по команде, о серьёзном пишем сразу и один раз
+    if (f.side === 'client' || f.side === 'source') return; // мелкое видно по команде, о серьёзном пишем сразу и один раз
     const mine = await db.execute(sql`
       update faults set told_at = now()
       where id = ${id} and told_at is null
@@ -86,7 +86,7 @@ export function createFaults(db: Db, tell: (text: string) => Promise<void> = asy
 
 export type ReportFault = ReturnType<typeof createFaults>;
 
-const SIDE: Record<FaultSide, string> = { server: 'Сервер', job: 'Фоновая задача', client: 'Приложение', crash: 'Экран не открылся' };
+const SIDE: Record<FaultSide, string> = { server: 'Сервер', job: 'Фоновая задача', client: 'Приложение', crash: 'Экран не открылся', source: 'Чужая база' };
 const line = (f: { side: FaultSide; place: string; message: string; version: string }) => `${SIDE[f.side]}, ${f.place}, версия ${f.version}\n${f.message}`;
 
 interface FaultRow extends Record<string, unknown> {

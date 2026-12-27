@@ -6,7 +6,7 @@ import { ApiError, requireUser } from '../app.ts';
 import { userWorks, works } from '../db/schema.ts';
 import { shownTitle } from '../services/titles.ts';
 
-// «Хочу»: список того, что человек собирается посмотреть. Свежие сверху.
+// «Хочу»: фильмы, которые человек собирается посмотреть. Книги на своей полке (books.ts). Свежие сверху.
 export async function wantRoutes(app: FastifyInstance, { db }: Deps) {
   app.get('/me/want', async (req) => {
     const userId = requireUser(req);
@@ -14,7 +14,7 @@ export async function wantRoutes(app: FastifyInstance, { db }: Deps) {
       .select({ id: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: works.posterPath, runtime: works.runtimeMin, directors: works.directors, addedAt: userWorks.updatedAt })
       .from(userWorks)
       .innerJoin(works, eq(works.id, userWorks.workId))
-      .where(and(eq(userWorks.userId, userId), eq(userWorks.status, 'want')))
+      .where(and(eq(userWorks.userId, userId), eq(userWorks.status, 'want'), eq(works.kind, 'film')))
       .orderBy(desc(userWorks.updatedAt))
       .limit(5000);
     return { items: rows };

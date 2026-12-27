@@ -4,7 +4,7 @@ import { useChrome } from '../chrome.tsx';
 import { useNav } from '../nav.tsx';
 import { closeApp, inTelegram } from '../tg.ts';
 import { getTheme, setTheme, type Theme } from '../theme.ts';
-import { Chips, LinkRow } from '../ui/Bits.tsx';
+import { Chips, LinkRow, Out } from '../ui/Bits.tsx';
 import { useToast } from '../ui/Toast.tsx';
 
 const THEMES: (readonly [Theme, string])[] = [['auto', inTelegram ? 'Как в Telegram' : 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']];
@@ -65,6 +65,7 @@ export function Settings() {
         <p className="note">Постеры, режиссёры и длительность из The Movie Database.</p>
         {/* точная фраза из условий TMDB, не переводить */}
         <p className="note" lang="en">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+        <p className="note">Книги и обложки: <Out href="https://books.google.com">Google Books</Out>, <Out href="https://openlibrary.org">Open Library</Out>, <Out href="https://fantlab.ru">FantLab</Out>.</p>
       </div>
     </main>
   );

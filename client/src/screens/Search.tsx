@@ -1,135 +1,207 @@
-import { useEffect, useRef, useState } from 'react';
-import { api, type SearchResult, type TmdbLite } from '../api/index.ts';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { sameBook } from '@domain/books.ts';
+import { api, type BookHit, type SearchResult } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { useNav } from '../nav.tsx';
+import { useNav, type Kind } from '../nav.tsx';
 import { useLoad } from '../store.ts';
-import { Sec } from '../ui/Bits.tsx';
+import { Sec, Seg } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
 
-// Поиск фильма. В режиме записи («+») выбор сразу открывает лист «Записать».
-export function Search({ logMode }: { logMode: boolean }) {
+const KINDS = ['Фильмы', 'Книги'] as const;
+
+// Поиск фильма или книги. В режиме записи («+») выбор сразу открывает лист.
+export function Search({ logMode, kind: first }: { logMode: boolean; kind: Kind }) {
   const nav = useNav();
-  const toast = useToast();
+  const [kind, setKind] = useState(first);
   const [q, setQ] = useState('');
-  const [res, setRes] = useState<SearchResult | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const [opening, setOpening] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  useChrome({ back: nav.pop });
+  useEffect(() => input.current?.focus(), []);
 
-  useChrome({ back: logMode ? nav.pop : null });
-
-  // «+» — сразу к вводу; на вкладке клавиатура не закрывает подборку
-  useEffect(() => {
-    if (logMode) input.current?.focus();
-  }, [logMode]);
-  const start = useLoad(async () => {
-    const [popular, want] = await Promise.all([api.popular().catch(() => ({ items: [] })), api.want()]);
-    return { popular: popular.items.slice(0, 12), want: want.items.slice(0, 12) };
-  }, [], 'search');
-
-  useEffect(() => {
-    const s = q.trim();
-    if (s.length < 2) {
-      setRes(null);
-      return;
-    }
-    let alive = true;
-    setBusy(true);
-    const t = setTimeout(() => {
-      api.search(s).then(
-        (r) => alive && (setRes(r), setErr(null), setBusy(false)),
-        (e) => alive && (setErr(e), setBusy(false)),
-      );
-    }, 300);
-    return () => {
-      alive = false;
-      clearTimeout(t);
-    };
-  }, [q]);
-
-  const open = (id: string) => (logMode ? nav.log(id) : nav.push({ name: 'film', id }));
-
-  async function openExternal(tmdbId: number) {
-    setOpening(tmdbId);
-    try {
-      const { id } = await api.addTmdb(tmdbId);
-      open(id);
-    } catch (e) {
-      toast({ text: e instanceof Error ? e.message : 'Не получилось открыть фильм' });
-    } finally {
-      setOpening(null);
-    }
-  }
-
-  const empty = res && res.local.length === 0 && res.external.length === 0;
-
-  const row = (key: string | number, w: { title: string; year: number | null; poster: string | null; directors?: string[] | null }, onClick: () => void, off = false) => (
-    <button key={key} disabled={off} onClick={onClick}>
-      <Poster title={w.title} path={w.poster} w={40} />
-      <span className="grow">
-        <b className="t16" style={{ display: 'block' }}>{w.title}</b>
-        <span className="note">{[w.directors?.join(', '), w.year].filter(Boolean).join(', ')}</span>
-      </span>
-      <Icon name={logMode ? 'plus' : 'chevron'} size={16} />
-    </button>
-  );
-  const external = (w: TmdbLite) => row(w.tmdbId, w, () => void openExternal(w.tmdbId), opening != null);
-
+  const book = kind === 'book';
+  const hint = book ? 'Название или автор' : 'Название фильма';
+  const s = q.trim();
   return (
     <main className="screen">
-      <h1>{logMode ? 'Что посмотрел?' : 'Поиск'}</h1>
+      <h1>{logMode ? 'Что записать?' : 'Поиск'}</h1>
+      <Seg label="Что ищем" value={KINDS[book ? 1 : 0]} options={KINDS} onChange={(k) => (setKind(k === 'Книги' ? 'book' : 'film'), input.current?.focus())} />
       <input
         ref={input}
         className="fld"
         type="search"
         enterKeyHint="search"
         autoComplete="off"
-        placeholder="Название фильма"
-        aria-label="Название фильма"
+        placeholder={hint}
+        aria-label={hint}
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
-
-      {err ? <ErrorBox error={err} /> : null}
-      {busy && !res ? <Skeleton rows={6} /> : null}
-      {empty && (
-        <Empty title="Ничего не нашлось">
-          <p className="note">Проверь название или напиши его в оригинале</p>
-        </Empty>
-      )}
-      {res && !empty && (
-        <div className="list" aria-busy={opening != null}>
-          {res.local.map((w) => row(w.id, w, () => open(w.id)))}
-          {res.external.map(external)}
-        </div>
-      )}
-
-      {/* пока ничего не введено: что обычно ищут */}
-      {!res && !busy && start.data && (
-        <>
-          {logMode && start.data.want.length > 0 && (
-            <>
-              <Sec title="Из «Хочу посмотреть»" />
-              <div className="list">{start.data.want.map((w) => row(w.id, w, () => open(w.id)))}</div>
-            </>
-          )}
-          {!logMode && start.data.popular.length > 0 ? (
-            <>
-              <Sec title="Популярно на неделе" />
-              <div className="list">{start.data.popular.map(external)}</div>
-            </>
-          ) : !logMode && start.data.want.length > 0 ? (
-            <>
-              <Sec title="Из «Хочу посмотреть»" />
-              <div className="list">{start.data.want.map((w) => row(w.id, w, () => open(w.id)))}</div>
-            </>
-          ) : null}
-        </>
-      )}
+      {book ? <FindBook q={s} logMode={logMode} /> : <FindFilm q={s} logMode={logMode} />}
     </main>
   );
+}
+
+// Ждём, пока допишут. Ответ на прошлый запрос остаётся на экране, пока идёт новый.
+function useFound<T>(q: string, pause: number, ask: (q: string) => Promise<T>) {
+  const [st, setSt] = useState<{ data: T | null; error: unknown; busy: boolean }>({ data: null, error: null, busy: false });
+  const [n, setN] = useState(0);
+  const fn = useRef(ask);
+  fn.current = ask;
+  useEffect(() => {
+    if (q.length < 2) return setSt({ data: null, error: null, busy: false });
+    let alive = true;
+    setSt((s) => ({ ...s, error: null, busy: true }));
+    const t = setTimeout(() => {
+      fn.current(q).then(
+        (data) => alive && setSt({ data, error: null, busy: false }),
+        (error) => alive && setSt({ data: null, error, busy: false }),
+      );
+    }, pause);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [q, pause, n]);
+  return { ...st, retry: () => setN((x) => x + 1) };
+}
+
+interface RowData {
+  title: string;
+  year: number | null;
+  poster: string | null;
+  directors?: string[] | null;
+}
+function Row({ w, book, plus, off, onClick }: { w: RowData; book?: boolean; plus: boolean; off?: boolean; onClick: () => void }) {
+  const by = w.directors?.join(', ') ?? '';
+  return (
+    <button disabled={off} onClick={onClick}>
+      <Poster title={w.title} path={w.poster} author={book ? by : undefined} w={40} />
+      <span className="grow">
+        <b className="t16" lang="ru" style={{ display: 'block' }}>{w.title}</b>
+        <span className="note">{[by, w.year].filter(Boolean).join(', ')}</span>
+      </span>
+      <Icon name={plus ? 'plus' : 'chevron'} size={16} />
+    </button>
+  );
+}
+
+// Открыть находку из чужой базы: сначала заводим её у себя
+function useAdding() {
+  const toast = useToast();
+  const [adding, setAdding] = useState(false);
+  async function add(fn: () => Promise<{ id: string }>, then: (id: string) => void) {
+    setAdding(true);
+    try {
+      then((await fn()).id);
+    } catch (e) {
+      toast({ text: e instanceof Error ? e.message : 'Не получилось открыть' });
+    } finally {
+      setAdding(false);
+    }
+  }
+  return { adding, add };
+}
+
+function FindFilm({ q, logMode }: { q: string; logMode: boolean }) {
+  const nav = useNav();
+  const { adding, add } = useAdding();
+  const f = useFound<SearchResult>(q, 300, (s) => api.search(s, 'film'));
+  const start = useLoad(async () => {
+    const [popular, want] = await Promise.all([api.popular().catch(() => ({ items: [] })), api.want()]);
+    return { popular: popular.items.slice(0, 12), want: want.items.slice(0, 12) };
+  }, [], 'search');
+  const open = (id: string) => (logMode ? nav.log(id) : nav.push({ name: 'film', id }));
+  const external = (w: SearchResult['external'][number]) => <Row key={w.tmdbId} w={w} plus={logMode} off={adding} onClick={() => void add(() => api.addTmdb(w.tmdbId), open)} />;
+  const mine = (w: RowData & { id: string }) => <Row key={w.id} w={w} plus={logMode} onClick={() => open(w.id)} />;
+
+  if (q.length < 2) {
+    const popular = !logMode && !!start.data?.popular.length;
+    if (!start.data || (!popular && !start.data.want.length)) return null;
+    return (
+      <>
+        <Sec title={popular ? 'Популярно на неделе' : 'Из «Хочу посмотреть»'} />
+        <div className="list" aria-busy={adding}>{popular ? start.data.popular.map(external) : start.data.want.map(mine)}</div>
+      </>
+    );
+  }
+  return (
+    <Found f={f} empty={!!f.data && !f.data.local.length && !f.data.external.length} hint="Проверь название или напиши его в оригинале">
+      <div className="list" aria-busy={adding}>
+        {f.data?.local.map(mine)}
+        {f.data?.external.map(external)}
+      </div>
+    </Found>
+  );
+}
+
+function FindBook({ q, logMode }: { q: string; logMode: boolean }) {
+  const nav = useNav();
+  const { adding, add } = useAdding();
+  // пауза длиннее, чем у фильмов: у Google Books дневной предел запросов
+  const f = useFound(q, 600, async (s) => {
+    const [local, far] = await Promise.all([api.search(s, 'book'), api.bookSearch(s)]);
+    const known = local.local;
+    const isNew = (b: BookHit) => !known.some((w) => sameBook({ title: w.title, authors: w.directors ?? [] }, b));
+    return { local: known, far: far.items.filter(isNew), partial: far.partial };
+  });
+  const shelf = useLoad(() => api.books(), [], 'books');
+  const open = (id: string) => (logMode ? nav.log(id) : nav.push({ name: 'book', id }));
+  const own = <button className="btn" onClick={() => nav.push({ name: 'own', title: q })}>Добавить свою книгу</button>;
+
+  if (q.length < 2) {
+    const now = shelf.data?.items.filter((b) => b.status === 'in_progress') ?? [];
+    const want = shelf.data?.items.filter((b) => b.status === 'want').slice(0, 12) ?? [];
+    return (
+      <>
+        {now.length > 0 && (
+          <>
+            <Sec title={logMode ? 'Отметить страницу' : 'Читаю сейчас'} />
+            <div className="list">{now.map((b) => <Row key={b.id} w={b} book plus={logMode} onClick={() => (logMode ? nav.page(b.id) : open(b.id))} />)}</div>
+          </>
+        )}
+        {want.length > 0 && (
+          <>
+            <Sec title="Из «Хочу прочитать»" />
+            <div className="list">{want.map((b) => <Row key={b.id} w={b} book plus={logMode} onClick={() => open(b.id)} />)}</div>
+          </>
+        )}
+      </>
+    );
+  }
+  return (
+    <Found f={f} empty={!!f.data && !f.data.local.length && !f.data.far.length} hint="Проверь название или добавь книгу сам" action={own}>
+      <div className="list" aria-busy={adding}>
+        {f.data?.local.map((w) => <Row key={w.id} w={w} book plus={logMode} onClick={() => open(w.id)} />)}
+        {f.data?.far.map((b) => (
+          <Row key={JSON.stringify(b.refs)} w={{ ...b, directors: b.authors }} book plus={logMode} off={adding} onClick={() => void add(() => api.addBook(b.refs), open)} />
+        ))}
+      </div>
+      {f.data?.partial && <p className="note">Одна из баз книг сейчас не отвечает, поэтому нашлось не всё</p>}
+      <p className="note center">Нет нужной книги?</p>
+      {own}
+    </Found>
+  );
+}
+
+function Found({ f, empty, hint, action, children }: {
+  f: { data: unknown; error: unknown; busy: boolean; retry: () => void };
+  empty: boolean;
+  hint: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  if (f.error) return <ErrorBox error={f.error} retry={f.retry} />;
+  if (!f.data) return <Skeleton rows={6} />;
+  if (empty) {
+    return (
+      <Empty title="Ничего не нашлось">
+        <p className="note">{hint}</p>
+        {action}
+      </Empty>
+    );
+  }
+  return children;
 }

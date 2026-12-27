@@ -47,6 +47,14 @@ export const country = (c: string) => COUNTRY[c] ?? c;
 
 export const films = (n: number) => `${num(n)} ${plural(n, 'фильм', 'фильма', 'фильмов')}`;
 
+export const books = (n: number) => `${num(n)} ${plural(n, 'книга', 'книги', 'книг')}`;
+export const pages = (n: number) => `${num(n)} ${plural(n, 'страница', 'страницы', 'страниц')}`;
+// «3 фильма и 1 книга»: в дневнике они вместе
+export function counted(list: { kind?: string }[]): string {
+  const b = list.filter((x) => x.kind === 'book').length;
+  return [list.length - b > 0 && films(list.length - b), b > 0 && books(b)].filter(Boolean).join(' и ');
+}
+
 // «2 ч», «45 мин», «1 ч 40 мин»
 export const span = (m: number) => [m >= 60 && `${Math.floor(m / 60)} ч`, (m % 60 || m < 60) && `${m % 60} мин`].filter(Boolean).join(' ');
 

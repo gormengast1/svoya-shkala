@@ -1,25 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { api, type EntryPatch, type HistoryItem, type WorkCard } from '../api/index.ts';
+import { useState } from 'react';
+import { api, type WorkCard } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { stepIndex, total } from '@domain/scale.ts';
-import { between, country, endAt, fullDate, num, plural, rating as fmt, runtime, today, WEEK_FULL, weekday } from '../format.ts';
+import { country, endAt, plural, rating as fmt, runtime } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { haptic } from '../tg.ts';
 import { Chip, Sec } from '../ui/Bits.tsx';
 import { Rail } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
-import { Marks, RateInput } from '../ui/Marks.tsx';
+import { Marks } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
-import { RateNote } from '../ui/RateNote.tsx';
-import { ReviewText } from '../ui/ReviewText.tsx';
+import { RatingCard } from '../ui/RatingCard.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
-import { useRating } from './useRating.ts';
 import { FilmSheet } from './FilmSheet.tsx';
-
-const UNDO_FOR = 5000; // столько же висит тост с «Отменить»
-export const say = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+import { say, toggleLike, useHistory, Visit } from './history.tsx';
+import { useRating } from './useRating.ts';
 
 export function Film({ id }: { id: string }) {
   const nav = useNav();
@@ -27,74 +23,21 @@ export function Film({ id }: { id: string }) {
   const d = useLoad(() => api.work(id), [id]);
   const c = d.data;
   const [sheet, setSheet] = useState(false);
-  const [removing, setRemoving] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
   useChrome({ back: nav.pop });
 
-  async function patch(h: HistoryItem, p: EntryPatch, done: string) {
-    try {
-      await api.patchEntry(h.id, p);
-      haptic.select();
-      toast({ text: done });
-    } catch (e) {
-      haptic.fail();
-      toast({ text: say(e, 'Не сохранилось') });
-    }
-    bump();
-  }
-
-  // Удаляем не сразу: пока висит «Отменить», запись цела на сервере.
-  const removal = useRef<{ timer: number; run: () => void } | null>(null);
-  function remove(h: HistoryItem) {
-    removal.current?.run();
-    setRemoving(h.id);
-    const run = () => {
-      window.clearTimeout(timer);
-      removal.current = null;
-      api
-        .deleteEntry(h.id)
-        .catch((e) => toast({ text: say(e, 'Не получилось удалить') }))
-        .finally(() => {
-          setRemoving((x) => (x === h.id ? null : x));
-          bump();
-        });
-    };
-    const timer = window.setTimeout(run, UNDO_FOR);
-    removal.current = { timer, run };
-    toast({
-      text: 'Просмотр удалён',
-      action: {
-        text: 'Отменить',
-        onClick: () => {
-          window.clearTimeout(timer);
-          removal.current = null;
-          setRemoving(null);
-        },
-      },
-    });
-  }
-  useEffect(() => () => removal.current?.run(), []);
+  const { patch, remove, removing } = useHistory(toast, 'Просмотр удалён');
 
   if (!c) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <FilmSkeleton />}</main>;
 
   const w = c.work;
   const history = c.my.history.filter((h) => h.id !== removing);
   const seen = history.length > 0 || value != null;
-  const n = c.my.scale[value == null ? -1 : stepIndex(value)] ?? 0;
-  const max = Math.max(1, ...c.my.scale);
   const facts = [w.year, runtime(w.runtimeMin), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
 
-  // «Нравится» показываем на фильме, хранится оно на просмотрах: снимаем со всех, ставим на последний
-  async function like() {
-    if (history.length) {
-      if (c!.my.liked) await Promise.all(history.filter((h) => h.liked).map((h) => patch(h, { liked: false }, 'Больше не «Нравится»')));
-      else await patch(history[0]!, { liked: true }, 'Нравится');
-      return;
-    }
-    await quiet(() => mark(id, c!, value, true), 'Нравится');
-  }
+  const like = () => toggleLike(c, history, patch, () => quiet(() => mark(id, c, value, true), 'Нравится'));
 
   async function quiet(fn: () => Promise<unknown>, done: string) {
     try {
@@ -128,29 +71,7 @@ export function Film({ id }: { id: string }) {
           <button className="ib edge" aria-label="Ещё" aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
         </header>
 
-        <section className="card" aria-label="Твоя оценка">
-          <div className="row" style={{ margin: '-12px 0' }}>
-            <span className="note grow">{value == null && seen ? 'Смотрел, без оценки' : 'Твоя оценка'}</span>
-            <button className="ib edge" style={{ margin: '0 -12px 0 0' }} aria-label="Нравится" aria-pressed={c.my.liked} onClick={() => void like()}><Icon name="like" fill={c.my.liked} /></button>
-          </div>
-          <div className="rate">
-            <RateInput value={value} onChange={set} />
-            <b>{value == null ? '' : fmt(value)}</b>
-          </div>
-          <RateNote value={value} counts={c.my.scale} peers={peers.data} />
-          {c.my.scale.some(Boolean) && (
-            <>
-              <div className="mini" aria-hidden="true">
-                {c.my.scale.map((x, i) => <i key={i} data-on={value != null && i === stepIndex(value) ? '' : undefined} style={{ height: Math.round((x / max) * 40) }} />)}
-              </div>
-              <span className="note">
-                {value == null
-                  ? `Всего твоих оценок: ${num(total(c.my.scale))}`
-                  : `Такую оценку ты ставил ${num(n)} ${plural(n, 'раз', 'раза', 'раз')} из ${num(total(c.my.scale))}`}
-              </span>
-            </>
-          )}
-        </section>
+        <RatingCard value={value} onChange={set} counts={c.my.scale} peers={peers.data} liked={c.my.liked} onLike={() => void like()} empty={seen ? 'Смотрел, без оценки' : undefined} />
 
         <div className="btns">
           <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? 'Записать ещё раз' : 'Записать просмотр'}</button>
@@ -204,46 +125,7 @@ export async function mark(id: string, c: WorkCard, rating: number | null, liked
   if (c.want) await api.setWant(id, false);
 }
 
-function Visit({ h, before, rating, onPatch, onRemove }: {
-  h: WorkCard['my']['history'][number];
-  before: string | null; // предыдущий просмотр
-  rating: number | null;
-  onPatch: (h: HistoryItem, p: EntryPatch, done: string) => Promise<void>;
-  onRemove: (h: HistoryItem) => void;
-}) {
-  const day = h.watchedOn ? fullDate(h.watchedOn) : 'День не указан';
-  return (
-    <div style={{ flexWrap: 'wrap', paddingRight: 4 }}>
-      <span className="col grow">
-        <span className="t16">{day}</span>
-        {h.watchedOn && <span className="note">{WEEK_FULL[weekday(h.watchedOn)]}{before && `, через ${between(before, h.watchedOn)}`}</span>}
-        <Marks rating={rating} liked={h.liked} rewatch={h.rewatch} inCinema={h.inCinema} />
-      </span>
-      <span className="row" style={{ gap: 0 }}>
-        <label className="ib">
-          <Icon name="calendar" />
-          <input
-            type="date"
-            max={today()}
-            defaultValue={h.watchedOn ?? ''}
-            key={h.watchedOn}
-            aria-label={`Сменить день: ${day}`}
-            onClick={(e) => e.currentTarget.showPicker?.()}
-            // колесо даты на iPhone шлёт change на каждый поворот: сохраняем, когда закрыли
-            onBlur={(e) => {
-              const v = e.target.value;
-              if (v && v <= today() && v !== h.watchedOn) void onPatch(h, { watchedOn: v }, 'День изменён');
-            }}
-          />
-        </label>
-        <button type="button" className="ib" aria-label={`Удалить просмотр: ${day}`} onClick={() => onRemove(h)}><Icon name="trash" /></button>
-      </span>
-      {h.review && <div style={{ flexBasis: '100%', paddingRight: 12 }}><ReviewText body={h.review} spoiler={h.spoiler} /></div>}
-    </div>
-  );
-}
-
-function FilmSkeleton() {
+export function FilmSkeleton() {
   return (
     <div className="col" style={{ gap: 16 }} role="status" aria-label="Загружаем карточку">
       <div className="top">

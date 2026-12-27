@@ -20,13 +20,18 @@ import { Reviews } from './screens/Reviews.tsx';
 import { Want } from './screens/Want.tsx';
 import { Import } from './screens/Import.tsx';
 import { Recap } from './screens/Recap.tsx';
+import { Books } from './screens/Books.tsx';
+import { Book } from './screens/Book.tsx';
+import { Library } from './screens/Library.tsx';
+import { OwnBook } from './screens/OwnBook.tsx';
+import { PageSheet } from './screens/PageSheet.tsx';
 import { Time } from './screens/Time.tsx';
 import { Settings } from './screens/Settings.tsx';
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Кино', icon: 'film' },
   { id: 'diary', label: 'Дневник', icon: 'diary' },
-  { id: 'search', label: 'Поиск', icon: 'search' },
+  { id: 'books', label: 'Книги', icon: 'book' },
   { id: 'profile', label: 'Профиль', icon: 'profile' },
 ];
 
@@ -35,7 +40,7 @@ export function App() {
   const [err, setErr] = useState<unknown>(null);
   const [tab, setTabState] = useState<Tab>('home');
   const [stack, setStack] = useState<Route[]>([]);
-  const [sheet, setSheet] = useState<{ id: string } | null>(null);
+  const [sheet, setSheet] = useState<{ id: string; kind: 'log' | 'page' } | null>(null);
 
   const start = useCallback(() => {
     setErr(null);
@@ -66,13 +71,14 @@ export function App() {
       },
       push: (r) => setStack((s) => [...s, r]),
       pop: () => setStack((s) => s.slice(0, -1)),
-      log: (id) => setSheet({ id }),
-      quickLog: () => setStack((s) => [...s, { name: 'quick' }]),
+      log: (id) => setSheet({ id, kind: 'log' }),
+      page: (id) => setSheet({ id, kind: 'page' }),
+      quickLog: () => setStack((s) => [...s, { name: 'quick', kind: tab === 'books' ? 'book' : 'film' }]),
     }),
     [tab],
   );
 
-  const shown = sheet ? 'log' : (stack[stack.length - 1]?.name ?? tab);
+  const shown = sheet ? sheet.kind : (stack[stack.length - 1]?.name ?? tab);
   setScreen(me ? shown : 'start');
 
   if (err) {
@@ -97,7 +103,7 @@ export function App() {
             <FallbackTop />
             <Layer active={!top}>
               {tab === 'home' && <Home />}
-              {tab === 'search' && <Search logMode={false} />}
+              {tab === 'books' && <Books />}
               {tab === 'diary' && <Diary />}
               {tab === 'profile' && <Profile me={me} />}
               <TabBar tab={tab} />
@@ -107,7 +113,8 @@ export function App() {
                 <Screen route={route} />
               </Layer>
             ))}
-            {sheet && (
+            {sheet?.kind === 'page' && <PageSheet key={sheet.id} workId={sheet.id} onClose={() => setSheet(null)} onFinish={() => nav.log(sheet.id)} />}
+            {sheet?.kind === 'log' && (
               <LogSheet
                 key={sheet.id}
                 workId={sheet.id}
@@ -138,6 +145,14 @@ function Screen({ route }: { route: Route }) {
   switch (route.name) {
     case 'film':
       return <Film id={route.id} />;
+    case 'book':
+      return <Book id={route.id} />;
+    case 'library':
+      return <Library shelf={route.shelf} />;
+    case 'own':
+      return <OwnBook title={route.title} />;
+    case 'search':
+      return <Search logMode={false} kind={route.kind} />;
     case 'films':
       return <Films rating={route.rating} liked={route.liked} again={route.again} />;
     case 'reviews':
@@ -153,7 +168,7 @@ function Screen({ route }: { route: Route }) {
     case 'import':
       return <Import />;
     case 'quick':
-      return <Search logMode />;
+      return <Search logMode kind={route.kind ?? 'film'} />;
   }
 }
 

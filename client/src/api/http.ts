@@ -100,7 +100,25 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     },
 
     diary: ({ year, limit }) => call('GET', `/me/diary?limit=${limit}${year ? `&year=${year}` : ''}`),
-    search: (q) => call('GET', `/search?kind=film&q=${encodeURIComponent(q)}`),
+    search: (q, kind) => call('GET', `/search?kind=${kind}&q=${encodeURIComponent(q)}`),
+    bookSearch: (q) => call('GET', `/books/search?q=${encodeURIComponent(q)}`),
+    addBook: (refs) => call('POST', '/books', refs),
+    addOwnBook: (b) => call('POST', '/books/own', b),
+    books: () => call('GET', '/me/books'),
+    setBook: async (id, p) => {
+      await call('PUT', `/me/books/${id}`, p);
+    },
+    removeBook: async (id) => {
+      await call('DELETE', `/me/books/${id}`);
+    },
+    async setCover(id, photo) {
+      const fd = new FormData();
+      fd.append('file', photo, 'cover.jpg');
+      await call('POST', `/me/books/${id}/cover`, fd);
+    },
+    dropCover: async (id) => {
+      await call('DELETE', `/me/books/${id}/cover`);
+    },
     addTmdb: (id) => call('POST', `/works/tmdb/${id}`),
     work: (id) => call('GET', `/works/${id}`),
 
@@ -121,9 +139,10 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     },
 
     pendingDiary() {
-      return outbox.list().map(({ entry, title, poster, at, refused }) => ({
+      return outbox.list().map(({ entry, title, poster, kind, at, refused }) => ({
         id: entry.clientId,
         workId: entry.workId,
+        kind,
         title,
         year: null,
         poster,
@@ -165,7 +184,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       return call('GET', `/me/films?${p}`);
     },
     reviews: (offset) => call('GET', `/me/reviews?offset=${offset}`),
-    scale: () => call('GET', '/me/scale?kind=film'),
+    scale: (kind = 'film') => call('GET', `/me/scale?kind=${kind}`),
     recap: (year) => call('GET', `/me/recap?year=${year}`),
     importFile(file) {
       // больше сервер не примет: у Vercel предел на запрос 4,5 МБ

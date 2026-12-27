@@ -14,7 +14,7 @@
 | `src/api` | Маршруты `/v1`: вход, профиль и настройки, записи и дневник, карточки и поиск, импорт, афиша, знакомства, жалобы |
 | `src/jobs` | Фоновые задачи: импорт, обновление каталога, напоминания о показах, автопауза сериалов, модерация, экспорт и удаление аккаунта |
 | `src/bot` | Основной бот (кнопка Mini App, уведомления) и админ-бот (одобрить / отклонить) |
-| `src/services` | TMDB, Google Books, ИИ (Claude) |
+| `src/services` | TMDB, книги (Google Books, Open Library, FantLab), обложки, сбои, ИИ (Claude) |
 | `src/db` | Схема Drizzle, подключение, миграции |
 | `test` | Тесты логики (`npm test`) |
 
@@ -44,6 +44,7 @@ npm run typecheck
 | `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | ставит интеграция Neon |
 | `BOT_TOKEN` | токен от BotFather |
 | `TMDB_TOKEN` | ключ TMDB, короткий или длинный |
+| `GOOGLE_BOOKS_KEY` | ключ Google Books. Без него Google отвечает 429 и книги ищутся только в Open Library и FantLab |
 | `ACCESS` | кого пускать: `all` или номера Telegram через запятую; пусто — никого |
 | `ADMIN_TG_ID` | номер автора: только ему бот отвечает на `/stats` и `/faults` и пишет о новых сбоях |
 

@@ -112,7 +112,9 @@ b, .m { font-weight: 500; }
 .list:has(> * > svg:first-child, > * > .poster:first-child) > * + *::before { left: 68px; }
 .list > button, button.card { transition: background 0.12s; }
 .list > button:active, button.card:active { background: var(--dis); }
-.list > button:disabled { opacity: 0.5; }
+.list > button:disabled, .list > .off { opacity: 0.5; }
+.over { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.list > label:focus-within { outline: 2px solid var(--line2); outline-offset: -2px; }
 
 .btn {
   min-height: 48px; border-radius: 24px; padding: 0 20px; font-size: 1rem; line-height: 1.25rem; font-weight: 500; text-align: center;
@@ -135,6 +137,17 @@ b, .m { font-weight: 500; }
 .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .poster::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--edge); }
 .poster .no { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--ink2); overflow-wrap: anywhere; hyphens: auto; }
+
+/* Книга без обложки: рисуем сами. Чёрно-белая в обеих темах, как настоящая обложка */
+.poster:has(.drawn) { container-type: inline-size; }
+.drawn { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 11% 9%; background: #161616; color: #fff; }
+.drawn[data-tone='1'] { background: #fff; color: #111; }
+.drawn[data-tone='2'] { background: #e4e4e4; color: #111; }
+.drawn[data-tone='3'] { background: #4a4a4a; color: #fff; }
+.drawn b, .tile .drawn b { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; hyphens: auto; font: 500 clamp(12px, calc(138cqw / var(--n)), 18cqw) / 1.15 var(--serif); overflow-wrap: anywhere; }
+.drawn i { font-style: normal; font-size: 0.75rem; line-height: 1rem; opacity: 0.8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.drawn[data-small] { align-items: center; justify-content: center; padding: 0; }
+.drawn[data-small] b { font-size: 20px; }
 
 .rail { display: flex; gap: 12px; overflow-x: auto; margin: 0 calc(-1 * var(--pad)) -12px; padding: 0 var(--pad) 12px; scroll-padding: var(--pad); scroll-snap-type: x proximity; scrollbar-width: none; align-items: flex-start; }
 .tile { width: 108px; flex: none; text-align: left; scroll-snap-align: start; transition: transform 0.12s ease-out; display: flex; flex-direction: column; gap: 4px; }
@@ -164,6 +177,21 @@ b, .m { font-weight: 500; }
 .fld::placeholder { color: var(--ink2); opacity: 1; }
 .fld:focus { outline: 2px solid var(--line2); outline-offset: -1px; border-color: transparent; }
 .fld::-webkit-search-cancel-button { display: none; }
+
+/* Длинное слово на узком телефоне переносим, а не режем и не выпускаем за край */
+.top h1, .top h2, .list b { hyphens: auto; overflow-wrap: anywhere; min-width: 0; }
+.list .grow { min-width: 0; }
+.big { margin-top: 8px; }
+
+/* Сколько прочитано */
+.pb { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.pb i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.big { width: 100%; min-height: 72px; text-align: center; font: 500 3.5rem/4rem var(--serif); letter-spacing: -0.02em; font-variant-numeric: lining-nums; border-radius: 12px; }
+.big:focus { outline: 2px solid var(--line2); }
+.slide { appearance: none; -webkit-appearance: none; width: 100%; height: 48px; background: linear-gradient(var(--accent) 0 0) 0 50% / var(--w, 0%) 4px no-repeat, linear-gradient(var(--track) 0 0) 0 50% / 100% 4px no-repeat; touch-action: pan-y; cursor: pointer; }
+.slide::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1px var(--line2); }
+.slide::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1px var(--line2); }
+.out { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
 
 /* Оценка звёздами */
 .marks { display: inline-flex; align-items: center; gap: 4px; min-height: 16px; color: var(--accent); }

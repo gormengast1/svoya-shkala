@@ -1,12 +1,12 @@
 import { useState, type CSSProperties } from 'react';
 import { api, type DiaryItem } from '../api/index.ts';
-import { daysBetween, films, fullDate, groupBy, longDate, MONTHS_NOM, rating as fmt, today, WEEK, weekday } from '../format.ts';
-import { useNav } from '../nav.tsx';
+import { counted, daysBetween, fullDate, groupBy, longDate, MONTHS_NOM, rating as fmt, today, WEEK, weekday } from '../format.ts';
+import { cardOf, useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { Chips, Sec, Seg } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
-import { Poster, posterUrl } from '../ui/Poster.tsx';
+import { authorOf, Poster, posterUrl } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { YearRecap } from './Recap.tsx';
 
@@ -31,7 +31,7 @@ export function Diary() {
       {!p.data && (p.error ? <ErrorBox error={p.error} retry={p.reload} /> : <Skeleton rows={6} />)}
       {p.data && !year && (
         <Empty title="Дневник пуст">
-          <p className="note">Запиши фильм кнопкой «+» или перенеси историю из Letterboxd</p>
+          <p className="note">Запиши фильм или книгу кнопкой «+» или перенеси историю из Letterboxd</p>
           <button className="btn" onClick={() => nav.push({ name: 'import' })}>Перенести</button>
         </Empty>
       )}
@@ -68,7 +68,7 @@ function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
         <h2 className="month">
           {MONTHS_NOM[Number(key.slice(5)) - 1]}
           <span className="note">
-            {films(rows.length)}
+            {counted(rows.map((r) => r.e))}
             {rated.length > 1 && `, в среднем ${fmt(Math.round((rated.reduce((a, b) => a + b, 0) / rated.length) * 10) / 10)}`}
           </span>
         </h2>
@@ -82,7 +82,7 @@ function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
                 key={e.id}
                 className={`en${first ? '' : ' same'}`}
                 style={{ '--k': shade(e.rating), '--n': shade((next ?? e).rating) } as CSSProperties}
-                onClick={() => nav.push({ name: 'film', id: e.workId })}
+                onClick={() => nav.push(cardOf(e, e.workId))}
               >
                 {/* линия: тон по оценке, пунктир — перерыв больше недели */}
                 <span className={`ax${e.rating == null ? ' none' : ''}`} aria-hidden="true">
@@ -103,7 +103,7 @@ function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
                     <b>{e.title}</b>
                     <span className="note">{[e.directors?.join(', '), e.year].filter(Boolean).join(', ')}</span>
                   </span>
-                  <Poster title={e.title} path={e.poster} w={56} />
+                  <Poster title={e.title} path={e.poster} author={authorOf(e)} w={56} />
                 </span>
               </button>
             );
@@ -140,7 +140,7 @@ function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] })
         <button className="ib" aria-label="Предыдущий месяц" disabled={y < years.at(-1)!} onClick={() => go(-1)}><Icon name="prev" /></button>
         <div className="grow center" aria-live="polite">
           <h2>{MONTHS_NOM[m - 1]} {y}</h2>
-          <span className="note">{items ? films(list.length) : 'Загружаем'}</span>
+          <span className="note">{items ? counted(list) || 'Пусто' : 'Загружаем'}</span>
         </div>
         <button className="ib" aria-label="Следующий месяц" disabled={key >= now} onClick={() => go(1)}><Icon name="chevron" /></button>
       </div>
@@ -154,7 +154,7 @@ function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] })
           if (!seen) return <span key={d} className={`c${d === today() ? ' now' : ''}`}>{i + 1}</span>;
           const src = posterUrl(seen.find((e) => e.poster)?.poster);
           return (
-            <button key={d} className={`c${src ? ' im' : ''}`} aria-pressed={day === d} aria-label={`${longDate(d)}, ${films(seen.length)}`} onClick={() => setDay(day === d ? null : d)}>
+            <button key={d} className={`c${src ? ' im' : ''}`} aria-pressed={day === d} aria-label={`${longDate(d)}, ${counted(seen)}`} onClick={() => setDay(day === d ? null : d)}>
               {src && <img src={src} alt="" loading="lazy" />}
               <b>{i + 1}</b>
             </button>
@@ -166,8 +166,8 @@ function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] })
           <Sec title={day ? fullDate(day) : 'За месяц'} />
           <div className="list">
             {below.map((e) => (
-              <button key={e.id} onClick={() => nav.push({ name: 'film', id: e.workId })}>
-                <Poster title={e.title} path={e.poster} w={40} />
+              <button key={e.id} onClick={() => nav.push(cardOf(e, e.workId))}>
+                <Poster title={e.title} path={e.poster} author={authorOf(e)} w={40} />
                 <span className="grow">
                   <b className="t16" style={{ display: 'block' }}>{e.title}</b>
                   <span className="note">{longDate(e.watchedOn!)}</span>

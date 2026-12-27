@@ -21,7 +21,7 @@ export class Crash extends Component<{ children: ReactNode }, { broken: boolean 
           <h1>Кинокубрик</h1>
           <div className="box" role="alert">
             <h2>Экран не открылся</h2>
-            <p>Записи на месте. Сведения о сбое уже отправлены</p>
+            <p>Записи на месте. Сведения о сбое уйдут автору</p>
             <button className="btn" onClick={() => location.reload()}>Открыть заново</button>
           </div>
         </main>

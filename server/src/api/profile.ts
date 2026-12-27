@@ -6,6 +6,7 @@ import { ApiError, requireUser } from '../app.ts';
 import { entries, reviews, works } from '../db/schema.ts';
 import { FAVORITES, getFavorites, setFavorites } from '../services/favorites.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
+import { shownPoster } from '../services/covers.ts';
 import { shownTitle } from '../services/titles.ts';
 
 const SORTS = {
@@ -21,17 +22,18 @@ const SORTS = {
 export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
   app.get('/me/profile', async (req) => {
     const userId = requireUser(req);
-    const r = await db.execute<{ films: number; diary: number; liked: number; reviews: number; want: number }>(sql`
+    const r = await db.execute<{ films: number; books: number; diary: number; liked: number; reviews: number; want: number }>(sql`
       select count(distinct e.work_id) filter (where w.kind = 'film')::int as films,
+             (select count(*)::int from user_works u join works k on k.id = u.work_id where u.user_id = ${userId} and u.status = 'done' and k.kind = 'book') as books,
              count(*) filter (where e.watched_on is not null)::int as diary,
-             count(distinct e.work_id) filter (where e.liked)::int as liked,
+             count(distinct e.work_id) filter (where e.liked and w.kind = 'film')::int as liked,
              count(r.id)::int as reviews,
-             (select count(*)::int from user_works u where u.user_id = ${userId} and u.status = 'want') as want
+             (select count(*)::int from user_works u join works k on k.id = u.work_id where u.user_id = ${userId} and u.status = 'want' and k.kind = 'film') as want
       from entries e join works w on w.id = e.work_id left join reviews r on r.entry_id = e.id
       where e.user_id = ${userId}`);
-    const years = await db.execute<{ year: number; n: number }>(sql`
-      select extract(year from e.watched_on)::int as year, count(*)::int as n
-      from entries e where e.user_id = ${userId} and e.watched_on is not null group by 1 order by 1 desc`);
+    const years = await db.execute<{ year: number; n: number; books: number }>(sql`
+      select extract(year from e.watched_on)::int as year, count(*) filter (where w.kind <> 'book')::int as n, count(*) filter (where w.kind = 'book')::int as books
+      from entries e join works w on w.id = e.work_id where e.user_id = ${userId} and e.watched_on is not null group by 1 order by 1 desc`);
     return { favorites: await getFavorites(db, userId), counts: r.rows[0]!, years: years.rows };
   });
 
@@ -98,7 +100,7 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
     const LIMIT = 20;
     const rows = await db
       .select({
-        id: entries.id, workId: works.id, title: shownTitle, year: works.year, poster: works.posterPath, watchedOn: entries.watchedOn,
+        id: entries.id, workId: works.id, kind: works.kind, title: shownTitle, year: works.year, poster: shownPoster(userId), watchedOn: entries.watchedOn,
         rating2: entries.rating2, liked: entries.liked, body: reviews.body, spoiler: reviews.spoiler,
       })
       .from(reviews)

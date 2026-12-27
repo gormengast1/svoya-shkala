@@ -256,18 +256,32 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
   jobs.work('account.export', async ({ userId }) => {
     const u = await db.query.users.findFirst({ where: and(eq(users.id, str(userId)), isNull(users.deletedAt)) });
     if (!u) return;
-    const rows = await db.execute<{ title: string; year: number | null; watched_on: string | null; rating2: number | null; rewatch: boolean; review: string | null }>(sql`
-      select w.original_title as title, w.year, e.watched_on, e.rating2, e.rewatch, r.body as review
+    const rows = await db.execute<{ kind: string; title: string; author: string | null; year: number | null; watched_on: string | null; rating2: number | null; rewatch: boolean; review: string | null }>(sql`
+      select w.kind, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, e.watched_on, e.rating2, e.rewatch, r.body as review
       from entries e join works w on w.id = e.work_id left join reviews r on r.entry_id = e.id
       where e.user_id = ${u.id} order by e.watched_on nulls first`);
     const q = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;
     const csv = ['Name,Year,Watched Date,Rating,Rewatch,Review']
-      .concat(rows.rows.map((r) => [q(r.title), r.year ?? '', r.watched_on ?? '', r.rating2 == null ? '' : r.rating2 / 2, r.rewatch ? 'Yes' : '', q(r.review)].join(',')))
+      .concat(rows.rows.filter((r) => r.kind !== 'book').map((r) => [q(r.title), r.year ?? '', r.watched_on ?? '', r.rating2 == null ? '' : r.rating2 / 2, r.rewatch ? 'Yes' : '', q(r.review)].join(',')))
       .join('\n');
     const { InputFile } = await import('grammy');
     await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(csv, 'utf8'), 'kinokubrik-diary.csv'), {
       caption: 'Твой дневник. Формат похож на экспорт Letterboxd',
     });
+    const shelf = await db.execute<{ id: string; title: string; author: string | null; year: number | null; status: string; page: number | null; pages: number | null }>(sql`
+      select w.id, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, u.status, u.progress as page, coalesce(u.pages, w.pages) as pages
+      from user_works u join works w on w.id = u.work_id where u.user_id = ${u.id} and w.kind = 'book' order by u.updated_at desc`);
+    if (!shelf.rows.length) return;
+    const SHELF: Record<string, string> = { want: 'хочу прочитать', in_progress: 'читаю', paused: 'отложил', dropped: 'бросил', done: 'прочитал' };
+    const read = rows.rows.filter((r) => r.kind === 'book');
+    const books = ['Title,Author,Year,Shelf,Page,Pages,Date Read,My Rating,Review']
+      .concat(shelf.rows.flatMap((b) => {
+        const mine = read.filter((r) => r.title === b.title && r.author === b.author);
+        return (mine.length ? mine : [null]).map((r) =>
+          [q(b.title), q(b.author), b.year ?? '', q(SHELF[b.status] ?? b.status), b.page ?? '', b.pages ?? '', r?.watched_on ?? '', r?.rating2 == null ? '' : r.rating2 / 2, q(r?.review)].join(','));
+      }))
+      .join('\n');
+    await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(books, 'utf8'), 'kinokubrik-books.csv'), { caption: 'Твои книги' });
   });
 
   jobs.work('faults.clean', () => dropOldFaults(db));

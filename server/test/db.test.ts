@@ -195,6 +195,16 @@ test('вход: без списка никого, дальше по списку
   assert.equal(await enter(5001, '5001,5002'), 200);
   assert.equal(await enter(5003, 'all'), 200);
   assert.equal(await enter(5001, 'all', '2:чужой'), 401); // подпись не нашим ботом
+
+  // читает не по-русски: при входе догружаем названия, русскому это не нужно
+  const queued = async () => (await db.select().from(jobQueue).where(eq(jobQueue.name, 'catalog.translate'))).length;
+  await db.delete(jobQueue);
+  await enter(5003, 'all');
+  assert.equal(await queued(), 0);
+  await db.update(users).set({ lang: 'en' }).where(eq(users.tgId, 5003));
+  await enter(5003, 'all');
+  await enter(5003, 'all');
+  assert.equal(await queued(), 1);
 });
 
 test('вход открыт всем: чужие записи не видны и не меняются, статистика считает людей', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {

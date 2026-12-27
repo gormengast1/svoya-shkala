@@ -6,11 +6,12 @@ import { ApiError } from '../app.ts';
 import { InitDataError, validateInitData } from '../auth/initData.ts';
 import { issueSession } from '../auth/session.ts';
 import { users } from '../db/schema.ts';
+import { cleanMessage } from '../services/faults.ts';
 import { markDay } from '../services/stats.ts';
 
 const LANGS = new Set(['ru', 'uz', 'en']);
 
-export async function authRoutes(app: FastifyInstance, { config, db }: Deps) {
+export async function authRoutes(app: FastifyInstance, { config, db, jobs }: Deps) {
   // Свой номер человек видит здесь же, чтобы передать его автору и попасть в список.
   function checkAccess(tgId: number) {
     if (config.ACCESS === 'all' || config.ACCESS.split(',').some((x) => Number(x) === tgId)) return;
@@ -40,6 +41,8 @@ export async function authRoutes(app: FastifyInstance, { config, db }: Deps) {
       .returning();
     if (!user) throw new ApiError(500, 'user', 'Не получилось войти, попробуйте ещё раз');
     await markDay(db, user.id).catch((e) => req.log.error(e)); // статистика не должна мешать войти
+    // названия, которые не догрузились в прошлый раз; если всё есть, задача кончится одним запросом
+    if (user.lang !== 'ru') await jobs.send('catalog.translate', { userId: user.id }, { singletonKey: user.id }).catch((e) => req.log.error(cleanMessage(e)));
 
     return {
       token: issueSession(user.id, config.SESSION_SECRET),

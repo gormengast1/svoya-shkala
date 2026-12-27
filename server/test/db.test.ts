@@ -160,6 +160,22 @@ test('очередь: повтор после ошибки, отложенные
   await db.update(jobQueue).set({ lockedUntil: new Date(Date.now() - 1000), runAt: new Date(0) }).where(eq(jobQueue.name, 'events.remind'));
   await jobs.run(3000);
   assert.deepEqual(seen, ['1', '3']);
+
+  // функцию заморозили посреди задачи: замок задачи ещё долгий, но хозяин очереди пропал
+  await jobs.send('events.remind', { n: 4 });
+  await db.update(jobQueue).set({ lockedUntil: new Date(Date.now() + 300_000) }).where(eq(jobQueue.name, 'events.remind'));
+  await db.insert(jobQueue).values({ name: '_lease', key: 'lease', data: { owner: 'замёрз' }, lockedUntil: new Date(Date.now() - 1000), runAt: sql`'infinity'` });
+  const both = [jobs.run(3000), jobs.run(3000)];
+  assert.equal(both[0], both[1]); // второй запрос ждёт ту же работу
+  await both[0];
+  assert.deepEqual(seen, ['1', '3', '4']);
+
+  // задача сдалась совсем: новая с тем же ключом всё равно встаёт
+  await jobs.send('events.remind', { n: 5 }, { singletonKey: 'y', startAfter: 3600 });
+  await db.update(jobQueue).set({ failedAt: new Date(), attempts: 4 }).where(eq(jobQueue.key, 'y'));
+  await jobs.send('events.remind', { n: 6 }, { singletonKey: 'y' });
+  await jobs.run(3000);
+  assert.deepEqual(seen, ['1', '3', '4', '6']);
 });
 
 test('вход: без списка никого, дальше по списку', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {

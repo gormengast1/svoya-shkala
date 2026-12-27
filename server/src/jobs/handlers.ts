@@ -1,7 +1,7 @@
 import { dropOldFaults } from '../services/faults.ts';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
-import type { Jobs } from './queue.ts';
+import type { JobName, Jobs } from './queue.ts';
 import type { TmdbClient } from '../services/tmdb.ts';
 import { refreshOne, saveDetails, undetailedOf } from '../services/details.ts';
 import type { MainBot, AdminBot } from '../bot/bots.ts';
@@ -161,26 +161,31 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
     await saveDetails(db, w.id, await tmdb.movie(w.tmdbId));
   });
 
-  // Человек выбрал английский или узбекский: названия для фильмов, добавленных раньше
-  jobs.work('catalog.translate', async ({ userId }, { until }) => {
-    const ids = await untranslatedOf(db, str(userId));
-    let cut = false;
-    await inParallel(ids, IMPORT_PARALLEL, async (id) => {
-      if (Date.now() > until) cut = true;
-      else await translateOne(db, tmdb, id).catch((e) => console.warn('[translate]', id, e instanceof Error ? e.message : e));
+  // Обойти фильмы пачками. Время вышло: ставим продолжение. Часть не ответила: ошибка, и очередь
+  // повторит задачу позже, загруженное заново не спрашиваем.
+  async function crawl<T>(name: JobName, data: Record<string, unknown>, items: T[], until: number, load: (x: T) => Promise<unknown>) {
+    let done = 0;
+    let failed: { n: number; last: string } = { n: 0, last: '' };
+    await inParallel(items, IMPORT_PARALLEL, async (x) => {
+      if (Date.now() > until) return;
+      await load(x).then(
+        () => void done++,
+        (e) => void (failed = { n: failed.n + 1, last: e instanceof Error ? e.message : String(e) }),
+      );
     });
-    if (cut) await jobs.send('catalog.translate', { userId });
-  });
+    const left = items.length - done;
+    if (items.length) console.log(`[${name}] загружено ${done}, осталось ${left}`);
+    if (left > failed.n) await jobs.send(name, data);
+    else if (failed.n) throw new Error(`Не загрузилось фильмов: ${failed.n}. ${failed.last}`);
+  }
+
+  // Человек выбрал английский или узбекский: названия для фильмов, добавленных раньше
+  jobs.work('catalog.translate', async ({ userId }, { until }) =>
+    crawl('catalog.translate', { userId }, await untranslatedOf(db, str(userId)), until, (id) => translateOne(db, tmdb, id)));
 
   // Итоги года открыли, а у части фильмов нет тем и актёров: они добавлены до того, как мы стали их хранить
-  jobs.work('catalog.year', async ({ userId, year }, { until }) => {
-    let cut = false;
-    await inParallel(await undetailedOf(db, str(userId), Number(year)), IMPORT_PARALLEL, async ({ id, tmdbId }) => {
-      if (Date.now() > until) cut = true;
-      else await refreshOne(db, tmdb, id, tmdbId).catch((e) => console.warn('[year]', id, e instanceof Error ? e.message : e));
-    });
-    if (cut) await jobs.send('catalog.year', { userId, year });
-  });
+  jobs.work('catalog.year', async ({ userId, year }, { until }) =>
+    crawl('catalog.year', { userId, year }, await undetailedOf(db, str(userId), Number(year)), until, ({ id, tmdbId }) => refreshOne(db, tmdb, id, tmdbId)));
 
   // ── Показы: напоминания за сутки и за 2 часа, вечером — «Был на показе?» ──
   jobs.work('events.schedule-reminders', async ({ eventId, userId }) => {

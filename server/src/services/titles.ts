@@ -63,7 +63,14 @@ const untranslated = sql`not exists (select 1 from work_texts t where t.work_id 
 // Фильмы, добавленные до появления языков: переводы спрашиваем, когда карточку открыли
 export async function translateOne(db: Db, tmdb: TmdbClient, workId: string) {
   const w = await db.query.works.findFirst({ where: eq(works.id, workId) });
-  if (w?.tmdbId) await saveTexts(db, w.id, await tmdb.movie(w.tmdbId));
+  if (!w?.tmdbId) return;
+  try {
+    await saveTexts(db, w.id, await tmdb.movie(w.tmdbId));
+  } catch (e) {
+    // фильм из TMDB убрали: английская строка с оригиналом, чтобы больше не спрашивать
+    if (!(e instanceof Error && e.message.startsWith('TMDB 404'))) throw e;
+    await db.insert(workTexts).values({ workId: w.id, lang: 'en', title: w.originalTitle, source: 'tmdb' }).onConflictDoNothing();
+  }
 }
 
 // …и заранее для всей полки человека, который читает не по-русски

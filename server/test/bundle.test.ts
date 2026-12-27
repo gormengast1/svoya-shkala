@@ -19,6 +19,8 @@ let server: http.Server;
 let telegram: http.Server;
 let answer = true;
 let blocked = false;
+const held: { before: boolean; promise: Promise<unknown> }[] = []; // что отдали Vercel в waitUntil
+let reply: http.ServerResponse;
 
 const listen = (s: http.Server) => new Promise<number>((r) => s.listen(0, '127.0.0.1', () => r((s.address() as AddressInfo).port)));
 
@@ -49,7 +51,11 @@ before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'kk-bundle-'));
   await writeFile(join(dir, 'package.json'), '{"type":"commonjs"}');
   await bundle(join(dir, 'index.js'));
-  server = http.createServer(require(join(dir, 'index.js')));
+  (globalThis as Record<symbol, unknown>)[Symbol.for('@vercel/request-context')] = {
+    get: () => ({ waitUntil: (promise: Promise<unknown>) => void held.push({ before: !reply.writableEnded, promise }) }),
+  };
+  const handler = require(join(dir, 'index.js'));
+  server = http.createServer((req, res) => handler(req, (reply = res)));
   await listen(server);
 });
 after(async () => {
@@ -91,4 +97,12 @@ test('собранный сервер: бота заблокировали, Tele
   calls.length = 0;
   assert.equal((await hook('/start')).status, 200);
   assert.ok(calls.some((c) => c.method === 'sendMessage'));
+});
+
+test('собранный сервер: фоновую работу отдаём Vercel до ответа', { timeout: 20_000 }, async () => {
+  held.length = 0;
+  const { port } = server.address() as AddressInfo;
+  await fetch(`http://127.0.0.1:${port}/health`);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(held.map((h) => h.before), [true]);
 });

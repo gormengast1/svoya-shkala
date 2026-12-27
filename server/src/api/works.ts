@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { and, arrayOverlaps, desc, eq, ilike, ne, or, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, desc, eq, ne, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { entries, reviews, userWorks, works, workTexts } from '../db/schema.ts';
@@ -9,9 +9,10 @@ import { lastRated } from '../services/lastRated.ts';
 import { bookSources } from '../services/books.ts';
 import { shownPoster } from '../services/covers.ts';
 import { readingOf, visibleTo } from './books.ts';
-import { saveTexts, shownText, shownTitle, translateOne, type Lang } from '../services/titles.ts';
-import { directorsOf } from '../services/tmdb.ts';
+import { shownText, shownTitle, translateOne, type Lang } from '../services/titles.ts';
+import { saveDetails } from '../services/details.ts';
 import { peersByStep } from '../domain/peers.ts';
+import { cleanMessage } from '../services/faults.ts';
 import { percentile, percentileLabel, scaleState } from '../domain/scale.ts';
 
 const TMDB_LANG: Record<Lang, string> = { ru: 'ru-RU', uz: 'ru-RU', en: 'en-US' }; // узбекских названий мало, ищем русские
@@ -21,23 +22,30 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
   app.get('/search', async (req) => {
     const userId = requireUser(req);
     const q = z.object({ q: z.string().min(1).max(200), kind: z.enum(['film', 'series', 'book']).optional() }).parse(req.query);
-    const like = `%${q.q}%`;
+    const text = q.q.trim().toLowerCase().replace(/[\\%_]/g, '\\$&'); // % и _ ищем как обычные знаки
+    const has = (like: string) => sql`(lower(works.original_title) like ${like} or exists (select 1 from work_texts t where t.work_id = works.id and lower(t.title) like ${like}))`;
+    const byAuthor = q.kind === 'book' ? sql`or lower(array_to_string(works.directors, ' ')) like ${`%${text}%`}` : sql``;
+    // TMDB отвечает долго или не отвечает: своё показываем не позже чем через четыре секунды
+    const far = !q.kind || q.kind === 'film'
+      ? Promise.race([tmdb.searchMovie(q.q, null, TMDB_LANG[req.lang]), new Promise<never>((_, no) => setTimeout(() => no(new Error('TMDB молчит')), 4_000))]).catch((e) => {
+          req.log.warn({ message: cleanMessage(e) }, 'TMDB недоступен — показываем только наш каталог');
+          return [];
+        })
+      : Promise.resolve([]);
     const local = await db
-      .selectDistinctOn([works.id], { id: works.id, kind: works.kind, title: shownTitle(req.lang), year: works.year, poster: shownPoster(userId), directors: works.directors })
+      .select({ id: works.id, tmdbId: works.tmdbId, kind: works.kind, title: shownTitle(req.lang), year: works.year, poster: shownPoster(userId), directors: works.directors })
       .from(works)
-      .leftJoin(workTexts, eq(workTexts.workId, works.id))
-      .where(and(visibleTo(userId), or(ilike(works.originalTitle, like), ilike(workTexts.title, like), q.kind === 'book' ? sql`array_to_string(${works.directors}, ' ') ilike ${like}` : undefined), q.kind ? eq(works.kind, q.kind) : undefined))
+      .where(and(visibleTo(userId), sql`(${has(`%${text}%`)} ${byAuthor})`, q.kind ? eq(works.kind, q.kind) : undefined))
+      // точное название, потом начало названия, потом известность
+      .orderBy(sql`case when ${has(text)} then 0 when ${has(`${text}%`)} then 1 else 2 end`, sql`works.popularity desc nulls last`, works.id)
       .limit(20);
 
-    let external: { tmdbId: number; title: string; year: number | null; poster: string | null }[] = [];
-    if (local.length < 5 && (!q.kind || q.kind === 'film')) {
-      try {
-        external = (await tmdb.searchMovie(q.q, null, TMDB_LANG[req.lang])).slice(0, 10).map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year, poster: c.posterPath ?? null }));
-      } catch (e) {
-        req.log.warn(e, 'TMDB недоступен — показываем только наш каталог');
-      }
-    }
-    return { local, external };
+    const known = new Set(local.map((w) => w.tmdbId));
+    const external = (await far)
+      .map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year, poster: c.posterPath ?? null }))
+      .filter((c) => !known.has(c.tmdbId))
+      .slice(0, 10);
+    return { local: local.map(({ tmdbId: _, ...w }) => w), external };
   });
 
   // «Популярно на неделе»: список один на всех с тем же языком, у TMDB спрашиваем раз в шесть часов.
@@ -60,13 +68,14 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
   // Добавить фильм из TMDB в наш каталог при первом открытии.
   app.post('/works/tmdb/:tmdbId', async (req) => {
     requireUser(req);
-    const { tmdbId } = z.object({ tmdbId: z.coerce.number().int().positive() }).parse(req.params);
+    const { tmdbId } = z.object({ tmdbId: z.coerce.number().int().positive().max(2 ** 31 - 1) }).parse(req.params);
     const existing = await db.query.works.findFirst({ where: and(eq(works.kind, 'film'), eq(works.tmdbId, tmdbId)) });
     if (existing) return { id: existing.id };
-    const m = (await tmdb.movie(tmdbId)) as {
-      title: string; original_title: string; release_date?: string; runtime?: number; overview?: string;
-      poster_path?: string; backdrop_path?: string | null; popularity?: number; genres?: { name: string }[]; production_countries?: { iso_3166_1: string }[];
-      credits?: { crew?: { job?: string; name?: string }[] };
+    const m = (await tmdb.movie(tmdbId).catch((e: unknown) => {
+      if (e instanceof Error && e.message.startsWith('TMDB 404')) throw new ApiError(404, 'work', 'Не нашли этот фильм');
+      throw e;
+    })) as {
+      original_title: string; release_date?: string;
     };
     const [w] = await db
       .insert(works)
@@ -75,20 +84,11 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
         tmdbId,
         originalTitle: m.original_title,
         year: m.release_date ? Number(m.release_date.slice(0, 4)) : null,
-        releaseDate: m.release_date || null,
-        runtimeMin: m.runtime ?? null,
-        posterPath: m.poster_path ?? null,
-        backdropPath: m.backdrop_path ?? null,
-        popularity: m.popularity ?? null,
-        genres: m.genres?.map((g) => g.name),
-        countries: m.production_countries?.map((c) => c.iso_3166_1),
-        directors: directorsOf(m),
-        refreshedAt: new Date(),
       })
       .onConflictDoNothing()
       .returning({ id: works.id });
     const id = w?.id ?? (await db.query.works.findFirst({ where: and(eq(works.kind, 'film'), eq(works.tmdbId, tmdbId)) }))!.id;
-    await saveTexts(db, id, m);
+    await saveDetails(db, id, m);
     return { id };
   });
 
@@ -122,7 +122,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     const p = rating != null && scaleState(counts).ready ? percentile(counts, rating) : null;
 
     const [stats] = await db
-      .select({ avg: sql<number | null>`avg(${entries.rating2})::float / 2`, n: sql<number>`count(distinct ${entries.userId})::int` })
+      .select({ avg: sql<number | null>`avg(${entries.rating2})::float / 2`, n: sql<number>`(count(distinct ${entries.userId}) filter (where ${entries.rating2} is not null))::int` })
       .from(entries)
       .where(and(eq(entries.workId, id), eq(entries.hidden, false)));
 
@@ -164,7 +164,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
         liked: mine.some((e) => e.liked),
         history: mine.map((e) => ({ id: e.id, watchedOn: e.watchedOn, rating: fromRating2(e.rating2), rewatch: e.rewatch, liked: e.liked, inCinema: e.inCinema, review: e.review, spoiler: !!e.spoiler })),
       },
-      // пока смотрели двое-трое, по средней видно чужую оценку
+      // пока оценили двое-трое, по средней видно чужую оценку
       community: (stats?.n ?? 0) >= 5 ? { average: stats!.avg, watchers: stats!.n } : { average: null, watchers: 0 },
       more: more.map(({ rating2, ...w }) => ({ ...w, rating: fromRating2(rating2) })),
       attribution: work.tmdbId ? 'Данные TMDB' : null,
@@ -175,7 +175,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
   app.get('/works/:id/peers', async (req) => {
     const userId = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const work = await db.query.works.findFirst({ where: eq(works.id, id) });
+    const work = await db.query.works.findFirst({ where: and(eq(works.id, id), visibleTo(userId)) });
     if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
     return { steps: peersByStep(work, await lastRated(db, userId, work.kind === 'book' ? 'book' : 'film', req.lang)) };
   });

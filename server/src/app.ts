@@ -56,7 +56,7 @@ export class ApiError extends Error {
 }
 
 export function requireUser(req: FastifyRequest): string {
-  if (!req.userId) throw new ApiError(401, 'auth', 'Войдите заново: откройте приложение из Telegram');
+  if (!req.userId) throw new ApiError(401, 'auth', 'Войди заново: открой приложение из Telegram');
   return req.userId;
 }
 
@@ -80,8 +80,10 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   app.setErrorHandler(async (err, req, reply) => {
     if (err instanceof ApiError) return reply.status(err.status).send({ error: err.code, message: err.message });
     if (err instanceof ZodError) {
-      return reply.status(400).send({ error: 'validation', message: 'Проверьте поля', issues: err.issues });
+      return reply.status(400).send({ error: 'validation', message: 'Проверь поля', issues: err.issues });
     }
+    // нулевой символ в тексте PostgreSQL не хранит: виноват запрос. Остальные отказы базы — наши сбои
+    if (((err as Error).cause as { code?: unknown } | undefined)?.code === '22021') return reply.status(400).send({ error: 'validation', message: 'Проверь поля' });
     // запрос с ошибкой, которую Fastify понял сам: слишком большой, не JSON
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     if (status < 500) return reply.status(status).send({ error: 'request', message: 'Не получилось прочитать запрос' });

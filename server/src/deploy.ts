@@ -7,6 +7,12 @@ import { migrateDb } from './db/migrate.ts';
 
 // Сборка для Vercel (Build Output API): страница из client/dist и сервер одной функцией.
 // На боевой выкладке ещё применяет миграции и настраивает бота, поэтому руками ничего делать не надо.
+// Чужой скрипт на странице не запустится и данные наружу не отправит. Встроить её может только Telegram Web.
+const CSP = [
+  "default-src 'self'", "script-src 'self' https://telegram.org", "style-src 'self' 'unsafe-inline'", "img-src 'self' https: data: blob:",
+  "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'self' https://*.telegram.org",
+].join('; ');
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const out = `${root}.vercel/output`;
 const fn = `${out}/functions/api.func`;
@@ -26,7 +32,7 @@ await writeFile(
     version: 3,
     routes: [
       { src: '/assets/(.*)', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
-      { src: '/(.*)', headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-robots-tag': 'noindex' }, continue: true },
+      { src: '/(.*)', headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-robots-tag': 'noindex', 'content-security-policy': CSP }, continue: true },
       { src: '/(v1|tg)/.*', dest: '/api' },
       { src: '/health', dest: '/api' },
       { handle: 'filesystem' },

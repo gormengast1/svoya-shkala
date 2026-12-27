@@ -19,15 +19,17 @@ const rating = z.number().refine((r) => {
   }
 }, 'Оценка от 0,5 до 5 с шагом 0,5');
 
+// день на телефоне может наступить раньше, чем у сервера: в Ташкенте на пять часов
+const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+
 const entryBody = z.object({
   workId: z.string().uuid(),
-  editionId: z.string().uuid().optional(),
-  watchedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  watchedOn: z.iso.date().refine((d) => d >= '1895-01-01' && d <= tomorrow(), 'Этот день ещё не наступил').nullable().optional(),
   rating: rating.nullable().optional(),
   rewatch: z.boolean().optional(),
   liked: z.boolean().optional(),
   inCinema: z.boolean().optional(),
-  unfinishedAtMin: z.number().int().min(0).nullable().optional(),
+  unfinishedAtMin: z.number().int().min(0).max(1500).nullable().optional(),
   festival: z.string().max(120).nullable().optional(),
   hidden: z.boolean().optional(),
   tags: z.array(z.string().max(40)).max(20).optional(),
@@ -66,7 +68,6 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
         .values({
           userId,
           workId: b.workId,
-          editionId: b.editionId,
           // null — «смотрел, не помню когда»; без поля — сегодня
           watchedOn: b.watchedOn === undefined ? new Date().toISOString().slice(0, 10) : b.watchedOn,
           rating2: b.rating == null ? null : toRating2(b.rating),

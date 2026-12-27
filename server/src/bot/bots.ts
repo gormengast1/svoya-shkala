@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
 import { auditLog, datingProfiles, reports, users } from '../db/schema.ts';
-import { faultsText } from '../services/faults.ts';
+import { cleanMessage, faultsText } from '../services/faults.ts';
 import { langOf, type Lang } from '../services/titles.ts';
 import { BOT_TEXTS as T } from './texts.ts';
 import { getStats, statsText } from '../services/stats.ts';
@@ -16,13 +16,23 @@ const CLIENT = { client: { timeoutSeconds: 20 } };
 const blocked = (e: unknown) => e instanceof GrammyError && e.error_code === 403;
 const forgiveBlocked: Middleware = (_ctx, next) =>
   next().catch((e) => {
-    if (!blocked(e)) throw e;
+    if (blocked(e)) return;
+    // Telegram не принял сам ответ (400): повтор кончится тем же и задержит чужие сообщения
+    if (!(e instanceof GrammyError && e.error_code === 400)) throw e;
+    console.error('[bot]', cleanMessage(e));
   });
+
+// Бот работает только в личной переписке. В группе кнопку приложения Telegram не разрешает,
+// и ответ там всегда кончался бы ошибкой.
+const onlyPrivate: Middleware = async (ctx, next) => {
+  if (ctx.chat && (ctx.chat.type !== 'private' || ctx.chat.id !== ctx.from?.id)) return;
+  await next();
+};
 
 // Основной бот: вход в Mini App, уведомления со ссылками startapp, приём файлов импорта.
 export function createMainBot(config: Config, db: Db) {
   const bot = new Bot(config.BOT_TOKEN, CLIENT);
-  bot.use(forgiveBlocked);
+  bot.use(forgiveBlocked, onlyPrivate);
   const open = (lang: Lang, startParam?: string) =>
     new InlineKeyboard().webApp(T.open[lang], startParam ? `${config.MINI_APP_URL}?startapp=${startParam}` : config.MINI_APP_URL);
   // Язык из приложения, а кто в нём ещё не был, язык его Telegram. База не ответила: всё равно отвечаем.
@@ -40,12 +50,12 @@ export function createMainBot(config: Config, db: Db) {
   // Сколько человек пользуются: только автору. Пока его номер не задан, подсказываем номер тому, кто спросил.
   bot.command('stats', async (ctx, next) => {
     if (!config.ADMIN_TG_ID) return void (await ctx.reply(`Статистика откроется автору, когда его номер добавят в настройки. Твой номер в Telegram: ${ctx.from?.id}`));
-    if (ctx.from?.id !== config.ADMIN_TG_ID || ctx.chat.type !== 'private') return next();
+    if (ctx.from?.id !== config.ADMIN_TG_ID) return next();
     await ctx.reply(statsText(await getStats(db)));
   });
 
   bot.command('faults', async (ctx, next) => {
-    if (!config.ADMIN_TG_ID || ctx.from?.id !== config.ADMIN_TG_ID || ctx.chat.type !== 'private') return next();
+    if (!config.ADMIN_TG_ID || ctx.from?.id !== config.ADMIN_TG_ID) return next();
     await ctx.reply(await faultsText(db));
   });
 

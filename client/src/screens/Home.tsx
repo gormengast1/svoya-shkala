@@ -72,7 +72,7 @@ export function Home() {
           <div className="list">
             {fives > 0 && <LinkRow icon="star" text={tr('Мои пятёрки')} note={films(fives)} onClick={() => nav.push({ name: 'films', rating: 5 })} />}
             <LinkRow icon="rewatch" text={tr('Пересматриваю')} note={tr('Два раза и больше')} onClick={() => nav.push({ name: 'films', again: true })} />
-            <LinkRow icon="clock" text={tr('Короткие, до 100 минут')} note={tr('Из «Хочу посмотреть»')} onClick={() => nav.push({ name: 'want', short: true })} />
+            {want.length > 0 && <LinkRow icon="clock" text={tr('Короткие, до 100 минут')} note={tr('Из «Хочу посмотреть»')} onClick={() => nav.push({ name: 'want', short: true })} />}
           </div>
         </>
       )}

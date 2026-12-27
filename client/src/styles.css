@@ -81,7 +81,7 @@ b, .m { font-weight: 500; }
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 /* Экран под верхним остаётся на месте, но не виден и не ловит фокус */
 .layer { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
-.layer[inert] { visibility: hidden; }
+.layer.away { visibility: hidden; }
 .screen {
   position: relative; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
   padding: 12px var(--pad) 40px; display: flex; flex-direction: column; gap: 16px;
@@ -90,6 +90,7 @@ b, .m { font-weight: 500; }
 .screen > * { flex: none; }
 .row { display: flex; align-items: center; gap: 12px; }
 .top { display: flex; align-items: flex-start; gap: 16px; }
+@media (max-width: 340px) { header.top h1 { font-size: 20px; line-height: 28px; } } /* длинное слово не рвём посередине */
 .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .grow { flex: 1; min-width: 0; }
 .center { text-align: center; }
@@ -163,7 +164,7 @@ b, .m { font-weight: 500; }
 .chips.wrap { flex-wrap: wrap; margin: -4px 0; padding: 0; gap: 0 8px; }
 .chip { position: relative; min-height: 48px; display: flex; align-items: center; flex: none; }
 .chip > span { display: flex; align-items: center; gap: 6px; height: 36px; border: 1px solid var(--line); border-radius: 18px; padding: 0 16px; font-weight: 500; color: var(--ink2); white-space: nowrap; transition: background 0.12s; }
-.chip[aria-pressed='true'] > span { background: var(--soft); border-color: transparent; color: var(--ink); }
+.chip[aria-pressed='true'] > span, .chip.on > span { background: var(--soft); border-color: transparent; color: var(--ink); }
 .chip:active > span { background: var(--soft); }
 .chip input, .chip select, .ib input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .chip:focus-within > span, .ib:focus-within { outline: 2px solid var(--line2); outline-offset: 2px; }

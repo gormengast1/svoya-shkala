@@ -30,6 +30,9 @@ export type LetterboxdFiles = Partial<
 
 const WANTED = ['diary.csv', 'reviews.csv', 'ratings.csv', 'watched.csv', 'watchlist.csv', 'likes/films.csv', 'profile.csv'] as const;
 
+// Что вообще стоит распаковывать; точный путь проверит pickLetterboxdFiles
+export const isLetterboxdFile = (path: string) => !/(^|\/)(__MACOSX|deleted|orphaned)\//.test(path) && WANTED.some((name) => path === name || path.endsWith(`/${name}`));
+
 // Нужные файлы по точному пути: в deleted/ и orphaned/ лежат одноимённые CSV, их брать нельзя.
 // Если архив перепаковали вместе с папкой, отбрасываем эту общую папку.
 export function pickLetterboxdFiles(entries: Record<string, string>): LetterboxdFiles {

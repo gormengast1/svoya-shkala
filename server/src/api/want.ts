@@ -4,6 +4,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { userWorks, works } from '../db/schema.ts';
+import { visibleTo } from './books.ts';
 import { shownTitle } from '../services/titles.ts';
 
 // «Хочу»: фильмы, которые человек собирается посмотреть. Книги на своей полке (books.ts). Свежие сверху.
@@ -23,7 +24,7 @@ export async function wantRoutes(app: FastifyInstance, { db }: Deps) {
   app.put('/me/want/:workId', async (req) => {
     const userId = requireUser(req);
     const { workId } = z.object({ workId: z.string().uuid() }).parse(req.params);
-    const work = await db.query.works.findFirst({ where: eq(works.id, workId) });
+    const work = await db.query.works.findFirst({ where: and(eq(works.id, workId), visibleTo(userId)) });
     if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
     await db
       .insert(userWorks)

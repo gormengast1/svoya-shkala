@@ -14,6 +14,27 @@ import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { tr } from '../i18n.ts';
 
+// Начатая рецензия: лист закрыли случайно или Telegram выгрузил приложение, а слова остались.
+const DRAFT = 'kk.draft';
+const draft = {
+  get(id: string): string {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { id: string; text: string } | null;
+      return d?.id === id ? d.text : '';
+    } catch {
+      return '';
+    }
+  },
+  set(id: string, text: string) {
+    try {
+      if (text.trim()) localStorage.setItem(DRAFT, JSON.stringify({ id, text }));
+      else if (draft.get(id)) localStorage.removeItem(DRAFT);
+    } catch {
+      /* хранилище закрыто или полно: просто без черновика */
+    }
+  },
+};
+
 // «Записать»: лист снизу. Дата, оценка, в зале, пересмотр, нравится, рецензия.
 // Главная кнопка — MainButton Telegram «Записать».
 export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose: () => void; onDone: () => void }) {
@@ -29,7 +50,8 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
   const [inCinema, setInCinema] = useState(false);
   const [rewatch, setRewatch] = useState<boolean | null>(null);
   const [liked, setLiked] = useState(false);
-  const [review, setReview] = useState('');
+  const [review, setReviewText] = useState(() => draft.get(workId));
+  const setReview = (text: string) => (draft.set(workId, text), setReviewText(text));
   const [spoiler, setSpoiler] = useState(false);
   const [saving, setSaving] = useState(false);
   const clientId = useMemo(() => crypto.randomUUID(), []);
@@ -54,7 +76,8 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
       );
       haptic.ok();
       // записал — из «Хочу» убираем
-      if (c.want && !r.queued) await api.setWant(workId, false).catch(() => {});
+      const unwanted = c.want && !r.queued && (await api.setWant(workId, false).then(() => true, () => false));
+      draft.set(workId, '');
       bump();
       onDone();
       const text = r.queued
@@ -68,7 +91,11 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
         action: {
           text: tr('Отменить'),
           onClick: () => {
-            void api.deleteEntry(r.id ?? clientId).then(bump);
+            void api
+              .deleteEntry(r.id ?? clientId)
+              .then(async () => void (unwanted && !book && (await api.setWant(workId, true))))
+              .catch((e) => toast({ text: e instanceof Error ? e.message : tr('Не получилось') }))
+              .finally(bump);
           },
         },
       });
@@ -109,7 +136,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
             <div className="chips wrap" role="group" aria-label={book ? tr('Когда дочитал') : tr('Когда')}>
               <Chip on={date === today()} onClick={() => setDate(today())}>{tr('Сегодня')}</Chip>
               <Chip on={date === yesterday} onClick={() => setDate(yesterday)}>{tr('Вчера')}</Chip>
-              <label className="chip" aria-pressed={date !== today() && date !== yesterday}>
+              <label className={`chip${date !== today() && date !== yesterday ? ' on' : ''}`}>
                 <span>{date !== today() && date !== yesterday ? fullDate(date) : tr('Другой день')}</span>
                 <input
                   type="date"

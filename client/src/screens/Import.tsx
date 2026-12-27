@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, type ImportStatus } from '../api/index.ts';
+import { isPassing } from '../api/outbox.ts';
 import { useChrome } from '../chrome.tsx';
 import { films, num } from '../format.ts';
 import { useNav } from '../nav.tsx';
@@ -42,6 +43,7 @@ export function Import() {
       } catch (e) {
         if (!alive) return;
         if (e instanceof ApiError && e.status === 404) again(); // номер переноса остался от другого аккаунта
+        else if (isPassing(e)) t = window.setTimeout(poll, 5000); // связь моргнула: перенос на сервере идёт дальше
         else setErr(e);
       }
     };
@@ -123,7 +125,7 @@ export function Import() {
             {st.status === 'done'
               ? tr('Дневник и оценки на месте. Режиссёры и длительность подтянутся за пару минут')
               : st.status === 'failed'
-                ? tr('Попробуй ещё раз или пришли ZIP в бот')
+                ? tr('База фильмов не отвечает. Выбери тот же файл позже, повторов не будет')
                 : tr('Не закрывай этот экран пару минут: так перенос идёт быстрее')}
           </p>
         </section>

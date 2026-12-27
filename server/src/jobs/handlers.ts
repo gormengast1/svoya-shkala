@@ -1,4 +1,4 @@
-import { dropOldFaults } from '../services/faults.ts';
+import { cleanMessage, dropOldFaults } from '../services/faults.ts';
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import type { JobName, Jobs } from './queue.ts';
@@ -37,7 +37,7 @@ async function inParallel<T>(items: readonly T[], n: number, fn: (x: T) => Promi
 }
 
 // Фильмы уже перенесены: из-за недошедшего сообщения переносить заново не нужно.
-const quiet = (e: unknown) => console.warn('Сообщение о переносе не ушло:', e instanceof Error ? e.message : e);
+const quiet = (e: unknown) => console.warn('Сообщение о переносе не ушло:', cleanMessage(e));
 
 export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }: Ctx) {
   const tgIdOf = async (userId: string) => (await db.query.users.findFirst({ where: eq(users.id, userId) }))?.tgId;
@@ -119,7 +119,7 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       // Одна строка с ошибкой не останавливает остальные: она остаётся pending до следующего круга.
       await inParallel(left, IMPORT_PARALLEL, async (row) => {
         if (Date.now() > until) cut = true;
-        else await importRow(row).catch((e) => console.error('[import]', imp.id, row.id, e));
+        else await importRow(row).catch((e) => console.error('[import]', imp.id, row.id, cleanMessage(e)));
       });
       left = await pending();
       if (left.length && (cut || pass + 1 < IMPORT_PASSES)) {
@@ -170,7 +170,7 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       if (Date.now() > until) return;
       await load(x).then(
         () => void done++,
-        (e) => void (failed = { n: failed.n + 1, last: e instanceof Error ? e.message : String(e) }),
+        (e) => void (failed = { n: failed.n + 1, last: cleanMessage(e) }),
       );
     });
     const left = items.length - done;
@@ -260,18 +260,25 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
   jobs.work('account.export', async ({ userId }) => {
     const u = await db.query.users.findFirst({ where: and(eq(users.id, str(userId)), isNull(users.deletedAt)) });
     if (!u) return;
-    const rows = await db.execute<{ kind: string; title: string; author: string | null; year: number | null; watched_on: string | null; rating2: number | null; rewatch: boolean; review: string | null }>(sql`
-      select w.kind, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, e.watched_on, e.rating2, e.rewatch, r.body as review
+    const rows = await db.execute<{ kind: string; title: string; author: string | null; year: number | null; watched_on: string | null; rating2: number | null; rewatch: boolean; liked: boolean; in_cinema: boolean; tags: string[] | null; review: string | null }>(sql`
+      select w.kind, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, e.watched_on, e.rating2, e.rewatch, e.liked, e.in_cinema, e.tags, r.body as review
       from entries e join works w on w.id = e.work_id left join reviews r on r.entry_id = e.id
       where e.user_id = ${u.id} order by e.watched_on nulls first`);
     const q = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-    const csv = ['Name,Year,Watched Date,Rating,Rewatch,Review']
-      .concat(rows.rows.filter((r) => r.kind !== 'book').map((r) => [q(r.title), r.year ?? '', r.watched_on ?? '', r.rating2 == null ? '' : r.rating2 / 2, r.rewatch ? 'Yes' : '', q(r.review)].join(',')))
+    const csv = ['Name,Year,Watched Date,Rating,Rewatch,Tags,Review,Liked,In Cinema']
+      .concat(rows.rows.filter((r) => r.kind !== 'book').map((r) => [q(r.title), r.year ?? '', r.watched_on ?? '', r.rating2 == null ? '' : r.rating2 / 2, r.rewatch ? 'Yes' : '', q(r.tags?.join(', ')), q(r.review), r.liked ? 'Yes' : '', r.in_cinema ? 'Yes' : ''].join(',')))
       .join('\n');
     const { InputFile } = await import('grammy');
     await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(csv, 'utf8'), 'kinokubrik-diary.csv'), {
       caption: T.exportFilms[langOf(u.lang)],
     });
+    const want = await db.execute<{ title: string; year: number | null }>(sql`
+      select w.original_title as title, w.year from user_works u join works w on w.id = u.work_id
+      where u.user_id = ${u.id} and u.status = 'want' and w.kind = 'film' order by u.updated_at desc`);
+    if (want.rows.length) {
+      const list = ['Name,Year'].concat(want.rows.map((r) => `${q(r.title)},${r.year ?? ''}`)).join('\n');
+      await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(list, 'utf8'), 'kinokubrik-watchlist.csv'), { caption: T.exportWant[langOf(u.lang)] });
+    }
     const shelf = await db.execute<{ id: string; title: string; author: string | null; year: number | null; status: string; page: number | null; pages: number | null }>(sql`
       select w.id, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, u.status, u.progress as page, coalesce(u.pages, w.pages) as pages
       from user_works u join works w on w.id = u.work_id where u.user_id = ${u.id} and w.kind = 'book' order by u.updated_at desc`);

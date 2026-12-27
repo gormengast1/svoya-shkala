@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { eq, sql } from 'drizzle-orm';
+import { zipSync } from 'fflate';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { buildApp } from '../src/app.ts';
 import { signInitData } from '../src/auth/initData.ts';
@@ -431,4 +432,77 @@ test('итоги года: подробности догружаются, кар
   on = false;
   assert.equal((await send([0xff, 0xd8, 0xff, 1])).statusCode, 409);
   assert.equal((await app.inject({ method: 'POST', url: '/v1/me/year/picture' })).statusCode, 401);
+});
+
+// Каждое однажды было сломано (аудит 27 декабря)
+test('аудит: поиск, чужая книга, кривые значения, обход счётчика, бомба, средняя', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const jobs = createJobs(db);
+  const mark = Date.now();
+  const tmdb = {
+    searchMovie: async (q: string) => (q.includes('молчит') ? new Promise(() => {}) : [{ id: String(mark % 1e9), title: 'Уже есть' }, { id: '77', title: 'Новый' }]),
+    movie: async () => { throw new Error('TMDB 404 на /movie/1'); },
+  };
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs, tmdb: tmdb as never, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const people = await db.insert(users).values(Array.from({ length: 7 }, (_, i) => ({ tgId: mark * 10 + i, name: `Т${i}` }))).returning();
+  const [a, b] = people;
+  const call = (who: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, payload?: object) =>
+    app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(who, SECRET)}` }, payload });
+
+  // точное название первым, даже когда похожих больше двадцати; из TMDB без повторов
+  const word = `зета${mark}`;
+  await db.insert(works).values(Array.from({ length: 25 }, (_, i) => ({ kind: 'film' as const, originalTitle: `${word} часть ${i}`, popularity: 100 + i })));
+  const [exact] = await db.insert(works).values({ kind: 'film', originalTitle: word.toUpperCase(), popularity: 1, tmdbId: mark % 1e9 }).returning();
+  const found = (await call(a!.id, 'GET', `/search?kind=film&q=${encodeURIComponent(word)}`)).json();
+  assert.equal(found.local[0].id, exact!.id);
+  assert.equal(found.local[1].title, `${word} часть 24`);
+  assert.deepEqual(found.external.map((x: { title: string }) => x.title), ['Новый']);
+  assert.equal((await call(a!.id, 'GET', '/search?kind=film&q=%25%25')).json().local.length, 0); // «%» не значит «всё»
+  await db.insert(works).values({ kind: 'film', originalTitle: `молчит${mark}` });
+  assert.equal((await call(a!.id, 'GET', `/search?kind=film&q=${encodeURIComponent(`молчит${mark}`)}`)).json().local.length, 1);
+
+  // своя книга другому не достаётся, даже если он знает её номер
+  const own = (await call(a!.id, 'POST', '/books/own', { title: 'Личная' })).json().id;
+  assert.equal((await call(b!.id, 'PUT', `/me/want/${own}`)).statusCode, 404);
+  assert.equal((await call(b!.id, 'PUT', '/me/favorites', { ids: [own] })).statusCode, 404);
+  assert.equal((await call(b!.id, 'GET', `/works/${own}/peers`)).statusCode, 404);
+
+  // невозможные значения: понятный отказ, а не сбой сервера
+  const bad: [Parameters<typeof call>[1], string, object?][] = [
+    ['POST', '/entries', { workId: exact!.id, unfinishedAtMin: 99_999 }],
+    ['POST', '/entries', { workId: exact!.id, watchedOn: '2026-02-31' }],
+    ['POST', '/entries', { workId: exact!.id, watchedOn: '2099-01-01' }],
+    ['POST', '/entries', { workId: exact!.id, review: { body: 'a\u0000b' } }],
+    ['GET', '/search?q=%00a'],
+    ['POST', '/works/tmdb/99999999999'],
+  ];
+  for (const [method, path, body] of bad) assert.equal((await call(a!.id, method, path, body)).statusCode, 400, JSON.stringify(body ?? path));
+  assert.equal((await call(a!.id, 'PATCH', '/me/settings', {})).statusCode, 200);
+  assert.equal((await call(a!.id, 'POST', '/works/tmdb/1')).statusCode, 404);
+
+  // среднюю показываем, когда оценили пятеро, а не посмотрели
+  await db.insert(entries).values(people.slice(2).map((p, i) => ({ userId: p.id, workId: exact!.id, rating2: i ? null : 3 })));
+  assert.equal((await call(a!.id, 'GET', `/works/${exact!.id}`)).json().community.average, null);
+
+  // архив, который распаковался бы в сотни мегабайт
+  const zip = zipSync(Object.fromEntries(['diary', 'watched', 'ratings'].map((n) => [`${n}.csv`, new Uint8Array(12e6)])));
+  const form = Buffer.concat([Buffer.from('--x\r\ncontent-disposition: form-data; name="file"; filename="a.zip"\r\n\r\n'), zip, Buffer.from('\r\n--x--\r\n')]);
+  const bomb = await app.inject({ method: 'POST', url: '/v1/imports', headers: { authorization: `Bearer ${issueSession(a!.id, SECRET)}`, 'content-type': 'multipart/form-data; boundary=x' }, payload: form });
+  assert.equal(bomb.json().error, 'too-big');
+
+  // сдавшаяся задача не занимает ключ навсегда
+  const key = `t${mark}`;
+  await jobs.send('catalog.year', { n: 1 }, { singletonKey: key, startAfter: 9999 });
+  await db.update(jobQueue).set({ failedAt: new Date(), attempts: 4 }).where(eq(jobQueue.key, key));
+  await jobs.send('catalog.year', { n: 2 }, { singletonKey: key, startAfter: 9999 });
+  const [job] = await db.delete(jobQueue).where(eq(jobQueue.key, key)).returning();
+  assert.deepEqual([job!.failedAt, job!.attempts, job!.data], [null, 0, { n: 2 }]);
+
+  // счётчик смотрит на маршрут: буква процентами его не обходит
+  let last = 200;
+  for (let i = 0; i < 70 && last === 200; i++) last = (await call(b!.id, 'GET', '/%73earch?kind=book&q=zz')).statusCode;
+  assert.equal(last, 429);
 });

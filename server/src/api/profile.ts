@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { entries, reviews, works } from '../db/schema.ts';
 import { FAVORITES, getFavorites, setFavorites } from '../services/favorites.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
+import { visibleTo } from './books.ts';
 import { shownPoster } from '../services/covers.ts';
 import { shownTitle } from '../services/titles.ts';
 
@@ -42,7 +43,7 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
     const { ids } = z.object({ ids: z.array(z.string().uuid()).max(FAVORITES) }).parse(req.body);
     const unique = [...new Set(ids)];
     if (unique.length) {
-      const known = await db.select({ id: works.id }).from(works).where(inArray(works.id, unique));
+      const known = await db.select({ id: works.id }).from(works).where(and(inArray(works.id, unique), visibleTo(userId)));
       if (known.length !== unique.length) throw new ApiError(404, 'work', 'Не нашли этот фильм');
     }
     await setFavorites(db, userId, unique);

@@ -25,7 +25,7 @@ export async function authRoutes(app: FastifyInstance, { config, db, jobs }: Dep
     try {
       data = validateInitData(initData, config.BOT_TOKEN);
     } catch (e) {
-      if (e instanceof InitDataError) throw new ApiError(401, `init-data-${e.code}`, 'Откройте приложение заново из Telegram');
+      if (e instanceof InitDataError) throw new ApiError(401, `init-data-${e.code}`, 'Открой приложение заново из Telegram');
       throw e;
     }
     const tg = data.user;
@@ -39,7 +39,7 @@ export async function authRoutes(app: FastifyInstance, { config, db, jobs }: Dep
       .values({ tgId: tg.id, name, photoUrl: tg.photo_url ?? null, lang })
       .onConflictDoUpdate({ target: users.tgId, set: { deletedAt: sql`null` } })
       .returning();
-    if (!user) throw new ApiError(500, 'user', 'Не получилось войти, попробуйте ещё раз');
+    if (!user) throw new ApiError(500, 'user', 'Не получилось войти, попробуй ещё раз');
     await markDay(db, user.id).catch((e) => req.log.error(e)); // статистика не должна мешать войти
     // названия, которые не догрузились в прошлый раз; если всё есть, задача кончится одним запросом
     if (user.lang !== 'ru') await jobs.send('catalog.translate', { userId: user.id }, { singletonKey: user.id }).catch((e) => req.log.error(cleanMessage(e)));

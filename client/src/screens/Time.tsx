@@ -49,8 +49,14 @@ export function Time() {
       {!d.data && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={3} />)}
       {d.data && !first && (
         <div className="card">
-          <h2>{tr('Фильм не успеть')}</h2>
-          <p className="note">{d.data.length ? tr('За {0} из этого списка ничего не досмотреть. Прибавь времени на линейке.', span(min)) : tr('Список пока пуст.')}</p>
+          <h2>{d.data.length ? tr('Фильм не успеть') : tr('Список пока пуст')}</h2>
+          <p className="note">
+            {d.data.length
+              ? tr('За {0} из этого списка ничего не досмотреть. Прибавь времени на линейке.', span(min))
+              : from === 'want'
+                ? tr('Добавь фильмы в «Хочу посмотреть», и здесь будет из чего выбрать')
+                : tr('Здесь будут фильмы, которым ты поставил 4 и выше')}
+          </p>
         </div>
       )}
       {first && (

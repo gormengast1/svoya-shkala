@@ -105,7 +105,7 @@ export function App() {
         <div className="stage">
           <ToastHost low={!!top}>
             <FallbackTop />
-            <Layer active={!top}>
+            <Layer active={!top} under={!!sheet}>
               {tab === 'home' && <Home />}
               {tab === 'books' && <Books />}
               {tab === 'diary' && <Diary />}
@@ -113,7 +113,7 @@ export function App() {
               <TabBar tab={tab} />
             </Layer>
             {stack.map((route, i) => (
-              <Layer key={i} active={i === stack.length - 1}>
+              <Layer key={i} active={i === stack.length - 1} under={!!sheet}>
                 <Screen route={route} />
               </Layer>
             ))}
@@ -137,9 +137,10 @@ export function App() {
   );
 }
 
-function Layer({ active, children }: { active: boolean; children: ReactNode }) {
+// under: поверх открыт лист. Экран под ним виден, но нажать и прочесть диктором его нельзя
+function Layer({ active, under, children }: { active: boolean; under: boolean; children: ReactNode }) {
   return (
-    <div className="layer" inert={!active}>
+    <div className={`layer${active ? '' : ' away'}`} inert={!active || under}>
       {children}
     </div>
   );

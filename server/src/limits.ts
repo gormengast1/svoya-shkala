@@ -24,14 +24,16 @@ export function createWindow(now: () => number = Date.now) {
 export function limitRequests(app: FastifyInstance) {
   const allow = createWindow();
   app.addHook('onRequest', async (req) => {
-    if (!req.url.startsWith('/v1/')) return;
+    // адрес маршрута, а не строка запроса: /v1/%73earch ведёт туда же, куда /v1/search
+    const route = req.routeOptions.url ?? '';
+    if (route === '/health' || route.startsWith('/tg/')) return;
     // x-real-ip ставит сам Vercel, подменить его снаружи нельзя
     const ip = String(req.headers['x-real-ip'] ?? req.ip);
     const who = req.userId ?? ip;
-    if (req.url.startsWith('/v1/faults') && !allow(`faults:${who}`, PER_MINUTE.faults)) throw new ApiError(429, 'too-many', 'Слишком много запросов подряд. Подожди минуту');
-    const ok = req.url.startsWith('/v1/auth/')
+    if (route === '/v1/faults' && !allow(`faults:${who}`, PER_MINUTE.faults)) throw new ApiError(429, 'too-many', 'Слишком много запросов подряд. Подожди минуту');
+    const ok = route.startsWith('/v1/auth/')
       ? allow(`login:${ip}`, PER_MINUTE.login)
-      : allow(who, PER_MINUTE.any) && (!/^\/v1\/(search|books|works\/tmdb|imports$|me\/export|me\/year\/picture)/.test(req.url) || allow(`heavy:${who}`, PER_MINUTE.heavy));
+      : allow(who, PER_MINUTE.any) && (!/^\/v1\/(search|books|works\/tmdb|imports$|me\/export|me\/year\/picture)/.test(route) || allow(`heavy:${who}`, PER_MINUTE.heavy));
     if (!ok) throw new ApiError(429, 'too-many', 'Слишком много запросов подряд. Подожди минуту');
   });
 }

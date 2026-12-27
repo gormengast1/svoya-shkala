@@ -4,13 +4,14 @@ import { and, eq, gt } from 'drizzle-orm';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
-import { importRows, imports } from '../db/schema.ts';
-import { parseLetterboxd, pickLetterboxdFiles } from '../import/letterboxd.ts';
+import { importRows, imports, works } from '../db/schema.ts';
+import { isLetterboxdFile, parseLetterboxd, pickLetterboxdFiles } from '../import/letterboxd.ts';
+import { visibleTo } from './books.ts';
 import { parseGoodreads } from '../import/goodreads.ts';
 
 const PER_DAY = 5; // переносов на человека
 const MAX_ROWS = 20_000;
-const MAX_CSV = 20_000_000; // байт после распаковки: архив-бомбу не раскрываем
+const MAX_CSV = 30_000_000; // байт после распаковки, на все файлы вместе: архив-бомбу не раскрываем
 
 // Файл разбираем сразу (это быстро), а сопоставление с каталогом идёт в фоне:
 // человек продолжает пользоваться приложением, по окончании бот пишет итог.
@@ -21,7 +22,7 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     if (recent.some((i) => i.status === 'queued' || i.status === 'running')) throw new ApiError(409, 'busy', 'Прошлый файл ещё переносится. Дождись, пока закончится');
     if (recent.length >= PER_DAY) throw new ApiError(429, 'too-many', 'Сегодня уже было много переносов. Попробуй завтра');
     const file = await req.file();
-    if (!file) throw new ApiError(400, 'file', 'Прикрепите файл экспорта');
+    if (!file) throw new ApiError(400, 'file', 'Прикрепи файл экспорта');
     const buf = await file.toBuffer();
     const name = file.filename.toLowerCase();
 
@@ -30,11 +31,13 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     if (name.endsWith('.zip')) {
       source = 'letterboxd';
       let unpacked: Record<string, Uint8Array>;
+      let size = 0;
       try {
-        unpacked = unzipSync(new Uint8Array(buf), { filter: (f) => f.name.endsWith('.csv') && f.originalSize <= MAX_CSV });
+        unpacked = unzipSync(new Uint8Array(buf), { filter: (f) => isLetterboxdFile(f.name) && (size += f.originalSize) <= MAX_CSV });
       } catch {
         throw new ApiError(400, 'bad-zip', 'Архив не открывается. Скачай экспорт из Letterboxd ещё раз и пришли его как есть');
       }
+      if (size > MAX_CSV) throw new ApiError(400, 'too-big', 'Архив слишком большой. Проверь, что это экспорт Letterboxd');
       const files = pickLetterboxdFiles(Object.fromEntries(Object.entries(unpacked).map(([p, d]) => [p, strFromU8(d)])));
       if (!files['diary.csv'] && !files['watched.csv']) {
         throw new ApiError(400, 'not-letterboxd', 'Это не похоже на экспорт Letterboxd: нет diary.csv и watched.csv');
@@ -81,6 +84,8 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     const { workId } = z.object({ workId: z.string().uuid() }).parse(req.body);
     const imp = await db.query.imports.findFirst({ where: and(eq(imports.id, p.id), eq(imports.userId, userId)) });
     if (!imp) throw new ApiError(404, 'import', 'Импорт не найден');
+    const work = await db.query.works.findFirst({ where: and(eq(works.id, workId), visibleTo(userId)) });
+    if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
     await db.update(importRows).set({ workId, status: 'fixed', confidence: 1 }).where(and(eq(importRows.id, p.rowId), eq(importRows.importId, p.id)));
     await jobs.send('import.apply-row', { rowId: p.rowId });
     return { ok: true };

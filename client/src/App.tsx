@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type Me } from './api/index.ts';
 import { FallbackBottom, FallbackTop, useChrome } from './chrome.tsx';
-import { NavCtx, routeFromStart, useNav, type Nav, type Route, type Tab } from './nav.tsx';
+import { MeCtx, NavCtx, routeFromStart, useNav, type Nav, type Route, type Tab } from './nav.tsx';
 import { setScreen } from './report.ts';
 import { boot, inTelegram, startParam } from './tg.ts';
 import { applyTheme } from './theme.ts';
@@ -24,6 +24,7 @@ import { YearPicture } from './screens/YearPicture.tsx';
 import { Books } from './screens/Books.tsx';
 import { Book } from './screens/Book.tsx';
 import { Library } from './screens/Library.tsx';
+import { Reader } from './screens/Reader.tsx';
 import { OwnBook } from './screens/OwnBook.tsx';
 import { PageSheet } from './screens/PageSheet.tsx';
 import { Time } from './screens/Time.tsx';
@@ -99,6 +100,7 @@ export function App() {
 
   const top = stack[stack.length - 1];
   return (
+    <MeCtx.Provider value={me}>
     <NavCtx.Provider value={nav}>
       <div className={`app${!inTelegram && (top || sheet) ? ' has-fb-back' : ''}`}>
         {/* «Сцена»: экраны, лист и тост. Свои нижние кнопки (вне Telegram) — под ней, лист их не закрывает */}
@@ -134,6 +136,7 @@ export function App() {
         <FallbackBottom />
       </div>
     </NavCtx.Provider>
+    </MeCtx.Provider>
   );
 }
 
@@ -152,6 +155,8 @@ function Screen({ route }: { route: Route }) {
       return <Film id={route.id} />;
     case 'book':
       return <Book id={route.id} />;
+    case 'reader':
+      return <Reader id={route.id} file={route.file} />;
     case 'library':
       return <Library shelf={route.shelf} />;
     case 'own':

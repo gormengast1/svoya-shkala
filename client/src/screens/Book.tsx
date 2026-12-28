@@ -19,6 +19,7 @@ import { BookSheet } from './BookSheet.tsx';
 import { FilmSkeleton } from './Film.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
 import { SHELVES } from './Library.tsx';
+import { OpenBook } from '../reader/OpenBook.tsx';
 import { useRating } from './useRating.ts';
 import { titleLang, tr } from '../i18n.ts';
 
@@ -76,6 +77,8 @@ export function Book({ id }: { id: string }) {
           </div>
           <button className="ib edge" aria-label={tr('Ещё')} aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
         </header>
+
+        <OpenBook id={id} />
 
         {(reading || r.status === 'paused' || r.status === 'dropped') && (
           <section className="card" aria-label={tr('Сколько прочитано')}>

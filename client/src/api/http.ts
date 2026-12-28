@@ -1,4 +1,4 @@
-import { ApiError, type Api, type EntryResult, type WorkLite } from './types.ts';
+import { ApiError, type Api, type EntryResult, type Me, type WorkLite } from './types.ts';
 import { createOutbox, isPassing } from './outbox.ts';
 import { today } from '../format.ts';
 import { report } from '../report.ts';
@@ -43,7 +43,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
   }
 
   async function enter() {
-    const r = await request<{ token: string; user: { id: string; name: string; lang: string }; startParam: string | null }>(
+    const r = await request<{ token: string; user: Me; startParam: string | null }>(
       'POST',
       '/auth/telegram',
       { initData: tg?.initData ?? '' },

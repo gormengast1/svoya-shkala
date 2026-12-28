@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { api, type Shelf, type WorkCard } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { useNav } from '../nav.tsx';
+import { MeCtx, useNav } from '../nav.tsx';
 import { shrink } from '../photo.ts';
+import { dropFile, hasFile } from '../reader/storage.ts';
 import { bump } from '../store.ts';
 import { haptic } from '../tg.ts';
 import type { IconName } from '../icons-data.ts';
@@ -18,6 +19,12 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
   const [busy, setBusy] = useState(false);
   useChrome({ back: onClose });
   const r = c.reading!;
+  const me = useContext(MeCtx);
+  const uid = me?.reader ? me.id : null;
+  const [stored, setStored] = useState(false);
+  useEffect(() => {
+    if (uid) hasFile(uid, id).then(setStored, () => {});
+  }, [uid, id]);
 
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -69,6 +76,7 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
             />
           </label>
           {r.ownCover && item('rewatch', tr('Вернуть прежнюю обложку'), () => void act(() => api.dropCover(id), tr('Вернули прежнюю обложку')))}
+          {stored && item('close', tr('Убрать файл из телефона'), () => void act(() => dropFile(uid!, id), tr('Файл убран, место осталось')))}
           {open && item('trash', tr('Убрать из библиотеки'), () => void act(() => api.removeBook(id), tr('Убрали из библиотеки')))}
         </div>
       </section>

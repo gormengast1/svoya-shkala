@@ -13,6 +13,7 @@ export interface Me {
   id: string;
   name: string;
   lang: string;
+  reader?: boolean; // читалка включена для этого человека, решает сервер
 }
 
 export interface DiaryItem {

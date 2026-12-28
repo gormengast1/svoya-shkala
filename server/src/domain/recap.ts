@@ -64,6 +64,7 @@ interface Edge { id: string; n: number }
 
 const KNOWN = 20; // с меньшим прошлым «впервые» и «обычно» ничего не значат
 const VOTES = 50; // средняя по нескольким голосам случайна
+const RARE = 10; // меньше голосов — это пустая карточка в TMDB, а не редкость
 const DAY = 86_400_000;
 
 const round = (n: number, k = 100) => Math.round(n * k) / k;
@@ -165,7 +166,7 @@ export function buildRecap(year: number, rows: readonly RecapEntry[], today: str
     .filter((f) => f.rating != null && f.vote && (f.votes ?? 0) >= VOTES)
     .map((f) => ({ id: f.workId, mine: f.rating!, all: round(f.vote! / 2, 10) }))
     .sort((a, b) => b.mine - b.all - (a.mine - a.all));
-  const rare = films.filter((f) => f.votes != null).sort((a, b) => a.votes! - b.votes!)[0];
+  const rare = films.filter((f) => (f.votes ?? 0) >= RARE).sort((a, b) => a.votes! - b.votes!)[0];
 
   const edge = (of: (f: RecapEntry) => number | null, sign: 1 | -1): Edge | null => {
     const f = films.filter((x) => of(x)).sort((a, b) => sign * (of(a)! - of(b)!))[0];

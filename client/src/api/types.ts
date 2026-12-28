@@ -127,7 +127,7 @@ export interface MyReview extends MyFilm {
 export interface MyProfile {
   favorites: WorkLite[];
   counts: { films: number; books: number; diary: number; liked: number; reviews: number; want: number };
-  years: { year: number; n: number; books: number }[]; // записи дневника по годам: фильмы и книги, новые сверху
+  years: { year: number; n: number; books: number }[]; // по годам, новые сверху: разные фильмы (как в итогах) и прочитанные книги
 }
 
 export interface HistoryItem {
@@ -155,6 +155,8 @@ export interface WorkCard {
     countries: string[] | null;
     directors: string[] | null;
     tmdbId: number | null;
+    vote?: number | null; // средняя в TMDB, 0…10
+    votes?: number | null;
   };
   title: string;
   overview: string | null;

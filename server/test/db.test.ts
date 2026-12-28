@@ -420,6 +420,19 @@ test('итоги года: подробности догружаются, кар
   assert.deepEqual(r.above, [{ id: films[0]!.id, mine: 4.5, all: 3.7 }]);
   assert.deepEqual(r.past, { films: 1, whole: false });
 
+  // профиль и итоги называют одно число: повтор, недосмотренный, фильм без даты и книга его не меняют
+  const [book] = await db.insert(works).values({ kind: 'book', originalTitle: 'Книга' }).returning();
+  await db.insert(entries).values([
+    { userId: u!.id, workId: films[0]!.id, watchedOn: '2026-12-31', rewatch: true },
+    { userId: u!.id, workId: films[2]!.id, watchedOn: null },
+    { userId: u!.id, workId: book!.id, watchedOn: '2026-05-05' },
+  ]);
+  const years = (await app.inject({ url: '/v1/me/profile', headers })).json().years as { year: number; n: number }[];
+  for (const year of [2025, 2026]) {
+    const recap = (await app.inject({ url: `/v1/me/year?year=${year}&today=2027-01-01`, headers })).json();
+    assert.equal(years.find((y) => y.year === year)!.n, recap.films, `${year}`);
+  }
+
   const send = (bytes: number[]) => {
     const body = new FormData();
     body.append('file', new Blob([Buffer.from(bytes)], { type: 'image/jpeg' }), 'y.jpg');

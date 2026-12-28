@@ -247,7 +247,7 @@ export function createDemoApi(): Api {
       const last = mine.find((e) => e.rating != null);
       const p = last && ready ? percentile(c, last.rating!) : null;
       const card: WorkCard = {
-        work: { id, originalTitle: f.original, year: f.year, runtimeMin: f.runtime, posterPath: f.poster ?? null, genres: f.genres, countries: f.countries, directors: by, tmdbId: null },
+        work: { id, originalTitle: f.original, year: f.year, runtimeMin: f.runtime, posterPath: f.poster ?? null, genres: f.genres, countries: f.countries, directors: by, tmdbId: null, vote: f.vote ?? null, votes: f.votes ?? null },
         title: f.title,
         overview: f.overview || null,
         want: st.want.includes(id),
@@ -332,8 +332,8 @@ export function createDemoApi(): Api {
         },
         years: [...st.entries.reduce((m, e) => {
           const y = Number(e.watchedOn.slice(0, 4));
-          return y ? m.set(y, (m.get(y) ?? 0) + 1) : m;
-        }, new Map<number, number>())].map(([year, n]) => ({ year, n, books: 0 })).sort((a, b) => b.year - a.year),
+          return y ? m.set(y, (m.get(y) ?? new Set()).add(e.workId)) : m;
+        }, new Map<number, Set<string>>())].map(([year, ids]) => ({ year, n: ids.size, books: 0 })).sort((a, b) => b.year - a.year),
       }),
     setFavorites(ids) {
       st.favorites = ids;

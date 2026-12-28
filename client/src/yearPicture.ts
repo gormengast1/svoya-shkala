@@ -2,9 +2,14 @@ import type { Recap } from './api/index.ts';
 import { films, monthShort, num, plural, today } from './format.ts';
 import { tr } from './i18n.ts';
 import { posterUrl } from './ui/Poster.tsx';
-import { dayMap } from './ui/YearSheet.tsx';
 
-// Картинка года для истории: тот же лист, 1080×1920. Сверху и снизу место, где Telegram
+const dayMap = (log: Recap['log']) => {
+  const m = new Map<string, Recap['log']>();
+  for (const e of log) m.set(e.date, [...(m.get(e.date) ?? []), e]);
+  return m;
+};
+
+// Картинка года для истории, 1080×1920: строка — месяц, полоска — постер в день просмотра. Сверху и снизу место, где Telegram
 // и Instagram кладут свои кнопки. Фон всегда тёмный: на нём постеры ярче.
 const W = 1080;
 const H = 1920;

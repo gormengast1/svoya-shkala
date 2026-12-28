@@ -32,8 +32,9 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
              (select count(*)::int from user_works u join works k on k.id = u.work_id where u.user_id = ${userId} and u.status = 'want' and k.kind = 'film') as want
       from entries e join works w on w.id = e.work_id left join reviews r on r.entry_id = e.id
       where e.user_id = ${userId}`);
+    // Фильмы года считаем как в итогах (domain/recap.ts): каждый один раз, недосмотренные не в счёт
     const years = await db.execute<{ year: number; n: number; books: number }>(sql`
-      select extract(year from e.watched_on)::int as year, count(*) filter (where w.kind <> 'book')::int as n, count(*) filter (where w.kind = 'book')::int as books
+      select extract(year from e.watched_on)::int as year, count(distinct e.work_id) filter (where w.kind = 'film' and e.unfinished_at_min is null)::int as n, count(*) filter (where w.kind = 'book')::int as books
       from entries e join works w on w.id = e.work_id where e.user_id = ${userId} and e.watched_on is not null group by 1 order by 1 desc`);
     return { favorites: await getFavorites(db, userId, req.lang), counts: r.rows[0]!, years: years.rows };
   });

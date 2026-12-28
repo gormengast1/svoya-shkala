@@ -154,7 +154,8 @@ b, .m { font-weight: 500; }
 .tile { width: 108px; flex: none; text-align: left; scroll-snap-align: start; transition: transform 0.12s ease-out; display: flex; flex-direction: column; gap: 4px; }
 .tile:active { transform: scale(0.97); }
 .tile .poster { margin-bottom: 4px; }
-.tile b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; hyphens: auto; overflow-wrap: anywhere; }
+.tile > b { min-height: 2.5rem; } /* две строки всегда: звёзды в ряду стоят на одной линии */
+.tile b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; hyphens: auto; overflow-wrap: anywhere; }
 .tile:disabled { opacity: 0.5; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; align-items: start; }
 .grid .tile { width: auto; }
@@ -166,7 +167,7 @@ b, .m { font-weight: 500; }
 .chip > span { display: flex; align-items: center; gap: 6px; height: 36px; border: 1px solid var(--line); border-radius: 18px; padding: 0 16px; font-weight: 500; color: var(--ink2); white-space: nowrap; transition: background 0.12s; }
 .chip[aria-pressed='true'] > span, .chip.on > span { background: var(--soft); border-color: transparent; color: var(--ink); }
 .chip:active > span { background: var(--soft); }
-.chip input, .chip select, .ib input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.chip input, .ib input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .chip:focus-within > span, .ib:focus-within { outline: 2px solid var(--line2); outline-offset: 2px; }
 
 .seg { display: flex; background: var(--soft); border-radius: 12px; padding: 4px; }
@@ -204,9 +205,6 @@ b, .m { font-weight: 500; }
 .rate-in svg { display: block; flex: 1; min-width: 0; height: 48px; padding: 8px 6px; }
 /* высота подписи постоянная: иначе экран подпрыгнет под пальцем и нажмётся соседняя строка */
 .rate-note { height: 2.5rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.mini { display: flex; align-items: flex-end; gap: 4px; height: 40px; }
-.mini i { flex: 1; border-radius: 4px; background: var(--track); min-height: 4px; }
-.mini i[data-on] { background: var(--accent); }
 
 /* Столбики */
 .bars { display: flex; gap: 4px; align-items: stretch; height: 9.5rem; }
@@ -243,24 +241,23 @@ b, .m { font-weight: 500; }
 .cal button.c { background: var(--soft); color: var(--ink); }
 .cal .c img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cal button.im { color: #fff; }
-.cal .im::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0009, #0006 20px, #0000 32px); }
+/* цифра читается и на белой обложке: под ней затемнение не слабее 0,73 */
+.cal .im::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#000b 22px, #0000 44px); }
 .cal .c b { position: relative; z-index: 1; }
 .cal .c[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal .now { box-shadow: inset 0 0 0 1px var(--accent); color: var(--ink); }
 
-/* Итоги года: лист, где полоска — постер в день просмотра */
-.yr { --h: 40px; --g: 4px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; }
-.yr-l, .yr-n { display: grid; grid-auto-rows: calc(var(--h) + var(--g)); font-size: 0.75rem; line-height: var(--h); color: var(--ink2); font-variant-numeric: tabular-nums; }
-.yr-n { text-align: right; min-width: 16px; }
-.yr-f { position: relative; height: calc((var(--h) + var(--g)) * 12); touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; }
-.yr-f u { display: block; height: var(--h); margin-bottom: var(--g); background: var(--dis); }
-.yr-f b { position: absolute; top: calc((var(--h) + var(--g)) * var(--m)); width: calc(100% / 31 - 1px); height: var(--h); display: flex; flex-direction: column; gap: 1px; }
-.yr-f b i { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--line2); transition: opacity 0.2s; }
-.yr-f img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.yr-f[data-dim] i:not([data-on]) { opacity: 0.12; }
-.yr-f [data-day] { z-index: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
-.yr-f s { position: absolute; top: calc((var(--h) + var(--g)) * var(--m)); height: var(--h); box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }
-/* под листом: высота одна, что бы ни показывали, иначе лист прыгает под пальцем */
+/* Итоги года: 12 полос по месяцам */
+.mo { display: flex; flex-direction: column; }
+.mo-r { display: grid; grid-template-columns: 32px minmax(0, 1fr) 24px; gap: 8px; align-items: center; width: 100%; height: 32px; font-size: 0.75rem; line-height: 1rem; color: var(--ink2); font-variant-numeric: tabular-nums; } /* 12 строк видны разом, поэтому ниже 44 */
+.mo-r > :last-child { text-align: right; color: var(--ink); font-weight: 500; }
+.mo-b { height: 16px; display: flex; }
+.mo-b i { background: var(--track); border-radius: 4px; overflow: hidden; }
+.mo-b u { display: block; height: 100%; background: var(--accent); }
+.mo-r[aria-expanded='true'] { color: var(--ink); font-weight: 500; }
+.mo-r:active { opacity: 0.6; }
+.mo-f { padding-top: 4px; padding-bottom: 12px; }
+.mo-f .tile { width: 64px; }
 .yr-c { min-height: 60px; }
 .yr-c .yr-r { min-height: 60px; padding: 0; }
 .yr-sum { display: flex; align-items: baseline; gap: 12px; }
@@ -352,7 +349,6 @@ button.yr-r:active, .yr-s:active, .yr-e button:active { opacity: 0.6; }
   :root { --pad: 16px; }
   h1 { font-size: 1.75rem; line-height: 2.25rem; }
   .t56 { font-size: 3rem; }
-  .yr { gap: 0 4px; }
   .yr-e { grid-template-columns: minmax(0, 1fr); }
   .tabbar { padding-left: 4px; padding-right: 4px; }
   .chip > span { padding: 0 12px; }

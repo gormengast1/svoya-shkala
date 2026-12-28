@@ -71,10 +71,11 @@ export const films = (n: number) => `${num(n)} ${plural(n, 'фильм', 'фил
 export const books = (n: number) => `${num(n)} ${plural(n, 'книга', 'книги', 'книг')}`;
 export const pages = (n: number) => `${num(n)} ${plural(n, 'страница', 'страницы', 'страниц')}`;
 export const and = (xs: (string | false)[]) => xs.filter(Boolean).join(tr(' и '));
-// «3 фильма и 1 книга»: в дневнике они вместе
-export function counted(list: { kind?: string }[]): string {
-  const b = list.filter((x) => x.kind === 'book').length;
-  return and([list.length - b > 0 && films(list.length - b), b > 0 && books(b)]);
+// «3 фильма и 1 книга»: в дневнике они вместе. Повтор второй раз не считаем, как в итогах
+export function counted(list: { kind?: string; workId: string }[]): string {
+  const b = new Set(list.filter((x) => x.kind === 'book').map((x) => x.workId)).size;
+  const f = new Set(list.filter((x) => x.kind !== 'book').map((x) => x.workId)).size;
+  return and([f > 0 && films(f), b > 0 && books(b)]);
 }
 
 // «2 ч», «45 мин», «1 ч 40 мин»

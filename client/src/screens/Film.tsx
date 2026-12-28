@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, type WorkCard } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { country, endAt, plural, rating as fmt, runtime } from '../format.ts';
+import { country, endAt, num, plural, rating as fmt, runtime } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { haptic } from '../tg.ts';
@@ -38,6 +38,9 @@ export function Film({ id }: { id: string }) {
   const seen = history.length > 0 || value != null;
   const facts = [w.year, runtime(w.runtimeMin), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
 
+  // по нескольким голосам средняя случайна; у TMDB шкала до 10, у нас до 5
+  const others = w.vote && (w.votes ?? 0) >= 10 ? tr('Средняя в TMDB {0} из 5, оценок: {1}', fmt(Math.round(w.vote * 5) / 10), num(w.votes!)) : undefined;
+
   const like = () => toggleLike(c, history, patch, () => quiet(() => mark(id, c, value, true), tr('Нравится')));
 
   async function quiet(fn: () => Promise<unknown>, done: string) {
@@ -72,7 +75,7 @@ export function Film({ id }: { id: string }) {
           <button className="ib edge" aria-label={tr('Ещё')} aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
         </header>
 
-        <RatingCard value={value} onChange={set} counts={c.my.scale} peers={peers.data} liked={c.my.liked} onLike={() => void like()} empty={seen ? tr('Смотрел, без оценки') : undefined} />
+        <RatingCard value={value} onChange={set} counts={c.my.scale} peers={peers.data} liked={c.my.liked} onLike={() => void like()} empty={seen ? tr('Смотрел, без оценки') : undefined} others={others} />
 
         <div className="btns">
           <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? tr('Записать ещё раз') : tr('Записать просмотр')}</button>

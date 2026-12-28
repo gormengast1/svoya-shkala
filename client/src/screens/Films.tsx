@@ -4,7 +4,7 @@ import { useChrome } from '../chrome.tsx';
 import { films, rating as fmt } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { FilmTile } from '../ui/Grid.tsx';
-import { Icon } from '../ui/Icon.tsx';
+import { Pick } from '../ui/Pick.tsx';
 import { Empty, ErrorBox, GridSkeleton } from '../ui/States.tsx';
 import { usePages } from '../ui/usePages.tsx';
 import { tr } from '../i18n.ts';
@@ -19,19 +19,20 @@ export function Films({ rating: from, liked, again }: { rating?: number; liked?:
   const [sort, setSort] = useState<FilmSort>(again ? 'views' : 'recent');
   const [rating, setRating] = useState(from);
   const d = usePages((offset) => api.films({ sort, rating, liked, again }, offset), [sort, rating, liked, again]);
+  const fives = from === 5; // название уже говорит об оценке, выбирать её здесь нечего
   const sorts = Object.entries(again ? { views: tr('Чаще всего'), ...SORTS } : SORTS);
 
   return (
     <main className="screen">
-      <h1>{liked ? tr('Нравится') : again ? tr('Пересматриваю') : from === 5 && rating === 5 ? tr('Мои пятёрки') : tr('Посмотрел')}</h1>
+      <h1>{liked ? tr('Нравится') : again ? tr('Пересматриваю') : fives ? tr('Мои пятёрки') : tr('Посмотрел')}</h1>
       <div className="chips">
         <Pick label={tr('Порядок')} value={sort} onChange={(v) => setSort(v as FilmSort)} options={sorts} />
-        <Pick
+        {!fives && <Pick
           label={tr('Оценка')}
           value={rating == null ? '' : String(rating)}
           onChange={(v) => setRating(v ? Number(v) : undefined)}
           options={[['', tr('Любая оценка')], ...STEPS.map((r): [string, string] => [String(r), tr('Оценка {0}', fmt(r))])]}
-        />
+        />}
       </div>
       {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <GridSkeleton />)}
       {d.items?.length === 0 && <Empty title={tr('Таких фильмов нет')} />}
@@ -43,19 +44,5 @@ export function Films({ rating: from, liked, again }: { rating?: number; liked?:
         </>
       )}
     </main>
-  );
-}
-
-function Pick({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
-  return (
-    <span className="chip">
-      <span>
-        {options.find(([v]) => v === value)?.[1]}
-        <span style={{ transform: 'rotate(90deg)' }}><Icon name="chevron" size={16} /></span>
-      </span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-      </select>
-    </span>
   );
 }

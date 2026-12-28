@@ -74,11 +74,16 @@ test('итоги: я и остальные, темы и настроения', (
   ], END);
   assert.deepEqual(r.above, [{ id: 'a', mine: 5, all: 3 }]);
   assert.deepEqual(r.below, [{ id: 'b', mine: 2, all: 4 }]);
-  assert.deepEqual(r.rare, { id: 'c', votes: 3 });
+  assert.deepEqual(r.rare, { id: 'b', votes: 90 }); // у «c» три голоса: это не редкость, а пустая карточка
   assert.deepEqual(r.themes, [{ name: 'Одиночество', ids: ['a', 'b', 'c'] }]);
   assert.deepEqual(r.moods, [{ name: 'грустное', ids: ['a', 'b', 'c'] }]);
   assert.equal(r.waiting, 1);
   assert.deepEqual([themesOf(['xyz']), moodsOf([])], [[], []]);
+});
+
+test('итоги: без голосов в TMDB самого редкого нет', () => {
+  assert.equal(buildRecap(2026, [e({ votes: 0 }), e({ workId: 'b', votes: 9 }), e({ workId: 'c' })], END).rare, null);
+  assert.deepEqual(buildRecap(2026, [e({ votes: 0 }), e({ workId: 'b', votes: 10 })], END).rare, { id: 'b', votes: 10 });
 });
 
 test('итоги: пустой год', () => {

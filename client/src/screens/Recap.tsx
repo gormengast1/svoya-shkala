@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type Recap as Data } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { country, dec, films, fullDate, genre, longDate, num, plural, rating as fmt, runtime, WEEK_FULL } from '../format.ts';
+import { country, dec, films, genre, longDate, num, plural, rating as fmt, runtime, WEEK_FULL } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
 import { Chip } from '../ui/Bits.tsx';
 import { Grid, Rail } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
-import { Marks } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
-import { dayMap, YearSheet, type Focus } from '../ui/YearSheet.tsx';
+import { Months } from '../ui/Months.tsx';
 import { titleLang, tr } from '../i18n.ts';
 
 const views = (n: number) => `${num(n)} ${plural(n, 'просмотр', 'просмотра', 'просмотров')}`;
@@ -90,7 +89,7 @@ function Year({ r }: { r: Data }) {
         {past && <p className="note">{past}</p>}
       </div>
 
-      <Sheet r={r} show={show} film={film} />
+      <Sheet r={r} show={show} />
       <button className="btn" onClick={() => nav.push({ name: 'yearPicture', recap: r })}>{tr('Картинка года')}</button>
 
       {r.best.length > 0 && <Part title={tr('Лучшее за год')} all={r.best.length > 3 ? () => show(tr('Лучшее за год'), r.best) : undefined}><Rail items={tiles(r.best)} /></Part>}
@@ -180,9 +179,10 @@ function Year({ r }: { r: Data }) {
   );
 }
 
-// Лист и то, чем его можно спросить
-function Sheet({ r, show, film }: { r: Data; show: (title: string, ids: string[]) => void; film: (id: string) => void }) {
-  const [day, setDay] = useState<string | null>(null);
+interface Lens { id: string; name: string; say: string; on: (e: Data['log'][number]) => boolean }
+
+// Просмотры по месяцам и то, чем график можно спросить
+function Sheet({ r, show }: { r: Data; show: (title: string, ids: string[]) => void }) {
   const [lens, setLens] = useState<string | null>(null);
   const top = Math.max(...r.byWeekday);
   const week = r.byWeekday.indexOf(top);
@@ -192,43 +192,27 @@ function Sheet({ r, show, film }: { r: Data; show: (title: string, ids: string[]
     { id: 'again', name: tr('Повторы'), say: tr('Смотрел не в первый раз'), on: (e) => e.again },
     { id: 'cinema', name: tr('В зале'), say: tr('Смотрел в кинотеатре'), on: (e) => e.cinema },
     r.log.length >= 10 && top > r.log.length / 5 && { id: 'week', name: upper(WEEK_FULL[week]!), say: tr('Твой день недели'), on: (e) => (new Date(`${e.date}T12:00`).getDay() + 6) % 7 === week },
-    r.streak && { id: 'streak', name: tr('Подряд'), say: tr('С {0} по {1} ни дня без кино, {2}', longDate(r.streak.from), longDate(r.streak.to), days(r.streak.days)), on: inside(r.streak), span: r.streak },
-    r.gap && r.gap.days >= 5 && { id: 'gap', name: tr('Перерыв'), say: tr('С {0} по {1} ничего, {2}', longDate(r.gap.from), longDate(r.gap.to), days(r.gap.days)), on: () => false, span: r.gap },
+    r.streak && { id: 'streak', name: tr('Подряд'), say: tr('С {0} по {1} ни дня без кино, {2}', longDate(r.streak.from), longDate(r.streak.to), days(r.streak.days)), on: inside(r.streak) },
+    r.gap && r.gap.days >= 5 && { id: 'gap', name: tr('Перерыв'), say: tr('С {0} по {1} ничего, {2}', longDate(r.gap.from), longDate(r.gap.to), days(r.gap.days)), on: () => false },
     r.busiest && r.busiest.n > 2 && { id: 'busy', name: tr('Самый полный день'), say: longDate(r.busiest.date), on: (e) => e.date === r.busiest!.date },
     r.log.length >= 100 && { id: 'hundred', name: tr('Сотый'), say: `${longDate(r.log[99]!.date)}: ${r.works[r.log[99]!.id]!.title}`, on: (e) => e === r.log[99] },
-  ] satisfies (false | null | (Focus & { id: string; name: string; say: string }))[];
-  const lenses = (all as (false | null | (Focus & { id: string; name: string; say: string }))[]).flatMap((l) => (l && (l.id === 'gap' || r.log.some(l.on)) ? [l] : []));
+  ] satisfies (false | null | Lens)[];
+  const lenses = (all as (false | null | Lens)[]).flatMap((l) => (l && (l.id === 'gap' || r.log.some(l.on)) ? [l] : []));
   const focus = lenses.find((l) => l.id === lens) ?? null;
   const hit = focus ? r.log.filter(focus.on) : [];
-  const seen = day ? dayMap(r.log).get(day)! : [];
 
   return (
     <div className="col" style={{ gap: 12 }}>
-      <YearSheet r={r} day={day} focus={focus} onDay={(d) => (setLens(null), setDay(d))} />
-      <div className="yr-c" aria-live="polite">
-        {seen.length === 1 ? (
-          <button className="yr-r" onClick={() => film(seen[0]!.id)}>
-            <Poster title={r.works[seen[0]!.id]!.title} path={r.works[seen[0]!.id]!.poster} w={40} />
-            <span className="grow col"><span className="note">{fullDate(day!)}</span><b className="t16 ell" lang={titleLang}>{r.works[seen[0]!.id]!.title}</b></span>
-            <Marks rating={seen[0]!.rating} liked={seen[0]!.liked} />
-          </button>
-        ) : seen.length > 1 ? (
-          <div className="yr-r">
-            <span className="grow col"><span className="note">{fullDate(day!)}</span><b className="t16">{views(seen.length)}</b></span>
-            {seen.slice(0, 4).map((e, i) => <button key={i} aria-label={r.works[e.id]!.title} onClick={() => film(e.id)}><Poster title={r.works[e.id]!.title} path={r.works[e.id]!.poster} w={40} /></button>)}
-          </div>
-        ) : focus ? (
-          <div className="yr-r">
-            <span className="grow col">{hit.length > 0 && <b className="t16">{views(hit.length)}</b>}<span className="note">{focus.say}</span></span>
-            {hit.length > 0 && <button className="lk" onClick={() => show(focus.name, hit.map((e) => e.id))}>{tr('Открыть')}</button>}
-          </div>
-        ) : (
-          <p className="yr-r note">{tr('Каждая полоска: постер фильма в тот день, когда ты его смотрел. Проведи по листу пальцем')}</p>
-        )}
+      <Months r={r} on={hit.length ? focus!.on : null} />
+      <div className="chips" role="group" aria-label={tr('Показать на графике')} style={{ margin: '-4px calc(-1 * var(--pad))' }}>
+        {lenses.map((l) => <Chip key={l.id} on={l.id === lens} onClick={() => setLens(l.id === lens ? null : l.id)}>{l.name}</Chip>)}
       </div>
-      <div className="chips" role="group" aria-label={tr('Показать на листе')} style={{ margin: '-4px calc(-1 * var(--pad))' }}>
-        {lenses.map((l) => <Chip key={l.id} on={l.id === lens} onClick={() => (setDay(null), setLens(l.id === lens ? null : l.id))}>{l.name}</Chip>)}
-      </div>
+      {focus && (
+        <div className="yr-c yr-r" aria-live="polite">
+          <span className="grow col">{hit.length > 0 && <b className="t16">{views(hit.length)}</b>}<span className="note">{focus.say}</span></span>
+          {hit.length > 0 && <button className="lk" onClick={() => show(focus.name, hit.map((e) => e.id))}>{tr('Открыть')}</button>}
+        </div>
+      )}
     </div>
   );
 }

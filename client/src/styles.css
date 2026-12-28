@@ -395,6 +395,25 @@ img.avatar { object-fit: cover; background: var(--dis); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
+/* Киноквиз */
+.dots { display: flex; gap: 8px; }
+.dots i { flex: 1; height: 4px; border-radius: 4px; background: var(--line); }
+.dots .now { background: var(--line2); }
+.dots .hit { background: var(--accent); }
+.dots .miss { background: none; box-shadow: inset 0 0 0 1px var(--line2); }
+.still { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 12px; background: var(--soft); }
+.opts { display: flex; flex-direction: column; gap: 8px; }
+.opts button { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 1rem; line-height: 1.5rem; transition: background 0.12s; }
+.opts button:active:not(:disabled) { background: var(--dis); }
+.opts .hit { background: var(--accent); color: var(--on); border-color: var(--accent); }
+.opts .hit .note { color: inherit; }
+.opts .miss { border-color: var(--line2); }
+.opts .miss > span:not(.poster) { text-decoration: line-through; }
+.opts .rest { opacity: 0.5; }
+.opts.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.opts.duo button { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+.opts.duo .poster { width: 100%; }
+
 /* Читалка */
 .reader { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: var(--safe-b); }
 .reader .page { flex: 1; min-height: 0; overflow: hidden; }

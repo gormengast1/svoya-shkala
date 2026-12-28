@@ -25,6 +25,11 @@ export const BOT_TEXTS = {
     uz: (name: string) => `${name} siz bilan tanlayapti. Oching: umumiy filmlar tayyor`,
     en: (name: string) => `${name} is picking with you. Open to see the films you share`,
   },
+  quiz: {
+    ru: 'Киноквиз дня: пять вопросов, у всех одинаковые',
+    uz: 'Kun kinoviktorinasi: besh savol, hammaga bir xil',
+    en: 'Film quiz of the day: five questions, the same for everyone',
+  },
   list: {
     ru: 'Открой список: увидишь, что из него уже смотрел',
     uz: 'Roʻyxatni oching: undan nimalarni koʻrganingizni bilasiz',

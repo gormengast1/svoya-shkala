@@ -26,6 +26,7 @@ export interface Stats {
   entries: number;
   entriesWeek: number;
   imported: number;
+  quizToday: number;
   faults: number;
   faultPeople: number;
   days: { day: string; n: number }[];
@@ -43,6 +44,7 @@ export async function getStats(db: Db): Promise<Stats> {
       (select count(*) from entries where source <> 'import')::int as entries,
       (select count(*) from entries where source <> 'import' and created_at > now() - interval '7 days')::int as "entriesWeek",
       (select count(distinct user_id) from imports where status = 'done')::int as imported,
+      (select count(*) from quiz_picks where day = ${TODAY} and done)::int as "quizToday",
       (select count(*) from faults where last_at > now() - interval '7 days')::int as faults,
       (select count(distinct p.user_id) from fault_people p join faults f on f.id = p.fault_id where f.last_at > now() - interval '7 days')::int as "faultPeople"`);
   const days = await db.execute<{ day: string; n: number }>(sql`
@@ -61,6 +63,7 @@ export const statsText = (s: Stats) =>
     '',
     `Записали сами: ${s.entries}, за неделю ${s.entriesWeek}`,
     `Перенесли Letterboxd: ${s.imported}`,
+    `Прошли киноквиз сегодня: ${s.quizToday}`,
     '',
     s.faults ? `Разных сбоев за неделю: ${s.faults}, задели людей: ${s.faultPeople}. Подробно: /faults` : 'За неделю сбоев не было',
   ].join('\n');

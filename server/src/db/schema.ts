@@ -17,6 +17,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { PrivacySettings } from '../domain/privacy.ts';
+import type { Question } from '../domain/quiz.ts';
 import type { ImportedList } from '../import/letterboxd.ts';
 
 // Оценки храним в полузвёздах: 1…10 (0,5 → 1, 5 → 10), чтобы не было дробей в базе.
@@ -176,6 +177,21 @@ export const tmdbKept = pgTable('tmdb_kept', {
   data: jsonb('data').notNull(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Киноквиз дня: один на всех. Ответы лежат здесь же и наружу до ответа не уходят
+export const quizzes = pgTable('quizzes', {
+  day: date('day').primaryKey(), // по Ташкенту
+  questions: jsonb('questions').$type<Question[]>().notNull(),
+  createdAt: created(),
+});
+
+export const quizPicks = pgTable('quiz_picks', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  day: date('day').notNull().references(() => quizzes.day, { onDelete: 'cascade' }),
+  picks: smallint('picks').array().notNull().default([]), // номер выбранного ответа на каждый вопрос
+  score: smallint('score').notNull().default(0),
+  done: boolean('done').notNull().default(false),
+}, (t) => [primaryKey({ columns: [t.userId, t.day] }), index('quiz_picks_day').on(t.day)]);
 
 export const workTexts = pgTable(
   'work_texts',

@@ -56,17 +56,18 @@ export function createMainBot(config: Config, db: Db) {
     const u = from && (await db.query.users.findFirst({ where: eq(users.tgId, from.id) }).catch(() => null));
     return langOf(u?.lang ?? from?.language_code);
   };
-  const say = async (ctx: Context, what: 'start' | 'file' | 'any' | 'pair' | 'person' | 'list', startParam?: string) => {
+  const say = async (ctx: Context, what: 'start' | 'file' | 'any' | 'pair' | 'person' | 'list' | 'quiz', startParam?: string) => {
     const lang = await langFor(ctx.from);
     await ctx.reply(T[what][lang], { reply_markup: open(lang, startParam) });
   };
 
-  // Ссылки друзей: ?start=pair_… на выбор вдвоём, ?start=u_… на профиль, ?start=l_… на список
+  // Ссылки друзей: ?start=pair_… на выбор вдвоём, ?start=u_… на профиль, ?start=l_… на список, ?start=quiz на киноквиз
   bot.command('start', (ctx) => {
     const p = String(ctx.match ?? '');
     return p.startsWith('pair_') && PAIR_CODE.test(p.slice(5)) ? say(ctx, 'pair', p)
       : p.startsWith('u_') && HANDLE.test(p.slice(2)) ? say(ctx, 'person', p)
-      : /^l_[\da-f-]{36}$/.test(p) ? say(ctx, 'list', p) : say(ctx, 'start');
+      : /^l_[\da-f-]{36}$/.test(p) ? say(ctx, 'list', p)
+      : p === 'quiz' ? say(ctx, 'quiz', p) : say(ctx, 'start');
   });
 
   // Сколько человек пользуются: только автору. Пока его номер не задан, подсказываем номер тому, кто спросил.

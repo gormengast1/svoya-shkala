@@ -11,8 +11,21 @@ export interface TmdbClient {
   facts(id: number, lang?: string): Promise<Record<string, unknown>>; // всё для карточки
   collection(id: number, lang?: string): Promise<Record<string, unknown>>;
   person(id: number, lang?: string): Promise<Record<string, unknown>>;
+  top(q: { page: number; from: number; origin?: string }, lang?: string): Promise<Known[]>; // самые оценённые фильмы
+  stills(id: number): Promise<string[]>; // кадры без надписей, самые удачные первыми
   tv(id: number, lang?: string): Promise<Record<string, unknown>>;
   season(tvId: number, season: number, lang?: string): Promise<Record<string, unknown>>;
+}
+
+export interface Known {
+  id: number;
+  title: string;
+  release_date?: string;
+  original_language: string;
+  genre_ids: number[];
+  poster_path: string | null;
+  backdrop_path: string | null;
+  vote_average: number;
 }
 
 const RETRIES = 4;
@@ -76,6 +89,12 @@ export function createTmdb(token: string, fetchImpl: typeof fetch = fetch, pause
       }),
     collection: (id, lang = 'ru-RU') => get(`/collection/${id}`, { language: lang }),
     person: (id, lang = 'ru-RU') => get(`/person/${id}`, { language: lang, append_to_response: 'movie_credits,translations' }),
+    top: async ({ page, from, origin }, lang = 'ru-RU') =>
+      (await get<{ results: Known[] }>('/discover/movie', { language: lang, page, sort_by: 'vote_count.desc', 'vote_count.gte': from, with_original_language: origin, include_adult: 'false' })).results,
+    stills: async (id) =>
+      // «null» у TMDB значит «на картинке нет текста»: иначе название стояло бы прямо на кадре
+      (await get<{ backdrops: { file_path: string; iso_639_1: string | null; vote_average: number }[] }>(`/movie/${id}/images`, { include_image_language: 'null' })).backdrops
+        .filter((b) => b.iso_639_1 == null).map((b) => b.file_path),
     tv: (id, lang = 'ru-RU') => get(`/tv/${id}`, { language: lang, append_to_response: 'credits,keywords,watch/providers' }),
     season: (tvId, season, lang = 'ru-RU') => get(`/tv/${tvId}/season/${season}`, { language: lang }),
   };

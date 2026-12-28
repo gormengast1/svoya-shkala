@@ -10,7 +10,7 @@ import { issueSession } from '../src/auth/session.ts';
 import type { BotVoice } from '../src/bot/bots.ts';
 import type { Config } from '../src/config.ts';
 import { createDb } from '../src/db/client.ts';
-import { entries, importRows, imports, jobQueue, pairs, usedDays, userDays, users, userWorks, works, workTexts } from '../src/db/schema.ts';
+import { entries, importRows, imports, jobQueue, pairs, quizzes, usedDays, userDays, users, userWorks, works, workTexts } from '../src/db/schema.ts';
 import { registerHandlers } from '../src/jobs/handlers.ts';
 import { createFaults, faultsText } from '../src/services/faults.ts';
 import { openEveryone } from '../src/services/openProfile.ts';
@@ -19,6 +19,7 @@ import { getReturns, getStats, returnsText } from '../src/services/stats.ts';
 import { createBooks } from '../src/services/books.ts';
 import { createJobs } from '../src/jobs/queue.ts';
 import type { TmdbClient } from '../src/services/tmdb.ts';
+import { quizTmdb } from './quizTmdb.ts';
 
 // Настоящие запросы к PostgreSQL. Нужна пустая база:
 //   TEST_DATABASE_URL=postgres://… npm test
@@ -269,6 +270,45 @@ test('списки из Letterboxd: порядок и описания на ме
   l = await page();
   assert.deepEqual([l.title, l.hidden, l.items.map((x: { title: string }) => x.title)], ['Моё название', false, ['Ran', 'Heat', 'Stalker', 'Tulpan']]);
   assert.equal((await call(me!.id, 'GET', '/me/lists')).json().items.length, 1);
+});
+
+test('киноквиз: один на всех за день, ответ не уходит заранее, передумать нельзя', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  let asked = 0;
+  const tmdb = quizTmdb(() => asked++);
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const people = await db.insert(users).values(Array.from({ length: 5 }, (_, i) => ({ tgId: 7201 + i, name: `К${i}` }))).returning();
+  const call = async (i: number, method: 'GET' | 'POST', payload?: object, lang = 'ru') =>
+    app.inject({ method, url: '/v1/quiz', headers: { authorization: `Bearer ${issueSession(people[i]!.id, SECRET)}`, 'x-lang': lang }, payload });
+  const first = (await call(0, 'GET')).json();
+  const calls = asked;
+  assert.equal(first.questions.length, 5);
+  assert.doesNotMatch(JSON.stringify(first), /"right"|"rating":\d|"pick"/);
+  assert.deepEqual((await call(1, 'GET')).json(), first); // второй раз не собираем
+  assert.equal(asked, calls);
+  assert.match((await call(1, 'GET', undefined, 'en')).json().questions[0].options[0].text, /^F\d/);
+
+  const [saved] = await db.select().from(quizzes);
+  const right = saved!.questions.map((q) => q.right);
+  const answer = async (i: number, n: number, pick: number) => (await call(i, 'POST', { day: first.day, n, pick })).json();
+  const wrong = (right[0]! + 1) % 4;
+  let d = await answer(0, 0, wrong);
+  assert.deepEqual([d.questions[0].pick, d.questions[0].right, d.score, d.questions[1].right], [wrong, right[0], 0, undefined]);
+  d = await answer(0, 0, right[0]!); // передумал
+  assert.deepEqual([d.questions[0].pick, d.score], [wrong, 0]);
+  d = await answer(0, 3, 0); // через вопрос нельзя
+  assert.equal(d.questions[3].pick, undefined);
+  await Promise.all([answer(0, 1, right[1]!), answer(0, 1, right[1]!)]); // двойное нажатие
+  for (let n = 2; n < 5; n++) d = await answer(0, n, right[n]!);
+  assert.deepEqual([d.done, d.score, d.mean], [true, 4, null]);
+  for (let i = 1; i < 5; i++) for (let n = 0; n < 5; n++) await answer(i, n, right[n]!);
+  assert.equal((await call(0, 'GET')).json().mean, 4.8);
+  assert.equal((await getStats(db)).quizToday, 5);
+  assert.equal((await call(0, 'POST', { day: '2020-01-01', n: 0, pick: 0 })).statusCode, 409);
+  assert.equal((await call(0, 'POST', { day: first.day, n: 0, pick: 7 })).statusCode, 400);
 });
 
 test('вход открыт всем: чужие записи не видны и не меняются, статистика считает людей', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {

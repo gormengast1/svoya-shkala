@@ -112,6 +112,16 @@ export interface PeopleApi {
   report(what: ReportOf, reason: Reason): Promise<void>;
 }
 
+// ── Киноквиз дня ── ответ и оценки приходят только после того, как человек ответил
+export interface QuizOption { text: string; year?: number | null; poster?: string | null; tmdbId?: number; rating?: number | null }
+export interface QuizQuestion { kind: 'still' | 'director' | 'higher'; image?: string; film: TmdbLite | null; options: QuizOption[]; pick?: number; right?: number }
+export interface QuizDay { day: string; total: number; done: boolean; score: number; mean: number | null; questions: QuizQuestion[] }
+export interface QuizApi {
+  get(): Promise<QuizDay>;
+  answer(day: string, n: number, pick: number): Promise<QuizDay>;
+  link(): Promise<{ link: string }>;
+}
+
 // ── Списки ──
 export interface ListLite { id: string; title: string; ranked: boolean; hidden: boolean; count: number; posters: (string | null)[]; has?: boolean; handle: string | null; name: string }
 export type ListItem = WorkLite & { kind: string; directors: string[] | null; note: string | null; seen: boolean; rating: number | null };
@@ -330,6 +340,7 @@ export interface Api {
   dropReview(entryId: string): Promise<void>;
   people: PeopleApi;
   lists: ListsApi;
+  quiz: QuizApi;
   profile(): Promise<MyProfile>;
   setFavorites(ids: string[]): Promise<void>;
   films(q: FilmQuery, offset: number): Promise<{ items: MyFilm[]; total: number; next: number | null }>;

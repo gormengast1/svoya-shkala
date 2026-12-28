@@ -33,7 +33,7 @@ export function limitRequests(app: FastifyInstance) {
     if (route === '/v1/faults' && !allow(`faults:${who}`, PER_MINUTE.faults)) throw new ApiError(429, 'too-many', 'Слишком много запросов подряд. Подожди минуту');
     const ok = route.startsWith('/v1/auth/')
       ? allow(`login:${ip}`, PER_MINUTE.login)
-      : allow(who, PER_MINUTE.any) && (!/^\/v1\/(search|books|works\/tmdb|imports$|me\/export|me\/year\/picture|pairs$|people|persons|works\/:id\/facts)/.test(route) || allow(`heavy:${who}`, PER_MINUTE.heavy));
+      : allow(who, PER_MINUTE.any) && (!/^\/v1\/(search|books|works\/tmdb|imports$|me\/export|me\/year\/picture|pairs$|quiz$|people|persons|works\/:id\/facts)/.test(route) || allow(`heavy:${who}`, PER_MINUTE.heavy));
     if (!ok) throw new ApiError(429, 'too-many', 'Слишком много запросов подряд. Подожди минуту');
   });
 }

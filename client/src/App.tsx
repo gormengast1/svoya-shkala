@@ -10,6 +10,7 @@ import { ToastHost } from './ui/Toast.tsx';
 import { ErrorBox } from './ui/States.tsx';
 import type { IconName } from './icons-data.ts';
 import { Home } from './screens/Home.tsx';
+import { Quiz } from './screens/Quiz.tsx';
 import { Search } from './screens/Search.tsx';
 import { Diary } from './screens/Diary.tsx';
 import { Profile } from './screens/Profile.tsx';
@@ -185,6 +186,8 @@ function Screen({ route }: { route: Route }) {
       return <Time />;
     case 'chance':
       return <Chance films={route.films} blind={route.blind} />;
+    case 'quiz':
+      return <Quiz />;
     case 'pair':
       return <Pair code={route.code} />;
     case 'star':

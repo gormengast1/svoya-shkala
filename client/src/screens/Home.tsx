@@ -12,6 +12,7 @@ import { TmdbFilms } from '../ui/TmdbRail.tsx';
 import { ListForm, MyLists } from '../lists/bits.tsx';
 import { OpenedCard } from '../people/Opened.tsx';
 import { Friends } from '../people/Feed.tsx';
+import { QuizCard } from './Quiz.tsx';
 import { tr } from '../i18n.ts';
 
 export function Home() {
@@ -61,6 +62,7 @@ export function Home() {
           </button>
         </>
       )}
+      {!api.demo && <QuizCard />}
       {recent.length > 0 && (
         <>
           <Sec title={tr('Недавно смотрел')} link={tr('Дневник')} onClick={() => nav.setTab('diary')} />

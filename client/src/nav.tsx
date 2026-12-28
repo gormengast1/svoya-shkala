@@ -13,6 +13,7 @@ export type Route =
   | { name: 'want'; short?: boolean }
   | { name: 'time' }
   | { name: 'chance'; films: TimedFilm[]; blind: boolean } // случайный из отобранных
+  | { name: 'quiz' }
   | { name: 'pair'; code?: string } // вдвоём; с кодом — по ссылке
   | { name: 'star'; id: number } // актёр, режиссёр
   | { name: 'feed' }
@@ -64,6 +65,7 @@ export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
   if (p === 'scale') return { tab: 'profile' };
   if (p === 'want') return { tab: 'home', route: { name: 'want' } };
   if (p === 'time') return { tab: 'home', route: { name: 'time' } };
+  if (p === 'quiz') return { tab: 'home', route: { name: 'quiz' } };
   if (p === 'books') return { tab: 'books' };
   if (p === 'diary') return { tab: 'diary' };
   const recap = /^recap_?(\d{4})?$/.exec(p);

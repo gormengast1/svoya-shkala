@@ -125,7 +125,7 @@ export function Moderate({ what, who, onClose, onBlocked }: { what: ReportOf; wh
   const { act } = useAct();
   const [step, setStep] = useState<'menu' | 'why' | 'block'>('menu');
   if (step === 'why') {
-    return <Actions title={tr('Что не так?')} onClose={onClose} items={REASONS.filter(([k]) => k !== 'spoiler' || what.type !== 'user').map(([k, text]) => ({ text, onClick: () => void act(() => api.people.report(what, k), tr('Спасибо, посмотрим')).then(onClose) }))} />;
+    return <Actions title={tr('Что не так?')} onClose={onClose} items={REASONS.filter(([k]) => k !== 'spoiler' || what.type === 'review' || what.type === 'comment').map(([k, text]) => ({ text, onClick: () => void act(() => api.people.report(what, k), tr('Спасибо, посмотрим')).then(onClose) }))} />;
   }
   if (step === 'block') {
     return (

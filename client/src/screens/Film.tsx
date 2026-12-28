@@ -5,6 +5,7 @@ import { country, endAt, genre, num, rating as fmt, runtime } from '../format.ts
 import { useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { haptic, openLink } from '../tg.ts';
+import { AddToList } from '../lists/bits.tsx';
 import { WorkPeople } from '../people/WorkPeople.tsx';
 import { Bars } from '../ui/Bars.tsx';
 import { Chip, Sec } from '../ui/Bits.tsx';
@@ -32,6 +33,7 @@ export function Film({ id }: { id: string }) {
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
   const facts_ = useLoad(() => api.facts(id), [id]);
+  const [listing, setListing] = useState(false);
   const [review, setReview] = useState<{ h?: HistoryItem } | null>(null);
   useChrome({ back: nav.pop });
 
@@ -91,7 +93,10 @@ export function Film({ id }: { id: string }) {
           <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? tr('Записать ещё раз') : tr('Записать просмотр')}</button>
           <button className="btn" onClick={() => setReview({ h: written ?? history[0] })}>{written ? tr('Моя рецензия') : tr('Рецензия')}</button>
         </div>
-        {f?.trailer && <div className="btns"><button className="btn" onClick={() => openLink(`https://www.youtube.com/watch?v=${f.trailer}`)}><Icon name="play" size={20} fill />{tr('Трейлер')}</button></div>}
+        {(f?.trailer || !api.demo) && <div className="btns">
+          {f?.trailer && <button className="btn" onClick={() => openLink(`https://www.youtube.com/watch?v=${f.trailer}`)}><Icon name="play" size={20} fill />{tr('Трейлер')}</button>}
+          {!api.demo && <button className="btn" onClick={() => setListing(true)}><Icon name="list" size={20} />{tr('В список')}</button>}
+        </div>}
 
         {f?.tagline && <p className="serif t20">{f.tagline}</p>}
         {c.overview && (
@@ -139,6 +144,7 @@ export function Film({ id }: { id: string }) {
         {f && <Around f={f} tmdbId={w.tmdbId} />}
         {c.attribution && <p className="note">{trReady(c.attribution)}</p>}
       </main>
+      {listing && <AddToList workId={id} title={c.title} onClose={() => setListing(false)} />}
       {review && <ReviewSheet id={id} c={c} h={review.h} onClose={() => setReview(null)} />}
       {sheet && <FilmSheet id={id} c={c} value={value} onRate={set} onClose={() => setSheet(false)} />}
     </>

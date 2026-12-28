@@ -8,6 +8,7 @@ import { haptic } from '../tg.ts';
 import type { IconName } from '../icons-data.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { AddToList } from '../lists/bits.tsx';
 import { say } from './history.tsx';
 import { tr } from '../i18n.ts';
 
@@ -16,6 +17,7 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
   const nav = useNav();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [listing, setListing] = useState(false);
   useChrome({ back: onClose });
   const r = c.reading!;
 
@@ -43,12 +45,15 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
   );
   const open = r.status === 'in_progress' || r.status === 'paused' || r.status === 'dropped';
 
+  if (listing) return <AddToList workId={id} title={c.title} onClose={onClose} />;
+
   return (
     <>
       <div className="sheet-back" onClick={onClose} />
       <section className="sheet" role="dialog" aria-modal="true" aria-label={c.title}>
         <h2>{c.title}</h2>
         <div className="list">
+          {!api.demo && item('list', tr('В список'), () => setListing(true))}
           {r.status === 'done' && item('rewatch', tr('Перечитать'), () => void act(() => api.setBook(id, { status: 'in_progress', page: 0 }), tr('Читаешь заново')))}
           {open && item('book', r.pages ? tr('Страница и число страниц') : tr('Указать число страниц'), () => (onClose(), nav.page(id)))}
           {r.status === 'in_progress' && item('clock', tr('Отложить на время'), move('paused', tr('Отложили')))}

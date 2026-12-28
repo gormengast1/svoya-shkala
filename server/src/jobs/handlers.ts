@@ -279,6 +279,13 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       const list = ['Name,Year'].concat(want.rows.map((r) => `${q(r.title)},${r.year ?? ''}`)).join('\n');
       await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(list, 'utf8'), 'kinokubrik-watchlist.csv'), { caption: T.exportWant[langOf(u.lang)] });
     }
+    const own = await db.execute<{ list: string; place: number; title: string; year: number | null }>(sql`
+      select l.title as list, i.position + 1 as place, w.original_title as title, w.year from lists l join list_items i on i.list_id = l.id join works w on w.id = i.work_id
+      where l.owner_id = ${u.id} and l.kind = 'own' and l.deleted_at is null order by l.created_at, l.id, i.position`);
+    if (own.rows.length) {
+      const file = ['List,Position,Name,Year'].concat(own.rows.map((r) => `${q(r.list)},${r.place},${q(r.title)},${r.year ?? ''}`)).join('\n');
+      await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(file, 'utf8'), 'kinokubrik-lists.csv'), { caption: T.exportLists[langOf(u.lang)] });
+    }
     const shelf = await db.execute<{ id: string; title: string; author: string | null; year: number | null; status: string; page: number | null; pages: number | null }>(sql`
       select w.id, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, u.status, u.progress as page, coalesce(u.pages, w.pages) as pages
       from user_works u join works w on w.id = u.work_id where u.user_id = ${u.id} and w.kind = 'book' order by u.updated_at desc`);

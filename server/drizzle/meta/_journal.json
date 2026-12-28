@@ -64,6 +64,13 @@
       "when": 1798453388999,
       "tag": "0008_people",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798455786683,
+      "tag": "0009_lists",
+      "breakpoints": true
     }
   ]
 }

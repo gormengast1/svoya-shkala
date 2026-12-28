@@ -28,7 +28,9 @@ import { OwnBook } from './screens/OwnBook.tsx';
 import { PageSheet } from './screens/PageSheet.tsx';
 import { Chance } from './screens/Chance.tsx';
 import { Pair } from './screens/Pair.tsx';
+import { List, ListAdd, Lists } from './lists/List.tsx';
 import { Star } from './screens/Star.tsx';
+import { opened } from './people/Opened.tsx';
 import { Feed } from './people/Feed.tsx';
 import { People } from './people/People.tsx';
 import { Follows, Person, PersonFilms, PersonReviews } from './people/Person.tsx';
@@ -59,6 +61,7 @@ export function App() {
       ({ me, startParam: sp }) => {
         // язык сменили на другом телефоне: открываемся заново уже на нём
         if (keepLang(me.lang)) return location.reload();
+        if (me.opened) opened.tell();
         setMe(me);
         const r = routeFromStart(sp ?? startParam());
         if (r.tab) setTabState(r.tab);
@@ -193,6 +196,12 @@ function Screen({ route }: { route: Route }) {
       return <PersonReviews handle={route.handle} who={route.who} />;
     case 'follows':
       return <Follows handle={route.handle} side={route.side} />;
+    case 'lists':
+      return <Lists handle={route.handle} who={route.who} />;
+    case 'list':
+      return <List id={route.id} />;
+    case 'listAdd':
+      return <ListAdd id={route.id} title={route.title} />;
     case 'review':
       return <Review id={route.id} />;
     case 'notices':

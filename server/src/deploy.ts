@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { setupBots } from './bot/setup.ts';
 import { bundle } from './bundle.ts';
 import { loadConfig } from './config.ts';
+import { createDb } from './db/client.ts';
 import { migrateDb } from './db/migrate.ts';
+import { openEveryone } from './services/openProfile.ts';
 
 // Сборка для Vercel (Build Output API): страница из client/dist и сервер одной функцией.
 // На боевой выкладке ещё применяет миграции и настраивает бота, поэтому руками ничего делать не надо.
@@ -53,6 +55,10 @@ if (process.env.VERCEL_ENV === 'production') {
   if (config) {
     await migrateDb(process.env.DATABASE_URL_UNPOOLED || config.DATABASE_URL);
     console.log('Миграции применены');
+    if (config.ADMIN_TG_ID) {
+      const { db, pool } = createDb(config.DATABASE_URL);
+      console.log(`Открыто профилей: ${await openEveryone(db).finally(() => pool.end())}`);
+    }
     console.log(`Бот @${await setupBots(config)} открывает ${config.MINI_APP_URL}`);
   }
 }

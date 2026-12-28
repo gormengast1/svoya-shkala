@@ -16,10 +16,10 @@ export interface BotVoice {
   link(payload: string): Promise<string>; // t.me/бот?start=…
   pairJoined(tgId: number, name: string, code: string, lang: Lang): Promise<void>;
   social(tgId: number, lang: Lang, kind: 'follow' | 'comment', name: string): Promise<void>;
-  report(id: string, r: { type: 'user' | 'review' | 'comment'; reason: string; handle: string | null; text: string; times: number; hidden: boolean }): Promise<void>;
+  report(id: string, r: { type: 'user' | 'review' | 'comment' | 'list'; reason: string; handle: string | null; text: string; times: number; hidden: boolean }): Promise<void>;
 }
 const REASONS: Record<string, string> = { spam: 'спам', rude: 'грубость', spoiler: 'спойлер без метки', other: 'другое' };
-const WHAT = { user: 'Профиль', review: 'Рецензия', comment: 'Ответ' };
+const WHAT = { user: 'Профиль', review: 'Рецензия', comment: 'Ответ', list: 'Список' };
 
 // Имя человек пишет сам, а сообщение приходит от бота: «evil.com» или «@кто-то» стали бы ссылкой
 export const plainName = (s: string) => s.replace(/[^\p{L}\p{M}\p{N} '’ʻʼ-]+/gu, ' ').replace(/\s+/g, ' ').trim() || '…';
@@ -56,16 +56,17 @@ export function createMainBot(config: Config, db: Db) {
     const u = from && (await db.query.users.findFirst({ where: eq(users.tgId, from.id) }).catch(() => null));
     return langOf(u?.lang ?? from?.language_code);
   };
-  const say = async (ctx: Context, what: 'start' | 'file' | 'any' | 'pair' | 'person', startParam?: string) => {
+  const say = async (ctx: Context, what: 'start' | 'file' | 'any' | 'pair' | 'person' | 'list', startParam?: string) => {
     const lang = await langFor(ctx.from);
     await ctx.reply(T[what][lang], { reply_markup: open(lang, startParam) });
   };
 
-  // Ссылки друзей: ?start=pair_… на выбор вдвоём, ?start=u_… на профиль
+  // Ссылки друзей: ?start=pair_… на выбор вдвоём, ?start=u_… на профиль, ?start=l_… на список
   bot.command('start', (ctx) => {
     const p = String(ctx.match ?? '');
     return p.startsWith('pair_') && PAIR_CODE.test(p.slice(5)) ? say(ctx, 'pair', p)
-      : p.startsWith('u_') && HANDLE.test(p.slice(2)) ? say(ctx, 'person', p) : say(ctx, 'start');
+      : p.startsWith('u_') && HANDLE.test(p.slice(2)) ? say(ctx, 'person', p)
+      : /^l_[\da-f-]{36}$/.test(p) ? say(ctx, 'list', p) : say(ctx, 'start');
   });
 
   // Сколько человек пользуются: только автору. Пока его номер не задан, подсказываем номер тому, кто спросил.

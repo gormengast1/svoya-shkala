@@ -25,6 +25,11 @@ export const BOT_TEXTS = {
     uz: (name: string) => `${name} siz bilan tanlayapti. Oching: umumiy filmlar tayyor`,
     en: (name: string) => `${name} is picking with you. Open to see the films you share`,
   },
+  list: {
+    ru: 'Открой список: увидишь, что из него уже смотрел',
+    uz: 'Roʻyxatni oching: undan nimalarni koʻrganingizni bilasiz',
+    en: 'Open the list to see what you have already watched',
+  },
   person: {
     ru: 'Открой: увидишь профиль, любимые фильмы и насколько у вас похож вкус',
     uz: 'Oching: profil, sevimli filmlar va didingiz qanchalik oʻxshashini koʻrasiz',
@@ -58,6 +63,7 @@ export const BOT_TEXTS = {
   },
   picture: { ru: 'Твой год. Можно переслать друзьям или поставить в историю', uz: 'Yilingiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your year. Forward it to friends or post it to your story' },
   exportFilms: { ru: 'Твой дневник. Формат похож на экспорт Letterboxd', uz: 'Kundaligingiz. Formati Letterboxd eksportiga oʻxshash', en: 'Your diary. The format is similar to a Letterboxd export' },
+  exportLists: { ru: 'Твои списки', uz: 'Roʻyxatlaringiz', en: 'Your lists' },
   exportWant: { ru: 'Твой список «Хочу посмотреть»', uz: '“Koʻrmoqchiman” roʻyxatingiz', en: 'Your watchlist' },
   exportBooks: { ru: 'Твои книги', uz: 'Kitoblaringiz', en: 'Your books' },
 } satisfies Record<string, Record<Lang, unknown>>;

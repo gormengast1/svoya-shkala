@@ -42,7 +42,7 @@ export const users = pgTable('users', {
   role: roleEnum('role').notNull().default('user'),
   privacy: jsonb('privacy').$type<PrivacySettings>(),
   notificationGroups: jsonb('notification_groups').$type<Record<'social' | 'events' | 'people' | 'works', boolean>>(),
-  // Открытый профиль (api/people.ts). openedAt = null: человека не видит никто, так начинают все
+  // Открытый профиль (api/people.ts). openedAt = null: человека не видит никто. Открывается при первом входе (services/openProfile.ts)
   handle: text('handle').unique(),
   bio: text('bio'),
   showPhoto: boolean('show_photo').notNull().default(false),
@@ -364,8 +364,12 @@ export const lists = pgTable('lists', {
   kind: text('kind').notNull().default('own'), // own | favorites4 | top | editorial | club
   ranked: boolean('ranked').notNull().default(false),
   hidden: boolean('hidden').notNull().default(false),
+  note: text('note'),
   createdAt: created(),
-});
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  removedAt: timestamp('removed_at', { withTimezone: true }), // убран по жалобе: виден только хозяину
+  deletedAt: timestamp('deleted_at', { withTimezone: true }), // удалил сам: сутки можно вернуть
+}, (t) => [index('lists_owner').on(t.ownerId, t.updatedAt)]);
 
 export const listItems = pgTable(
   'list_items',
@@ -375,7 +379,7 @@ export const listItems = pgTable(
     position: integer('position').notNull(),
     note: text('note'),
   },
-  (t) => [primaryKey({ columns: [t.listId, t.workId] })],
+  (t) => [primaryKey({ columns: [t.listId, t.workId] }), index('list_items_work').on(t.workId)],
 );
 
 export const recommendations = pgTable('recommendations', {
@@ -490,7 +494,7 @@ export const importRows = pgTable('import_rows', {
 export const reports = pgTable('reports', {
   id: id(),
   reporterId: uuid('reporter_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  targetType: text('target_type').notNull(), // user | review | comment | event | message | dating
+  targetType: text('target_type').notNull(), // user | review | comment | list | event | message | dating
   targetId: text('target_id').notNull(),
   reason: text('reason').notNull(),
   status: text('status').notNull().default('open'),

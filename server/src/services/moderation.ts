@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
-import { auditLog, comments, reports, reviews, users } from '../db/schema.ts';
+import { auditLog, comments, lists, reports, reviews, users } from '../db/schema.ts';
 
 // Автор решил по жалобе. Решение закрывает все жалобы на то же самое.
 export async function decideReport(db: Db, reportId: string, what: 'remove' | 'keep' | 'mute', actorTgId: number): Promise<string> {
@@ -11,10 +11,13 @@ export async function decideReport(db: Db, reportId: string, what: 'remove' | 'k
     ? await db.update(reviews).set({ removedAt }).where(eq(reviews.id, r.targetId)).returning({ id: reviews.id })
     : r.targetType === 'comment'
       ? await db.update(comments).set({ removedAt }).where(eq(comments.id, r.targetId)).returning({ id: comments.id })
+      : r.targetType === 'list'
+      ? await db.update(lists).set({ removedAt }).where(eq(lists.id, r.targetId)).returning({ id: lists.id })
       : [];
   if (what === 'mute') {
     const author = r.targetType === 'user' ? sql`${r.targetId}::uuid`
       : r.targetType === 'review' ? sql`(select e.user_id from reviews r join entries e on e.id = r.entry_id where r.id = ${r.targetId}::uuid)`
+      : r.targetType === 'list' ? sql`(select l.owner_id from lists l where l.id = ${r.targetId}::uuid)`
       : sql`(select c.user_id from comments c where c.id = ${r.targetId}::uuid)`;
     await db.update(users).set({ mutedAt: new Date() }).where(sql`${users.id} = ${author}`);
   } else if (r.targetType === 'user' && what === 'keep') {

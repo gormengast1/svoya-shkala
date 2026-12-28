@@ -310,6 +310,13 @@ img.avatar { object-fit: cover; background: var(--dis); }
 .pal .ell { max-width: 100%; }
 .two { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 
+/* Списки */
+.fan { display: flex; width: 64px; flex: none; justify-content: center; }
+.fan .poster + .poster { margin-left: -16px; box-shadow: 0 0 0 2px var(--surface); }
+.place { width: 44px; height: 44px; flex: none; text-align: center; background: var(--soft); border: 0; border-radius: 8px; color: var(--ink); font: 500 1rem/1.5rem Inter, system-ui, sans-serif; }
+.ord { padding-top: 8px !important; padding-bottom: 8px !important; }
+.ord .ib { margin: 0 -4px; }
+
 /* Карточка фильма: кадр, актёры, подробности */
 .shot { display: block; width: calc(100% + 2 * var(--pad)); max-width: none; aspect-ratio: 16/9; object-fit: cover; margin: -12px calc(-1 * var(--pad)) -56px; -webkit-mask-image: linear-gradient(#000 45%, #0000); mask-image: linear-gradient(#000 45%, #0000); }
 .has-fb-back .shot { margin-top: -56px; }

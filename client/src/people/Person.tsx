@@ -55,7 +55,10 @@ export function Person({ handle }: { handle: string }) {
           <Bars counts={p.scale} say={tr('Оценки')} />
         </div>
       )}
-      {p.reviews > 0 && <div className="list"><LinkRow icon="review" text={tr('Рецензии')} note={num(p.reviews)} onClick={() => nav.push({ name: 'personReviews', handle, who: p.name })} /></div>}
+      {p.reviews + p.lists > 0 && <div className="list">
+        {p.lists > 0 && <LinkRow icon="list" text={tr('Списки')} note={num(p.lists)} onClick={() => nav.push({ name: 'lists', handle, who: p.name })} />}
+        {p.reviews > 0 && <LinkRow icon="review" text={tr('Рецензии')} note={num(p.reviews)} onClick={() => nav.push({ name: 'personReviews', handle, who: p.name })} />}
+      </div>}
       {!!diary.items?.length && <Sec title={tr('Дневник')} />}
       {diary.items?.map((c) => <CardItem key={c.id} c={c} person={false} />)}
       {diary.error && !diary.items ? <ErrorBox error={diary.error} retry={diary.reload} /> : null}

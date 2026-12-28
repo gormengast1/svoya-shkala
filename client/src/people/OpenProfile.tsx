@@ -9,7 +9,7 @@ import { Chip } from '../ui/Bits.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { Face, useAct } from './bits.tsx';
 
-// Открыть профиль: до этого человека не видит никто. Здесь же потом правят имя и закрывают обратно
+// Профиль открыт с первого входа. Здесь правят имя, закрывают и открывают обратно
 export function OpenProfile() {
   const nav = useNav();
   const { busy, act } = useAct();
@@ -61,9 +61,9 @@ export function OpenProfile() {
       </label>
       <div className="card">
         <b>{tr('Что увидят другие')}</b>
-        <p className="note">{tr('Просмотренные фильмы и прочитанные книги, даты, оценки, рецензии и любимые, в том числе перенесённые из Letterboxd.')}</p>
+        <p className="note">{tr('Просмотренные фильмы и прочитанные книги, даты, оценки, рецензии, любимые и списки, в том числе перенесённое из Letterboxd.')}</p>
         <b>{tr('Что не увидит никто')}</b>
-        <p className="note">{tr('«Хочу посмотреть», недосмотренное, книги, которые ты читаешь сейчас, свои добавленные книги и записи с пометкой «Только я». Твой Telegram тоже не показываем.')}</p>
+        <p className="note">{tr('«Хочу посмотреть», недосмотренное, книги, которые ты читаешь сейчас, свои добавленные книги и всё с пометкой «Только я». Твой Telegram тоже не показываем.')}</p>
       </div>
       {s.open && <button className="btn" disabled={busy} onClick={() => void act(() => api.people.save({ open: false }), tr('Профиль закрыт, тебя больше не видно')).then((ok) => ok && nav.pop())}>{tr('Закрыть профиль')}</button>}
     </main>

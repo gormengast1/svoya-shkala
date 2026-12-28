@@ -20,6 +20,9 @@ export type Route =
   | { name: 'personFilms'; handle: string; who: string }
   | { name: 'personReviews'; handle: string; who: string }
   | { name: 'follows'; handle: string; side: 'followers' | 'following' }
+  | { name: 'lists'; handle?: string; who?: string } // без handle — мои
+  | { name: 'list'; id: string }
+  | { name: 'listAdd'; id: string; title: string }
   | { name: 'review'; id: string }
   | { name: 'notices' }
   | { name: 'open' } // открыть и настроить свой профиль
@@ -66,6 +69,8 @@ export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
   if (pair) return { tab: 'home', route: { name: 'pair', code: pair[1]! } };
   const person = /^u_([a-z][a-z0-9_]{2,19})$/.exec(p);
   if (person) return { route: { name: 'person', handle: person[1]! } };
+  const list = /^l_([\da-f-]{36})$/.exec(p);
+  if (list) return { route: { name: 'list', id: list[1]! } };
   if (p === 'notices') return { tab: 'profile', route: { name: 'notices' } };
   const film = /^film_([\w-]{1,36})$/.exec(p);
   if (film) return { route: { name: 'film', id: film[1]! } };

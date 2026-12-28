@@ -189,6 +189,17 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     dropReview: async (id) => {
       await call('DELETE', `/entries/${id}/review`);
     },
+    lists: {
+      mine: (work) => call('GET', `/me/lists${work ? `?work=${work}` : ''}`),
+      get: (id) => call('GET', `/lists/${id}`),
+      create: (f, workId) => call('POST', '/me/lists', { ...f, workId }),
+      edit: (id, f) => call('PATCH', `/lists/${id}`, f),
+      remove: (id) => call('DELETE', `/lists/${id}`),
+      restore: (id) => call('POST', `/lists/${id}/restore`),
+      put: (id, workId, on) => call(on ? 'PUT' : 'DELETE', `/lists/${id}/items/${workId}`),
+      order: (id, ids, removed) => call('PUT', `/lists/${id}/order`, { ids, removed }),
+      link: (id) => call('GET', `/lists/${id}/link`),
+    },
     people: {
       me: () => call('GET', '/me/social'),
       save: (p) => call('PUT', '/me/social', p),
@@ -204,6 +215,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       unblock: (h) => call('DELETE', `/me/blocks/${h}`),
       blocked: () => call('GET', '/me/blocks'),
       feed: (offset) => call('GET', `/feed?offset=${offset}`),
+      lists: (h) => call('GET', `/people/${h}/lists`),
       ofWork: (id) => call('GET', `/works/${id}/people`),
       review: (id) => call('GET', `/reviews/${id}`),
       like: (id, on) => call(on ? 'PUT' : 'DELETE', `/reviews/${id}/like`),

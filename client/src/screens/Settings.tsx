@@ -37,7 +37,7 @@ function Others() {
           <div key={b.handle}>
             <Icon name="lock" />
             <span className="grow"><span className="t16" style={{ display: 'block' }}>{b.name}</span><span className="note">{tr('В блокировке')}</span></span>
-            <button className="btn small" disabled={busy} onClick={() => void act(() => api.people.unblock(b.handle))}>{tr('Вернуть')}</button>
+            <button className="btn small" disabled={busy} onClick={() => void act(() => api.people.unblock(b.handle))}>{tr('Разблокировать')}</button>
           </div>
         ))}
       </div>

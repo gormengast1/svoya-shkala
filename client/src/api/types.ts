@@ -14,6 +14,7 @@ export interface Me {
   id: string;
   name: string;
   lang: string;
+  opened?: boolean; // профиль видят другие
 }
 
 export interface DiaryItem {
@@ -75,13 +76,13 @@ export interface Card {
   who: Who; mine: boolean; watchedOn: string | null; at: string; rating: number | null; liked: boolean; rewatch: boolean; review: PageReview | null;
 }
 export interface PersonPage extends Who {
-  bio: string | null; mine: boolean; films: number; year: number; reviews: number; followers: number; following: number; follow: boolean; back: boolean;
+  bio: string | null; mine: boolean; films: number; year: number; reviews: number; lists: number; followers: number; following: number; follow: boolean; back: boolean;
   favorites: WorkLite[]; scale: number[];
   match: { common: number; need: number; percent: number | null; loved: WorkLite[]; dispute: (WorkLite & { mine: number; theirs: number }) | null } | null;
 }
 export interface Comment { id: string; body: string; at: string; mine: boolean; who: Who }
 export interface Notice { kind: 'follow' | 'like' | 'comment'; at: string; seen: boolean; reviewId: string | null; title: string | null; body: string | null; follow: boolean; who: Who }
-export type ReportOf = { type: 'user' | 'review' | 'comment'; id: string };
+export type ReportOf = { type: 'user' | 'review' | 'comment' | 'list'; id: string };
 export type Reason = 'spam' | 'rude' | 'spoiler' | 'other';
 interface Paged<T> { items: T[]; next: number | null }
 export interface PeopleApi {
@@ -99,7 +100,8 @@ export interface PeopleApi {
   unblock(handle: string): Promise<void>;
   blocked(): Promise<{ items: { handle: string; name: string }[] }>;
   feed(offset: number): Promise<Paged<Card>>;
-  ofWork(id: string): Promise<{ friends: Card[]; reviews: Card[] }>;
+  ofWork(id: string): Promise<{ friends: Card[]; reviews: Card[]; lists: ListLite[] }>;
+  lists(handle: string): Promise<{ items: ListLite[] }>;
   review(id: string): Promise<{ card: Card; comments: Comment[] }>;
   like(id: string, on: boolean): Promise<void>;
   comment(id: string, body: string): Promise<void>;
@@ -107,6 +109,23 @@ export interface PeopleApi {
   notices(): Promise<{ items: Notice[] }>;
   seen(): Promise<void>;
   report(what: ReportOf, reason: Reason): Promise<void>;
+}
+
+// ── Списки ──
+export interface ListLite { id: string; title: string; ranked: boolean; hidden: boolean; count: number; posters: (string | null)[]; has?: boolean; handle: string | null; name: string }
+export type ListItem = WorkLite & { kind: string; directors: string[] | null; seen: boolean; rating: number | null };
+export interface ListPage { id: string; title: string; note: string | null; ranked: boolean; hidden: boolean; removed: boolean; mine: boolean; who: Who; items: ListItem[] }
+export type ListForm = { title: string; note: string; ranked: boolean; hidden: boolean };
+export interface ListsApi {
+  mine(workId?: string): Promise<{ items: ListLite[] }>;
+  get(id: string): Promise<ListPage>;
+  create(f: ListForm, workId?: string): Promise<{ id: string }>;
+  edit(id: string, f: ListForm): Promise<void>;
+  remove(id: string): Promise<void>;
+  restore(id: string): Promise<void>;
+  put(id: string, workId: string, on: boolean): Promise<void>;
+  order(id: string, ids: string[], removed: string[]): Promise<void>;
+  link(id: string): Promise<{ link: string }>;
 }
 
 export interface SearchResult {
@@ -308,6 +327,7 @@ export interface Api {
   setReview(entryId: string, r: { body: string; spoiler: boolean }): Promise<void>;
   dropReview(entryId: string): Promise<void>;
   people: PeopleApi;
+  lists: ListsApi;
   profile(): Promise<MyProfile>;
   setFavorites(ids: string[]): Promise<void>;
   films(q: FilmQuery, offset: number): Promise<{ items: MyFilm[]; total: number; next: number | null }>;

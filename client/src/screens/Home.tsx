@@ -8,6 +8,8 @@ import { Marks } from '../ui/Marks.tsx';
 import { freeTime, Ruler } from '../ui/Ruler.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { TmdbFilms } from '../ui/TmdbRail.tsx';
+import { MyLists } from '../lists/bits.tsx';
+import { OpenedCard } from '../people/Opened.tsx';
 import { Friends } from '../people/Feed.tsx';
 import { tr } from '../i18n.ts';
 
@@ -40,6 +42,7 @@ export function Home() {
   return (
     <main className="screen">
       <SearchHead title={tr('Кино')} kind="film" />
+      <OpenedCard />
       {recent.length === 0 && want.length === 0 && rated === 0 && <Welcome />}
       {want.length > 0 && (
         <>
@@ -66,12 +69,13 @@ export function Home() {
       )}
       {!api.demo && <Friends />}
       {popular.length > 0 && <Popular items={popular} />}
-      {(rated > 0 || want.length > 0) && (
+      {(!api.demo || rated > 0 || want.length > 0) && (
         <>
           <Sec title={tr('Списки')} />
           <div className="list">
+            {!api.demo && <MyLists />}
             {fives > 0 && <LinkRow icon="star" text={tr('Мои пятёрки')} note={films(fives)} onClick={() => nav.push({ name: 'films', rating: 5 })} />}
-            <LinkRow icon="rewatch" text={tr('Пересматриваю')} note={tr('Два раза и больше')} onClick={() => nav.push({ name: 'films', again: true })} />
+            {rated > 0 && <LinkRow icon="rewatch" text={tr('Пересматриваю')} note={tr('Два раза и больше')} onClick={() => nav.push({ name: 'films', again: true })} />}
             {want.length > 0 && <LinkRow icon="clock" text={tr('Короткие, до 100 минут')} note={tr('Из «Хочу посмотреть»')} onClick={() => nav.push({ name: 'want', short: true })} />}
           </div>
         </>

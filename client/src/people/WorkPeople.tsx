@@ -6,6 +6,7 @@ import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
 import { Sec } from '../ui/Bits.tsx';
 import { Marks } from '../ui/Marks.tsx';
+import { ListRow } from '../lists/bits.tsx';
 import { CardItem, Face } from './bits.tsx';
 
 // На карточке: что поставили те, на кого подписан, и рецензии остальных
@@ -14,7 +15,7 @@ export function WorkPeople({ id }: { id: string }) {
   const d = useLoad(() => api.people.ofWork(id), [id]);
   const [all, setAll] = useState(false);
   if (!d.data) return null; // не ответило: карточка полна и без этого
-  const { friends, reviews } = d.data;
+  const { friends, reviews, lists } = d.data;
   return (
     <>
       {friends.length > 0 && (
@@ -35,6 +36,12 @@ export function WorkPeople({ id }: { id: string }) {
         <>
           <Sec title={tr('Рецензии')} link={!all && reviews.length > 3 ? tr('Ещё {0}', num(reviews.length - 3)) : undefined} onClick={() => setAll(true)} />
           {(all ? reviews : reviews.slice(0, 3)).map((c) => <CardItem key={c.id} c={c} film={false} />)}
+        </>
+      )}
+      {lists.length > 0 && (
+        <>
+          <Sec title={tr('В списках')} />
+          <div className="list">{lists.map((l) => <ListRow key={l.id} l={l} author />)}</div>
         </>
       )}
     </>

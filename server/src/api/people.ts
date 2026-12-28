@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
-import { blocks, comments, follows, notices, reports, reviewLikes, reviews, users } from '../db/schema.ts';
+import { blocks, comments, follows, lists, notices, reports, reviewLikes, reviews, users } from '../db/schema.ts';
 import { computeMatch, type RatedWork } from '../domain/match.ts';
 import { BIO, cleanHandle, COMMENT, goodHandle, MATCH_COMMON } from '../domain/people.ts';
 import { emptyCounts, percentile, stepIndex } from '../domain/scale.ts';
@@ -11,6 +11,7 @@ import { cleanMessage } from '../services/faults.ts';
 import { getFavorites } from '../services/favorites.ts';
 import { cards, photo, seenBy, shared, type Person } from '../services/people.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
+import { listSeenBy, listsWhere } from './lists.ts';
 import { langOf, shownTitle } from '../services/titles.ts';
 
 const PAGE = 20;
@@ -143,10 +144,11 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
     const { viewer, who } = await person(req);
     const mine = who.id === viewer;
     const [counts, favorites, bars] = await Promise.all([
-      db.execute<{ films: number; year: number; reviews: number; followers: number; following: number; follow: boolean; back: boolean }>(sql`
+      db.execute<{ films: number; year: number; reviews: number; lists: number; followers: number; following: number; follow: boolean; back: boolean }>(sql`
         select count(distinct e.work_id) filter (where w.kind = 'film')::int as films,
           count(distinct e.work_id) filter (where w.kind = 'film' and extract(year from e.watched_on) = extract(year from (now() at time zone 'Asia/Tashkent')))::int as year,
           count(r.id)::int as reviews,
+          (select count(*)::int from lists l where l.owner_id = ${who.id} and l.kind = 'own' and not l.hidden and l.removed_at is null and l.deleted_at is null) as lists,
           ${followCount('followers', who.id, viewer)} as followers, ${followCount('following', who.id, viewer)} as following,
           exists (select 1 from follows f where f.follower_id = ${viewer} and f.followee_id = ${who.id}) as follow,
           exists (select 1 from follows f where f.follower_id = ${who.id} and f.followee_id = ${viewer}) as back
@@ -226,6 +228,12 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
     return page(r.rows.map(({ rating2, ...w }) => ({ ...w, rating: fromRating2(rating2) })), offset, size);
   });
 
+  app.get('/people/:handle/lists', async (req) => {
+    const { viewer, who } = await person(req);
+    // свой профиль здесь такой, каким его видят другие
+    return { items: await listsWhere(db, viewer, sql`l.owner_id = ${who.id} and not l.hidden and l.removed_at is null`, 200) };
+  });
+
   app.get('/people/:handle/:side', async (req) => {
     const { viewer, who } = await person(req);
     const { side } = z.object({ side: z.enum(['followers', 'following']) }).parse(req.params);
@@ -289,12 +297,13 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
     const viewer = requireUser(req);
     const id = uuidOf(req);
     const followed = sql`e.user_id in (select f.followee_id from follows f where f.follower_id = ${viewer})`;
-    const [friends, popular] = await Promise.all([
+    const [friends, popular, inLists] = await Promise.all([
       cards(db, viewer, req.lang, { where: sql`e.work_id = ${id} and ${followed} and not exists (select 1 from entries n where n.user_id = e.user_id and n.work_id = e.work_id and not n.hidden and n.unfinished_at_min is null
         and (coalesce(n.watched_on, '0001-01-01'), n.created_at, n.id) > (coalesce(e.watched_on, '0001-01-01'), e.created_at, e.id))`, order: sql`e.created_at desc`, limit: 30 }),
       cards(db, viewer, req.lang, { where: sql`e.work_id = ${id} and e.user_id <> ${viewer} and r.id is not null`, order: sql`(select count(*) from review_likes l where l.review_id = r.id) desc, r.created_at desc`, limit: 20 }),
+      listsWhere(db, viewer, sql`l.owner_id <> ${viewer} and exists (select 1 from list_items i where i.list_id = l.id and i.work_id = ${id})`, 6),
     ]);
-    return { friends, reviews: popular };
+    return { friends, reviews: popular, lists: inLists };
   });
 
   async function reviewOf(req: FastifyRequest) {
@@ -363,11 +372,12 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
   // Жалоба уходит автору в бот с кнопками (bot/bots.ts)
   app.post('/people/reports', async (req, reply) => {
     const viewer = requireUser(req);
-    const b = z.object({ type: z.enum(['user', 'review', 'comment']), id: z.string().max(64), reason: z.enum(['spam', 'rude', 'spoiler', 'other']) }).parse(req.body);
+    const b = z.object({ type: z.enum(['user', 'review', 'comment', 'list']), id: z.string().max(64), reason: z.enum(['spam', 'rude', 'spoiler', 'other']) }).parse(req.body);
     const uuid = b.type === 'user' ? null : z.string().uuid().parse(b.id);
     const found = await db.execute<{ id: string; handle: string | null; text: string | null }>(
       b.type === 'user' ? sql`select u.id::text, u.handle, concat_ws(' · ', u.name, u.bio) as text from users u where u.handle = ${cleanHandle(b.id)} and u.id <> ${viewer} and ${seenBy(viewer)}`
       : b.type === 'review' ? sql`select r.id::text, u.handle, r.body as text from reviews r join entries e on e.id = r.entry_id join works w on w.id = e.work_id join users u on u.id = e.user_id where r.id = ${uuid} and u.id <> ${viewer} and ${shared} and ${seenBy(viewer)}`
+      : b.type === 'list' ? sql`select l.id::text, u.handle, concat_ws(' · ', l.title, l.note) as text from lists l join users u on u.id = l.owner_id where l.id = ${uuid} and u.id <> ${viewer} and ${listSeenBy(viewer)}`
       : sql`select c.id::text, u.handle, c.body as text from comments c join users u on u.id = c.user_id where c.id = ${uuid} and u.id <> ${viewer} and ${seenBy(viewer)}`);
     const target = found.rows[0];
     if (!target) throw new ApiError(404, 'target', 'Этого уже нет');
@@ -378,6 +388,7 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
     const times = await db.$count(reports, same);
     if (times >= HIDE_AT && b.type === 'review') await db.update(reviews).set({ removedAt: new Date() }).where(eq(reviews.id, target.id));
     if (times >= HIDE_AT && b.type === 'comment') await db.update(comments).set({ removedAt: new Date() }).where(eq(comments.id, target.id));
+    if (times >= HIDE_AT && b.type === 'list') await db.update(lists).set({ removedAt: new Date() }).where(eq(lists.id, target.id));
     await bot?.report(r!.id, { type: b.type, reason: b.reason, handle: target.handle, text: target.text ?? '', times, hidden: times >= HIDE_AT && b.type !== 'user' }).catch((e) => req.log.warn(cleanMessage(e)));
     return reply.status(201).send({ ok: true });
   });

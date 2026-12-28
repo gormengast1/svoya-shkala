@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { tr } from '../i18n.ts';
@@ -24,7 +24,12 @@ export function People() {
     const t = setTimeout(() => setQ(text.trim()), 300);
     return () => clearTimeout(t);
   }, [text]);
-  const d = useLoad(() => api.people.find(q), [q]);
+  const d = useLoad(async () => ({ q, items: (await api.people.find(q)).items }), [q]);
+  // подписался: строка остаётся на месте, хотя сервер теперь ставит её в конец
+  const order = useRef({ q: '', at: new Map<string, number>() });
+  if (d.data && (order.current.q !== d.data.q || order.current.at.size === 0)) order.current = { q: d.data.q, at: new Map(d.data.items.map((p, i) => [p.handle, i])) };
+  const place = (h: string) => order.current.at.get(h) ?? 99;
+  const items = d.data ? [...d.data.items].sort((a, b) => place(a.handle) - place(b.handle)) : [];
   const { invite } = useInvite();
   const hint = tr('Имя или @имя профиля');
   return (
@@ -36,7 +41,7 @@ export function People() {
       {d.data && d.data.items.length > 0 && (
         <>
           {!q && <Sec title={tr('Кого почитать')} />}
-          <div className="list">{d.data.items.map((p) => <PersonRow key={p.handle} p={p} />)}</div>
+          <div className="list">{items.map((p) => <PersonRow key={p.handle} p={p} />)}</div>
           {!q && <p className="note">{tr('Сверху те, чьи оценки ближе к твоим')}</p>}
         </>
       )}

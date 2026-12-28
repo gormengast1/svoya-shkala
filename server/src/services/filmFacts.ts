@@ -6,6 +6,7 @@ import { fromRating2 } from './scaleStore.ts';
 import type { Lang } from './titles.ts';
 import type { TmdbClient } from './tmdb.ts';
 
+const KEEP = 4000; // база бесплатная и маленькая: перебором страниц её не заполнить
 const FRESH = 7 * 86_400_000; // сервисы и премьеры меняются, а каждое открытие спрашивать TMDB незачем
 const TMDB_LANG: Record<Lang, string> = { ru: 'ru-RU', uz: 'ru-RU', en: 'en-US' };
 
@@ -16,6 +17,7 @@ async function kept<T>(db: Db, key: string, ask: () => Promise<T>): Promise<T> {
   try {
     const data = await ask();
     await db.insert(tmdbKept).values({ key, data }).onConflictDoUpdate({ target: tmdbKept.key, set: { data, at: new Date() } });
+    if (Math.random() < 0.02) await db.execute(sql`delete from tmdb_kept where key in (select key from tmdb_kept order by at desc offset ${KEEP})`).catch(() => {}); // чистка подождёт, карточка нет
     return data;
   } catch (e) {
     if (old) return old.data as T;

@@ -20,6 +20,7 @@ export interface MatchInput {
   sharedEvents?: number; // показы, куда оба нажали «иду» или «хочу»
   meanA?: number | null; // средняя оценка — «оба строже большинства»
   meanB?: number | null;
+  minRatings?: number; // сколько оценок нужно каждому, без него порог знакомств
 }
 
 export type Reason =
@@ -46,7 +47,8 @@ export function intensityWeight(pa: number, pb: number): number {
 }
 
 export function computeMatch(input: MatchInput): MatchResult | null {
-  if (input.a.length < MATCH_MIN_RATINGS || input.b.length < MATCH_MIN_RATINGS) return null;
+  const need = input.minRatings ?? MATCH_MIN_RATINGS;
+  if (input.a.length < need || input.b.length < need) return null;
   const byB = new Map(input.b.map((w) => [w.workId, w]));
   let wSum = 0;
   let agreeSum = 0;

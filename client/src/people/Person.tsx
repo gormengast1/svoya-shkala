@@ -7,7 +7,7 @@ import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
 import { Bars } from '../ui/Bars.tsx';
 import { LinkRow, Sec } from '../ui/Bits.tsx';
-import { FilmTile, Rail } from '../ui/Grid.tsx';
+import { FilmTile } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Empty, ErrorBox, GridSkeleton, Skeleton } from '../ui/States.tsx';
 import { usePages } from '../ui/usePages.tsx';
@@ -28,7 +28,7 @@ export function Person({ handle }: { handle: string }) {
       <div className="row" style={{ gap: 16 }}>
         <Face who={p} size={80} />
         <div className="grow col">
-          <h1 className="t24">{p.name}</h1>
+          <h1 className={p.name.length > 14 ? 't20' : 't24'}>{p.name}</h1>
           <p className="note">@{p.handle}{p.back && ` · ${tr('читает тебя')}`}</p>
         </div>
         {!p.mine && <button className="ib edge" style={{ marginBottom: 'auto', marginTop: -4 }} aria-label={tr('Ещё')} aria-haspopup="dialog" onClick={() => setMore(true)}><Icon name="more" /></button>}
@@ -77,7 +77,7 @@ function Match({ m }: { m: NonNullable<PersonPage['match']> }) {
       {m.loved.length > 0 && (
         <>
           <b>{tr('Любите оба')}</b>
-          <Rail items={m.loved} note={(w) => <span className="note">{w.year}</span>} />
+          <div className="grid">{m.loved.map((w) => <FilmTile key={w.id} w={w}><span className="note">{w.year}</span></FilmTile>)}</div>
         </>
       )}
       {m.dispute && <p className="note">{tr('Главный спор: «{0}», ты {1}, а здесь {2}', m.dispute.title, fmt(m.dispute.mine), fmt(m.dispute.theirs))}</p>}

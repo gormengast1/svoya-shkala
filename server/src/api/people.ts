@@ -132,10 +132,10 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
             where e.rating2 is not null and w.kind = 'film' and ${shared} order by e.user_id, e.work_id, e.watched_on desc nulls last, e.created_at desc),
           near as (select b.user_id, count(*)::int as common, avg(abs(a.rating2 - b.rating2)) as apart from last a join last b on b.work_id = a.work_id and b.user_id <> a.user_id
             where a.user_id = ${viewer} group by b.user_id)
-          select u.handle, u.name, ${photo} as photo, ${filmCount} as films, false as follow, coalesce(n.common, 0) as common
+          select u.handle, u.name, ${photo} as photo, ${filmCount} as films, ${isFollowed(viewer)} as follow, coalesce(n.common, 0) as common
           from users u left join near n on n.user_id = u.id
-          where u.id <> ${viewer} and ${seenBy(viewer)} and not ${isFollowed(viewer)}
-          order by coalesce((9 - n.apart) * least(n.common, ${MATCH_COMMON}), 0) desc, films desc, u.handle limit 30`);
+          where u.id <> ${viewer} and ${seenBy(viewer)}
+          order by follow, coalesce((9 - n.apart) * least(n.common, ${MATCH_COMMON}), 0) desc, films desc, u.handle limit 30`);
     return { items: r.rows };
   });
 
@@ -187,7 +187,7 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
     const mine = await ratedOf(viewer, true);
     const has = new Set(theirs.map((x) => x.workId));
     const common = mine.filter((x) => has.has(x.workId)).length;
-    const m = common >= MATCH_COMMON ? computeMatch({ a: placed(mine), b: placed(theirs), ratersCount: () => 1 }) : null;
+    const m = common >= MATCH_COMMON ? computeMatch({ a: placed(mine), b: placed(theirs), ratersCount: () => 1, minRatings: MATCH_COMMON }) : null;
     if (!m) return { common, need: MATCH_COMMON, percent: null, loved: [], dispute: null };
     const loved = m.reasons.flatMap((r) => (r.kind === 'both-loved' ? r.workIds : []));
     const d = m.biggestDisagreement;

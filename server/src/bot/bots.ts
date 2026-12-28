@@ -21,6 +21,9 @@ export interface BotVoice {
 const REASONS: Record<string, string> = { spam: 'спам', rude: 'грубость', spoiler: 'спойлер без метки', other: 'другое' };
 const WHAT = { user: 'Профиль', review: 'Рецензия', comment: 'Ответ' };
 
+// Имя человек пишет сам, а сообщение приходит от бота: «evil.com» или «@кто-то» стали бы ссылкой
+export const plainName = (s: string) => s.replace(/[^\p{L}\p{M}\p{N} '’ʻʼ-]+/gu, ' ').replace(/\s+/g, ' ').trim() || '…';
+
 // По умолчанию grammy ждёт ответа 500 секунд, функция на Vercel живёт 300
 const CLIENT = { client: { timeoutSeconds: 20 } };
 
@@ -111,8 +114,8 @@ export function createMainBot(config: Config, db: Db) {
     open,
     voice: {
       link: async (payload) => `https://t.me/${(username ??= (await bot.api.getMe()).username)}?start=${payload}`,
-      pairJoined: (tgId, name, code, lang) => notify(tgId, T.pairJoined[lang](name), `pair_${code}`, lang),
-      social: (tgId, lang, kind, name) => notify(tgId, T[kind][lang](name), 'notices', lang),
+      pairJoined: (tgId, name, code, lang) => notify(tgId, T.pairJoined[lang](plainName(name)), `pair_${code}`, lang),
+      social: (tgId, lang, kind, name) => notify(tgId, T[kind][lang](plainName(name)), 'notices', lang),
       async report(id, r) {
         if (!config.ADMIN_TG_ID) return;
         const head = `Жалоба: ${REASONS[r.reason] ?? r.reason}. ${WHAT[r.type]} @${r.handle ?? '?'}, жалоб ${r.times}${r.hidden ? ', уже скрыто до твоего решения' : ''}`;

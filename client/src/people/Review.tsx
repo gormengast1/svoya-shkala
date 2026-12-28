@@ -33,7 +33,7 @@ export function Review({ id }: { id: string }) {
         <div className="list">
           {comments.map((c) => (
             <div key={c.id} style={{ alignItems: 'flex-start' }}>
-              <button aria-label={c.who.name} onClick={() => nav.push({ name: 'person', handle: c.who.handle })}><Face who={c.who} /></button>
+              <button style={{ minHeight: 44 }} aria-label={c.who.name} onClick={() => nav.push({ name: 'person', handle: c.who.handle })}><Face who={c.who} /></button>
               <span className="col grow">
                 <span className="row" style={{ gap: 8 }}><b>{c.who.name}</b><span className="note">{when(c.at)}</span></span>
                 <span className="text">{c.body}</span>

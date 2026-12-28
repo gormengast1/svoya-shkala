@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GrammyError } from 'grammy';
-import { createMainBot } from '../src/bot/bots.ts';
+import { createMainBot, plainName } from '../src/bot/bots.ts';
 import type { Config } from '../src/config.ts';
 import type { Db } from '../src/db/client.ts';
 import { isLetterboxdFile } from '../src/import/letterboxd.ts';
@@ -38,4 +38,10 @@ test('архив: берём только файлы Letterboxd', () => {
     ['diary.csv', 'letterboxd-me/likes/films.csv', 'deleted/diary.csv', 'x.csv', 'notdiary.csv', '__MACOSX/diary.csv'].filter(isLetterboxdFile),
     ['diary.csv', 'letterboxd-me/likes/films.csv'],
   );
+});
+
+test('бот: имя человека в сообщении не становится ссылкой', () => {
+  assert.equal(plainName('Аня t.me/scam @evil /start https://a.uz'), 'Аня t me scam evil start https a uz');
+  assert.equal(plainName("Oʻtkir O'Neil-Smith"), "Oʻtkir O'Neil-Smith");
+  assert.equal(plainName('...'), '…');
 });

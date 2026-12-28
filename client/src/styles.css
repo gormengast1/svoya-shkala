@@ -126,7 +126,7 @@ b, .m { font-weight: 500; }
 .btn-main:active { background: var(--press); }
 .btn:disabled { opacity: 0.5; }
 .btns { display: flex; gap: 12px; }
-.btns .btn { flex: 1; padding: 0 8px; }
+.btns .btn { flex: 1 1 auto; padding: 0 8px; }
 .link { min-height: 44px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
 .ib { position: relative; width: 48px; height: 48px; display: grid; place-items: center; flex: none; border-radius: 50%; transition: background 0.12s; }
 .ib:active { background: var(--soft); }

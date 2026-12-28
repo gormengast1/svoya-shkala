@@ -13,11 +13,12 @@ export function Notices() {
   const nav = useNav();
   useChrome({ back: nav.pop });
   const d = useLoad(() => api.people.notices(), []);
-  const fresh = d.data?.items.some((n) => !n.seen);
-  // прочитано, когда человек их увидел; точка на профиле погаснет при возврате
+  // Прочитано, когда человек их увидел; точка на профиле погаснет при возврате. Отмечаем и при пустом
+  // списке: подписался и отписался, строки уже нет, а точка горела бы вечно
+  const shown = !!d.data;
   useEffect(() => {
-    if (fresh) return () => void api.people.seen().then(bump, () => {});
-  }, [fresh]);
+    if (shown) return () => void api.people.seen().then(bump, () => {});
+  }, [shown]);
   return (
     <main className="screen">
       <h1>{tr('Уведомления')}</h1>
@@ -31,7 +32,7 @@ export function Notices() {
                 <Face who={n.who} />
                 <span className="col grow" style={{ gap: 0 }}>
                   <span className="row" style={{ gap: 8 }}><b className="ell">{n.who.name}</b>{!n.seen && <i className="dot" role="img" aria-label={tr('новое')} />}</span>
-                  <span className="note">{said(n)}, {when(n.at)}</span>
+                  <span className="note">{said(n)} · {when(n.at)}</span>
                   {n.body && <span className="two">{n.body}</span>}
                 </span>
               </button>

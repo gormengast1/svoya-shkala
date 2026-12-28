@@ -14,6 +14,9 @@ export type Route =
   | { name: 'time' }
   | { name: 'chance'; films: TimedFilm[]; blind: boolean } // случайный из отобранных
   | { name: 'quiz' }
+  | { name: 'notes' } // цитаты и заметки
+  | { name: 'size'; size: number } // книга по объёму
+  | { name: 'shelfAdd'; id: string; title: string }
   | { name: 'pair'; code?: string } // вдвоём; с кодом — по ссылке
   | { name: 'star'; id: number } // актёр, режиссёр
   | { name: 'feed' }

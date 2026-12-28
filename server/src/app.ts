@@ -24,6 +24,7 @@ import { bookRoutes } from './api/books.ts';
 import type { BotVoice } from './bot/bots.ts';
 import { peopleRoutes } from './api/people.ts';
 import { quizRoutes } from './api/quiz.ts';
+import { bookNoteRoutes } from './api/bookNotes.ts';
 import { listRoutes } from './api/lists.ts';
 import { pairRoutes } from './api/pairs.ts';
 import { faultRoutes } from './api/faults.ts';
@@ -120,6 +121,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       await peopleRoutes(v1, deps);
       await listRoutes(v1, deps);
       await quizRoutes(v1, deps);
+      await bookNoteRoutes(v1, deps);
       await profileRoutes(v1, deps);
       await recapRoutes(v1, deps);
       await bookRoutes(v1, deps);

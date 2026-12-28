@@ -5,7 +5,8 @@ import { shownTitle } from '../services/titles.ts';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import type { Db } from '../db/client.ts';
-import { covers, progressEvents, userWorks, works, workTexts } from '../db/schema.ts';
+import { bookNotes, covers, progressEvents, userWorks, works, workTexts } from '../db/schema.ts';
+import { goalOf } from './bookNotes.ts';
 import { sameBook } from '../domain/books.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
 
@@ -121,7 +122,8 @@ export async function bookRoutes(app: FastifyInstance, { db, books, fault }: Dep
       where u.user_id = ${userId}
       order by u.updated_at desc, w.id
       limit 3000`);
-    return { items: r.rows.map(({ rating2, ...b }) => ({ ...b, rating: fromRating2(rating2) })) };
+    const [goal, notes] = await Promise.all([goalOf(db, userId), db.$count(bookNotes, eq(bookNotes.userId, userId))]);
+    return { items: r.rows.map(({ rating2, ...b }) => ({ ...b, rating: fromRating2(rating2) })), goal, notes };
   });
 
   // Полка, страница и число страниц в своём издании. Меняем только то, что прислали.

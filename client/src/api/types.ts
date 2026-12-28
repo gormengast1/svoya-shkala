@@ -1,3 +1,4 @@
+import type { Goal } from '@domain/goal.ts';
 import type { FilmFacts, Job, PersonFacts, TmdbFilm } from '@domain/filmFacts.ts';
 import type { Recap } from '@domain/recap.ts';
 // Ответы сервера (server/src/api). Демо-режим отдаёт то же самое.
@@ -122,15 +123,24 @@ export interface QuizApi {
   link(): Promise<{ link: string }>;
 }
 
+// ── Цитаты и заметки ──
+export interface BookNote { id: string; workId: string; quote: boolean; page: number | null; body: string; on: string; title: string; directors: string[] | null; poster: string | null }
+export interface NotesApi {
+  all(offset: number): Promise<{ items: BookNote[]; next: number | null }>;
+  of(workId: string): Promise<{ items: BookNote[] }>;
+  put(id: string, n: Pick<BookNote, 'workId' | 'quote' | 'page' | 'body'>): Promise<void>; // новая, правка и возврат
+  remove(id: string): Promise<void>;
+}
+
 // ── Списки ──
-export interface ListLite { id: string; title: string; ranked: boolean; hidden: boolean; count: number; posters: (string | null)[]; has?: boolean; handle: string | null; name: string }
+export interface ListLite { id: string; title: string; ranked: boolean; hidden: boolean; shelf: boolean; count: number; posters: (string | null)[]; has?: boolean; handle: string | null; name: string }
 export type ListItem = WorkLite & { kind: string; directors: string[] | null; note: string | null; seen: boolean; rating: number | null };
-export interface ListPage { id: string; title: string; note: string | null; ranked: boolean; hidden: boolean; removed: boolean; mine: boolean; who: Who; items: ListItem[] }
+export interface ListPage { id: string; title: string; note: string | null; ranked: boolean; hidden: boolean; shelf: boolean; removed: boolean; mine: boolean; who: Who; items: ListItem[] }
 export type ListForm = { title: string; note: string; ranked: boolean; hidden: boolean };
 export interface ListsApi {
   mine(workId?: string): Promise<{ items: ListLite[] }>;
   get(id: string): Promise<ListPage>;
-  create(f: ListForm, workId?: string): Promise<{ id: string }>;
+  create(f: ListForm & { shelf?: boolean }, workId?: string): Promise<{ id: string }>;
   edit(id: string, f: ListForm): Promise<void>;
   remove(id: string): Promise<void>;
   restore(id: string): Promise<void>;
@@ -314,7 +324,8 @@ export interface Api {
   bookSearch(q: string): Promise<{ items: BookHit[]; partial: boolean }>; // в чужих базах
   addBook(refs: BookRefs): Promise<{ id: string }>;
   addOwnBook(b: { title: string; author: string; pages: number | null }): Promise<{ id: string }>;
-  books(): Promise<{ items: MyBook[] }>;
+  books(): Promise<{ items: MyBook[]; goal?: Goal | null; notes?: number }>;
+  setGoal(year: number, books: number | null): Promise<void>;
   setBook(id: string, p: { status?: Shelf; page?: number; pages?: number }): Promise<void>;
   removeBook(id: string): Promise<void>;
   setCover(id: string, photo: Blob): Promise<void>;
@@ -341,6 +352,7 @@ export interface Api {
   people: PeopleApi;
   lists: ListsApi;
   quiz: QuizApi;
+  notes: NotesApi;
   profile(): Promise<MyProfile>;
   setFavorites(ids: string[]): Promise<void>;
   films(q: FilmQuery, offset: number): Promise<{ items: MyFilm[]; total: number; next: number | null }>;

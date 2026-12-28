@@ -3,7 +3,7 @@ import { buildRecap } from '@domain/recap.ts';
 import { peersByStep } from '@domain/peers.ts';
 import { today } from '../format.ts';
 import { lang } from '../i18n.ts';
-import type { PeopleApi, ListsApi, QuizApi, Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
+import type { PeopleApi, ListsApi, NotesApi, QuizApi, Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
 
 // Демо без сервера: открывается в браузере и вне Telegram. Данные выдуманные,
 // хранятся в localStorage этого браузера. Логика шкалы и итогов та же, что на сервере.
@@ -337,6 +337,8 @@ export function createDemoApi(): Api {
       return wait(undefined);
     },
     // людей в демо нет: выдуманных не показываем, экраны прячут всё это по api.demo
+    setGoal: () => Promise.reject(new Error('Книги работают только в Telegram')),
+    notes: new Proxy({} as NotesApi, { get: () => () => Promise.reject(new Error('Книги работают только в Telegram')) }),
     quiz: new Proxy({} as QuizApi, { get: () => () => Promise.reject(new Error('Киноквиз работает в Telegram')) }),
     lists: new Proxy({} as ListsApi, { get: () => () => Promise.reject(new Error('Списки работают в Telegram')) }),
     people: new Proxy({} as PeopleApi, { get: () => () => Promise.reject(new Error('Подписки работают в Telegram')) }),

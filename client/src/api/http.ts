@@ -189,6 +189,13 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     dropReview: async (id) => {
       await call('DELETE', `/entries/${id}/review`);
     },
+    setGoal: (year, books) => call('PUT', '/me/goal', { year, books }),
+    notes: {
+      all: (offset) => call('GET', `/me/notes?offset=${offset}`),
+      of: (work) => call('GET', `/me/notes?work=${work}`),
+      put: (id, n) => call('PUT', `/me/notes/${id}`, n),
+      remove: (id) => call('DELETE', `/me/notes/${id}`),
+    },
     quiz: {
       get: () => call('GET', '/quiz'),
       answer: (day, n, pick) => call('POST', '/quiz', { day, n, pick }),

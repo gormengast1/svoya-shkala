@@ -20,14 +20,15 @@ export function Lists({ handle, who }: { handle?: string; who?: string }) {
   const nav = useNav();
   const [fresh, setFresh] = useState(false);
   const d = useLoad(() => (handle ? api.people.lists(handle) : api.lists.mine()), [handle]);
+  const items = d.data?.items.filter((l) => handle || !l.shelf); // свои полки стоят в «Книгах»
   useChrome({ back: nav.pop, main: handle ? null : { text: tr('Новый список'), onClick: () => setFresh(true) } });
   return (
     <>
     <main className="screen">
       <div className="col"><h1>{tr('Списки')}</h1>{who && <p className="note">{who}</p>}</div>
       {!d.data && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />)}
-      {d.data?.items.length === 0 && <Empty title={tr('Списков пока нет')} />}
-      {!!d.data?.items.length && <div className="list">{d.data.items.map((l) => <ListRow key={l.id} l={l} />)}</div>}
+      {items?.length === 0 && <Empty title={tr('Списков пока нет')} />}
+      {!!items?.length && <div className="list">{items.map((l) => <ListRow key={l.id} l={l} />)}</div>}
     </main>
     {fresh && <ListForm onClose={() => setFresh(false)} onDone={(id) => nav.push({ name: 'list', id })} />}
     </>
@@ -41,7 +42,7 @@ export function List({ id }: { id: string }) {
   const d = useLoad(() => api.lists.get(id), [id]);
   const [open, setOpen] = useState<'menu' | 'form' | 'order' | 'report' | null>(null);
   const l = d.data;
-  useChrome({ back: nav.pop, main: l?.mine ? { text: tr('Добавить фильм'), onClick: () => nav.push({ name: 'listAdd', id, title: l.title }) } : null });
+  useChrome({ back: nav.pop, main: l?.mine ? { text: l.shelf ? tr('Добавить книги') : tr('Добавить фильм'), onClick: () => nav.push({ name: l.shelf ? 'shelfAdd' : 'listAdd', id, title: l.title }) } : null });
   if (!l) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <GridSkeleton />}</main>;
   if (open === 'order') return <Order l={l} onDone={() => setOpen(null)} />;
   const seen = l.items.filter((x) => x.seen).length;
@@ -51,7 +52,7 @@ export function List({ id }: { id: string }) {
     nav.pop(); // до перечитывания: удалённого списка уже нет
   }).then((ok) => {
     if (!ok) return;
-    toast({ text: tr('Список удалён'), action: { text: tr('Вернуть'), onClick: () => void api.lists.restore(id).then(bump, () => (haptic.fail(), toast({ text: tr('Не получилось вернуть') }))) } });
+    toast({ text: l?.shelf ? tr('Полка удалена, книги на месте') : tr('Список удалён'), action: { text: tr('Вернуть'), onClick: () => void api.lists.restore(id).then(bump, () => (haptic.fail(), toast({ text: tr('Не получилось вернуть') }))) } });
   });
   const share = () => void act(async () => shareLink((await api.lists.link(id)).link, l.title));
 
@@ -67,27 +68,27 @@ export function List({ id }: { id: string }) {
         )}
         {l.removed && <p className="note">{tr('Список скрыт из-за жалоб, видишь его только ты')}</p>}
         {l.note && <ReviewText body={l.note} spoiler={false} />}
-        {l.items.length > 0 && (
+        {l.items.length > 0 && !(l.shelf && l.mine) && (
           <div className="col" style={{ gap: 8 }}>
             <p className="m">{tr('Знакомо {0} из {1}', seen, l.items.length)}</p>
             <span className="progress"><i style={{ width: `${(seen / l.items.length) * 100}%` }} /></span>
           </div>
         )}
-        {l.items.length === 0 && <Empty title={tr('Список пока пуст')}>{l.mine && <p className="note">{tr('Добавь фильм поиском или кнопкой «В список» на карточке')}</p>}</Empty>}
+        {l.items.length === 0 && <Empty title={l.shelf ? tr('На полке пока пусто') : tr('Список пока пуст')}>{l.mine && !l.shelf && <p className="note">{tr('Добавь фильм поиском или кнопкой «В список» на карточке')}</p>}</Empty>}
         <Films l={l} />
       </main>
       {open === 'menu' && (
         <Actions title={l.title} onClose={() => setOpen(null)} items={l.mine ? [
           { text: tr('Поделиться'), icon: 'upload', onClick: () => (setOpen(null), share()) },
-          { text: tr('Изменить список'), icon: 'pencil', onClick: () => setOpen('form') },
+          { text: l.shelf ? tr('Изменить полку') : tr('Изменить список'), icon: 'pencil', onClick: () => setOpen('form') },
           ...(l.items.length ? [{ text: tr('Порядок и лишнее'), icon: 'list' as const, onClick: () => setOpen('order') }] : []),
-          { text: tr('Удалить список'), icon: 'trash', onClick: () => (setOpen(null), remove()) },
+          { text: l.shelf ? tr('Удалить полку') : tr('Удалить список'), icon: 'trash', onClick: () => (setOpen(null), remove()) },
         ] : [
           { text: tr('Поделиться'), icon: 'upload', onClick: () => (setOpen(null), share()) },
           { text: tr('Пожаловаться'), icon: 'more', onClick: () => setOpen('report') },
         ]} />
       )}
-      {open === 'form' && <ListForm id={id} old={{ title: l.title, note: l.note ?? '', ranked: l.ranked, hidden: l.hidden }} onClose={() => setOpen(null)} />}
+      {open === 'form' && <ListForm shelf={l.shelf} id={id} old={{ title: l.title, note: l.note ?? '', ranked: l.ranked, hidden: l.hidden }} onClose={() => setOpen(null)} />}
       {open === 'report' && <Moderate what={{ type: 'list', id }} who={l.who} onClose={() => setOpen(null)} onBlocked={nav.pop} />}
     </>
   );
@@ -163,6 +164,40 @@ function Place({ at, name, onMove }: { at: number; name: string; onMove: (to: nu
     setText(null);
   };
   return <input className="place" inputMode="numeric" enterKeyHint="done" aria-label={tr('Место: {0}', name)} value={text ?? String(at + 1)} maxLength={3} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value.replace(/\D/g, ''))} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
+}
+
+// На полку ставим из своей библиотеки: отмечаем сразу несколько
+export function ShelfAdd({ id, title }: { id: string; title: string }) {
+  const nav = useNav();
+  useChrome({ back: nav.pop, main: { text: tr('Готово'), onClick: nav.pop } });
+  const inside = useLoad(() => api.lists.get(id), [id]);
+  const d = useLoad(() => api.books(), [], 'books');
+  const { busy, act } = useAct();
+  const [q, setQ] = useState('');
+  const s = q.trim().toLowerCase();
+  const has = new Set(inside.data?.items.map((x) => x.id));
+  const all = d.data?.items ?? [];
+  const found = all.filter((b) => !s || `${b.title} ${b.directors?.join(' ') ?? ''}`.toLowerCase().includes(s));
+  const failed = d.error ?? inside.error;
+  return (
+    <main className="screen">
+      <div className="col"><h1>{tr('Добавить книги')}</h1><p className="note">{title}</p></div>
+      {all.length > 8 && <input className="fld" type="search" autoComplete="off" placeholder={tr('Название или автор')} aria-label={tr('Название или автор')} value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} />}
+      {(!d.data || !inside.data) && (failed ? <ErrorBox error={failed} retry={() => (d.reload(), inside.reload())} /> : <Skeleton rows={6} />)}
+      {d.data && !found.length && <Empty title={all.length ? tr('Ничего не нашли') : tr('В библиотеке пока нет книг')} />}
+      {d.data && inside.data && found.length > 0 && (
+        <div className="list" aria-busy={busy}>
+          {found.slice(0, 100).map((b) => (
+            <button key={b.id} role="checkbox" aria-checked={has.has(b.id)} disabled={busy} onClick={() => void act(() => api.lists.put(id, b.id, !has.has(b.id)))}>
+              <Poster title={b.title} path={b.poster} author={b.directors?.join(', ') ?? ''} w={40} />
+              <span className="grow"><b className="t16" lang={titleLang} style={{ display: 'block' }}>{b.title}</b><span className="note">{b.directors?.join(', ')}</span></span>
+              <Icon name={has.has(b.id) ? 'check' : 'plus'} size={20} />
+            </button>
+          ))}
+        </div>
+      )}
+    </main>
+  );
 }
 
 // Поиск, который не закрывается: добавляем фильмы один за другим

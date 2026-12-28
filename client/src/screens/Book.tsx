@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { daysLeft } from '@domain/books.ts';
-import { api, type HistoryItem, type Shelf } from '../api/index.ts';
+import { api, type BookNote, type HistoryItem, type Shelf } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { isoDate, longDate, pages, WEEK, weekday } from '../format.ts';
 import { useNav } from '../nav.tsx';
@@ -15,6 +15,7 @@ import { Poster } from '../ui/Poster.tsx';
 import { RatingCard } from '../ui/RatingCard.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { NoteRow, NoteSheet } from './NoteSheet.tsx';
 import { BookSheet } from './BookSheet.tsx';
 import { FilmSkeleton } from './Film.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
@@ -35,6 +36,8 @@ export function Book({ id }: { id: string }) {
   const [sheet, setSheet] = useState(false);
   const [whole, setWhole] = useState(false);
   const [review, setReview] = useState<HistoryItem | null>(null);
+  const notes = useLoad(() => (api.demo ? Promise.resolve({ items: [] }) : api.notes.of(id)), [id]);
+  const [note, setNote] = useState<BookNote | 'new' | null>(null);
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
   const { patch, remove, removing } = useHistory(toast, tr('Запись удалена'));
@@ -129,6 +132,16 @@ export function Book({ id }: { id: string }) {
           </div>
         )}
 
+        {!api.demo && (!!r.status || !!notes.data?.items.length) && (
+          <>
+            <Sec title={tr('Цитаты и заметки')} />
+            <div className="list">
+              {notes.data?.items.map((n) => <NoteRow key={n.id} n={n} onClick={() => setNote(n)} />)}
+              <button onClick={() => setNote('new')}><Icon name="plus" /><span className="grow t16">{tr('Сохранить цитату или мысль')}</span></button>
+            </div>
+          </>
+        )}
+
         {history.length > 0 && (
           <>
             <Sec title={tr('Когда читал')} />
@@ -154,6 +167,7 @@ export function Book({ id }: { id: string }) {
         )}
       </main>
       {review && <ReviewSheet id={id} c={c} h={review} onClose={() => setReview(null)} />}
+      {note && <NoteSheet book={{ id, title: c.title, page: reading ? r.page : 0 }} old={note === 'new' ? undefined : note} onClose={() => setNote(null)} />}
       {sheet && <BookSheet id={id} c={c} onClose={() => setSheet(false)} />}
     </>
   );

@@ -11,18 +11,21 @@ import { fromRating2 } from '../services/scaleStore.ts';
 import { shownTitle, type Lang } from '../services/titles.ts';
 import { visibleTo } from './books.ts';
 
-export type ListLite = { id: string; title: string; ranked: boolean; hidden: boolean; count: number; posters: (string | null)[]; has?: boolean; handle: string | null; name: string };
+export type ListLite = { id: string; title: string; ranked: boolean; hidden: boolean; shelf: boolean; count: number; posters: (string | null)[]; has?: boolean; handle: string | null; name: string };
 
 // l — список, u — его хозяин. Чужой список виден, если открыт и сам список, и профиль
 export const listSeenBy = (viewer: string): SQL => sql`(l.kind = 'own' and l.deleted_at is null and (l.owner_id = ${viewer} or (not l.hidden and l.removed_at is null and ${seenBy(viewer)})))`;
 // книги, которые хозяин добавил сам, другим не видны и в счёт не идут
 const itemSeenBy = (viewer: string): SQL => sql`(w.added_by is null or w.added_by = ${viewer})`;
 
+// своё фото обложки видит только тот, кто его поставил
+const coverFor = (viewer: string): SQL => sql`coalesce((select u2.custom_poster from user_works u2 where u2.user_id = ${viewer} and u2.work_id = w.id), w.poster_path)`;
+
 export async function listsWhere(db: Db, viewer: string, where: SQL, limit: number, workId: string | null = null): Promise<ListLite[]> {
   const r = await db.execute<ListLite & Record<string, unknown>>(sql`
-    select l.id, l.title, l.ranked, l.hidden, u.handle, u.name,
+    select l.id, l.title, l.ranked, l.hidden, l.shelf, u.handle, u.name,
       (select count(*)::int from list_items i join works w on w.id = i.work_id where i.list_id = l.id and ${itemSeenBy(viewer)}) as count,
-      array(select w.poster_path from list_items i join works w on w.id = i.work_id where i.list_id = l.id and ${itemSeenBy(viewer)} order by i.position, w.id limit 4) as posters
+      array(select ${coverFor(viewer)} from list_items i join works w on w.id = i.work_id where i.list_id = l.id and ${itemSeenBy(viewer)} order by i.position, w.id limit 4) as posters
       ${workId ? sql`, exists (select 1 from list_items i where i.list_id = l.id and i.work_id = ${workId}) as has` : sql``}
     from lists l join users u on u.id = l.owner_id
     where ${listSeenBy(viewer)} and ${where} order by l.updated_at desc, l.id limit ${limit}`);
@@ -55,7 +58,7 @@ export async function listRoutes(app: FastifyInstance, { db, bot }: Deps) {
 
   app.post('/me/lists', async (req, reply) => {
     const ownerId = requireUser(req);
-    const { workId, ...b } = z.object({ title: fields.title, note: fields.note.optional(), ranked: fields.ranked.default(false), hidden: fields.hidden.default(false), workId: z.string().uuid().optional() }).parse(req.body);
+    const { workId, ...b } = z.object({ title: fields.title, note: fields.note.optional(), ranked: fields.ranked.default(false), hidden: fields.hidden.default(false), shelf: z.boolean().default(false), workId: z.string().uuid().optional() }).parse(req.body);
     await db.delete(lists).where(and(eq(lists.ownerId, ownerId), lt(lists.deletedAt, new Date(Date.now() - LIST_BACK_HOURS * 3_600_000))));
     // удалённые за сутки тоже считаем: иначе создавай и удаляй без конца
     if ((await db.$count(lists, and(eq(lists.ownerId, ownerId), eq(lists.kind, 'own')))) >= LISTS) throw new ApiError(400, 'lists-full', 'Больше 200 списков пока нельзя');
@@ -75,8 +78,8 @@ export async function listRoutes(app: FastifyInstance, { db, bot }: Deps) {
   app.get('/lists/:id', async (req) => {
     const viewer = requireUser(req);
     const id = idOf(req);
-    const [l] = (await db.execute<{ id: string; title: string; note: string | null; ranked: boolean; hidden: boolean; removed: boolean; mine: boolean; handle: string | null; name: string; photo: string | null }>(sql`
-      select l.id, l.title, l.note, l.ranked, l.hidden, l.removed_at is not null as removed, l.owner_id = ${viewer} as mine, u.handle, u.name, ${photo} as photo
+    const [l] = (await db.execute<{ id: string; title: string; note: string | null; ranked: boolean; hidden: boolean; shelf: boolean; removed: boolean; mine: boolean; handle: string | null; name: string; photo: string | null }>(sql`
+      select l.id, l.title, l.note, l.ranked, l.hidden, l.shelf, l.removed_at is not null as removed, l.owner_id = ${viewer} as mine, u.handle, u.name, ${photo} as photo
       from lists l join users u on u.id = l.owner_id where l.id = ${id} and ${listSeenBy(viewer)}`)).rows;
     if (!l) throw missing();
     const { handle, name, photo: face, ...rest } = l;
@@ -86,7 +89,7 @@ export async function listRoutes(app: FastifyInstance, { db, bot }: Deps) {
   // Оценка и «смотрел» — того, кто смотрит, а не хозяина
   async function itemsOf(id: string, viewer: string, lang: Lang) {
     const r = await db.execute<{ id: string; kind: string; title: string; year: number | null; poster: string | null; directors: string[] | null; note: string | null; seen: boolean; rating2: number | null }>(sql`
-      select w.id, w.kind, ${shownTitle(lang, 'w')} as title, w.year, w.poster_path as poster, w.directors, i.note, m.seen is true as seen, m.rating2
+      select w.id, w.kind, ${shownTitle(lang, 'w')} as title, w.year, ${coverFor(viewer)} as poster, w.directors, i.note, m.seen is true as seen, m.rating2
       from list_items i join works w on w.id = i.work_id
       left join lateral (select bool_or(e.unfinished_at_min is null) as seen,
           (array_agg(e.rating2 order by e.watched_on desc nulls last, e.created_at desc) filter (where e.rating2 is not null and e.unfinished_at_min is null))[1] as rating2

@@ -10,6 +10,8 @@ import { ToastHost } from './ui/Toast.tsx';
 import { ErrorBox } from './ui/States.tsx';
 import type { IconName } from './icons-data.ts';
 import { Home } from './screens/Home.tsx';
+import { Notes } from './screens/Notes.tsx';
+import { Size } from './screens/Size.tsx';
 import { Quiz } from './screens/Quiz.tsx';
 import { Search } from './screens/Search.tsx';
 import { Diary } from './screens/Diary.tsx';
@@ -30,7 +32,7 @@ import { OwnBook } from './screens/OwnBook.tsx';
 import { PageSheet } from './screens/PageSheet.tsx';
 import { Chance } from './screens/Chance.tsx';
 import { Pair } from './screens/Pair.tsx';
-import { List, ListAdd, Lists } from './lists/List.tsx';
+import { List, ListAdd, Lists, ShelfAdd } from './lists/List.tsx';
 import { Star } from './screens/Star.tsx';
 import { opened } from './people/Opened.tsx';
 import { Feed } from './people/Feed.tsx';
@@ -186,6 +188,12 @@ function Screen({ route }: { route: Route }) {
       return <Time />;
     case 'chance':
       return <Chance films={route.films} blind={route.blind} />;
+    case 'notes':
+      return <Notes />;
+    case 'size':
+      return <Size size={route.size} />;
+    case 'shelfAdd':
+      return <ShelfAdd id={route.id} title={route.title} />;
     case 'quiz':
       return <Quiz />;
     case 'pair':

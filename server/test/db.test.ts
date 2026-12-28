@@ -311,6 +311,61 @@ test('киноквиз: один на всех за день, ответ не у
   assert.equal((await call(0, 'POST', { day: first.day, n: 0, pick: 7 })).statusCode, 400);
 });
 
+test('книги: цитаты, цель и полки видит только хозяин', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: {} as never, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const [a, b] = await db.insert(users).values([7301, 7302].map((tgId) => ({ tgId, name: `Чтец${tgId}`, handle: `chtec${tgId}`, openedAt: new Date() }))).returning();
+  const call = (who: typeof a, method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH', path: string, payload?: object) =>
+    app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(who!.id, SECRET)}` }, payload });
+  const [one, two, own] = await db.insert(works).values([{ title: 'Лавр' }, { title: 'Дюна' }, { title: 'Личная', by: a!.id }].map((w) => ({ kind: 'book' as const, originalTitle: w.title, addedBy: w.by ?? null, pages: 400 }))).returning();
+  const [film] = await db.insert(works).values({ kind: 'film', originalTitle: 'Не книга' }).returning();
+
+  // цитаты: страница по порядку, повтор не двоит, правка и возврат тем же запросом
+  const n1 = crypto.randomUUID();
+  const n2 = crypto.randomUUID();
+  const note = { workId: one!.id, quote: true, page: 142, body: ' Секретная строка ' };
+  assert.equal((await call(a, 'PUT', `/me/notes/${n1}`, note)).statusCode, 200);
+  await call(a, 'PUT', `/me/notes/${n1}`, note);
+  await call(a, 'PUT', `/me/notes/${n2}`, { ...note, quote: false, page: 7, body: 'Раньше' });
+  assert.deepEqual((await call(a, 'GET', `/me/notes?work=${one!.id}`)).json().items.map((n: { body: string; page: number }) => [n.page, n.body]), [[7, 'Раньше'], [142, 'Секретная строка']]);
+  assert.equal((await call(a, 'GET', '/me/books')).json().notes, 2);
+  assert.equal((await call(a, 'PUT', `/me/notes/${crypto.randomUUID()}`, { ...note, workId: film!.id })).statusCode, 404);
+  assert.equal((await call(a, 'PUT', `/me/notes/${crypto.randomUUID()}`, { ...note, body: '  ' })).statusCode, 400);
+  // чужое
+  assert.deepEqual((await call(b, 'GET', `/me/notes?work=${one!.id}`)).json().items, []);
+  assert.equal((await call(b, 'PUT', `/me/notes/${n1}`, { ...note, body: 'Взлом' })).statusCode, 404);
+  await call(b, 'DELETE', `/me/notes/${n1}`);
+  assert.equal((await call(b, 'PUT', `/me/notes/${crypto.randomUUID()}`, { ...note, workId: own!.id })).statusCode, 404);
+  assert.match((await call(a, 'GET', '/me/notes')).body, /Секретная строка/);
+  for (const path of [`/people/${a!.handle}`, `/people/${a!.handle}/lists`, '/feed', `/works/${one!.id}/people`]) assert.doesNotMatch((await call(b, 'GET', path)).body, /Секретная|На бумаге/, path);
+  await call(a, 'DELETE', `/me/notes/${n1}`);
+  assert.equal((await call(a, 'GET', '/me/notes')).json().items.length, 1);
+
+  // цель: книга дважды за год — одна, фильмы и прошлый год не в счёт
+  const year = Number(new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 4));
+  await db.insert(entries).values([
+    { workId: one!.id, watchedOn: `${year}-01-01` }, { workId: one!.id, watchedOn: `${year}-01-01`, rewatch: true }, { workId: two!.id, watchedOn: `${year - 1}-12-31` }, { workId: film!.id, watchedOn: `${year}-01-01` }, { workId: own!.id, watchedOn: null },
+  ].map((e) => ({ userId: a!.id, source: 'manual' as const, ...e })));
+  assert.equal((await call(a, 'PUT', '/me/goal', { year, books: 24 })).statusCode, 200);
+  const goal = (await call(a, 'GET', '/me/books')).json().goal;
+  assert.deepEqual([goal.year, goal.books, goal.done], [year, 24, 1]);
+  assert.equal((await call(a, 'PUT', '/me/goal', { year: year - 1, books: 5 })).statusCode, 400);
+  assert.equal((await call(b, 'GET', '/me/books')).json().goal, null);
+  await call(a, 'PUT', '/me/goal', { year, books: null });
+  assert.equal((await call(a, 'GET', '/me/books')).json().goal, null);
+
+  // полка: закрыта от других, книга стоит на двух сразу
+  const shelf = (await call(a, 'POST', '/me/lists', { title: 'На бумаге', shelf: true, hidden: true, workId: one!.id })).json().id;
+  const again = (await call(a, 'POST', '/me/lists', { title: 'Перечитать', shelf: true, hidden: true, workId: one!.id })).json().id;
+  const mine = (await call(a, 'GET', `/me/lists?work=${one!.id}`)).json().items;
+  assert.deepEqual(mine.map((l: { shelf: boolean; has: boolean }) => [l.shelf, l.has]), [[true, true], [true, true]]);
+  assert.notEqual(shelf, again);
+  assert.equal((await call(b, 'GET', `/lists/${shelf}`)).statusCode, 404);
+});
+
 test('вход открыт всем: чужие записи не видны и не меняются, статистика считает людей', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
   const { db, pool } = createDb(url!);
   t.after(() => pool.end());
@@ -338,7 +393,7 @@ test('вход открыт всем: чужие записи не видны и
   const [imp] = await db.insert(imports).values({ userId: a.id, source: 'letterboxd', status: 'done' }).returning();
 
   // всё, что отдаёт второму человеку сервер, не должно упоминать чужой фильм
-  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/year?year=2026', '/me/scale', '/me/lists']) {
+  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/year?year=2026', '/me/scale', '/me/lists', '/me/books', '/me/notes']) {
     const r = await b.call('GET', path);
     assert.equal(r.statusCode, 200, path);
     assert.doesNotMatch(r.body, /Чужое|Личное/, path);

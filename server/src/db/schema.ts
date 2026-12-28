@@ -349,6 +349,25 @@ export const progressEvents = pgTable(
   (t) => [index('progress_user_work').on(t.userId, t.workId, t.at)],
 );
 
+// Цитаты и заметки к книге. Видит их только хозяин. Номер даёт телефон: повтор и «Вернуть» безопасны
+export const bookNotes = pgTable('book_notes', {
+  id: uuid('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  workId: uuid('work_id').notNull().references(() => works.id),
+  quote: boolean('quote').notNull(), // цитата из книги, иначе своя заметка
+  page: integer('page'),
+  body: text('body').notNull(),
+  createdAt: created(),
+}, (t) => [index('book_notes_user').on(t.userId, t.createdAt), index('book_notes_work').on(t.userId, t.workId)]);
+
+// Сколько книг человек хочет прочитать за год
+export const readingGoals = pgTable('reading_goals', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  year: smallint('year').notNull(),
+  books: smallint('books').notNull(),
+  createdAt: created(), // темп считаем с этого дня, а не с января
+}, (t) => [primaryKey({ columns: [t.userId, t.year] })]);
+
 export const episodeMarks = pgTable(
   'episode_marks',
   {
@@ -386,6 +405,7 @@ export const lists = pgTable('lists', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   removedAt: timestamp('removed_at', { withTimezone: true }), // убран по жалобе: виден только хозяину
   deletedAt: timestamp('deleted_at', { withTimezone: true }), // удалил сам: сутки можно вернуть
+  shelf: boolean('shelf').notNull().default(false), // книжная полка: стоит в «Книгах», а не среди списков
   sourceKey: text('source_key'), // перенесён из Letterboxd: адрес списка там
 }, (t) => [index('lists_owner').on(t.ownerId, t.updatedAt)]);
 

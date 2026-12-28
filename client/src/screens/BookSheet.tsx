@@ -52,7 +52,7 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
   );
   const open = r.status === 'in_progress' || r.status === 'paused' || r.status === 'dropped';
 
-  if (listing) return <AddToList workId={id} title={c.title} onClose={onClose} />;
+  if (listing) return <AddToList book workId={id} title={c.title} onClose={onClose} />;
 
   return (
     <>
@@ -60,7 +60,7 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
       <section className="sheet" role="dialog" aria-modal="true" aria-label={c.title}>
         <h2>{c.title}</h2>
         <div className="list">
-          {!api.demo && item('list', tr('В список'), () => setListing(true))}
+          {!api.demo && item('list', tr('На полку'), () => setListing(true))}
           {r.status === 'done' && item('rewatch', tr('Перечитать'), () => void act(() => api.setBook(id, { status: 'in_progress', page: 0 }), tr('Читаешь заново')))}
           {open && item('book', r.pages ? tr('Страница и число страниц') : tr('Указать число страниц'), () => (onClose(), nav.page(id)))}
           {r.status === 'in_progress' && item('clock', tr('Отложить на время'), move('paused', tr('Отложили')))}

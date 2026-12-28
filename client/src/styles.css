@@ -421,3 +421,10 @@ img.avatar { object-fit: cover; background: var(--dis); }
 .over-page { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; padding: var(--pad); text-align: center; background: var(--bg); }
 .pick { position: relative; display: grid; place-items: center; overflow: hidden; }
 .pick:focus-within { outline: 2px solid var(--line2); outline-offset: 2px; }
+
+/* Подбор книги по объёму */
+.sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sizes button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 64px; border: 1px solid var(--line); border-radius: 12px; transition: background 0.12s; }
+.sizes .note { white-space: nowrap; }
+.sizes button:active { background: var(--dis); }
+.sizes button:disabled { opacity: 0.5; }

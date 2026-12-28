@@ -16,14 +16,17 @@ export function Sec({ title, link, onClick }: { title: string; link?: string; on
   );
 }
 
-// Заголовок вкладки с поиском справа
+// Верх вкладки: сразу поиск. Название вкладки уже написано в нижней панели,
+// второй раз крупно его не пишем, оно остаётся только для экранного диктора.
 export function SearchHead({ title, kind }: { title: string; kind: Kind }) {
   const nav = useNav();
   return (
-    <div className="row">
-      <h1 className="grow">{title}</h1>
-      <button className="ib" style={{ margin: '-4px -12px -4px 0' }} aria-label={kind === 'book' ? tr('Найти книгу') : tr('Найти фильм')} onClick={() => nav.push({ name: 'search', kind })}><Icon name="search" /></button>
-    </div>
+    <>
+      <h1 className="sr">{title}</h1>
+      <button type="button" className="fld find" onClick={() => nav.push({ name: 'search', kind })}>
+        <Icon name="search" size={20} />{kind === 'book' ? tr('Найти книгу') : tr('Найти фильм')}
+      </button>
+    </>
   );
 }
 

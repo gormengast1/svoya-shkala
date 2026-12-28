@@ -24,7 +24,7 @@ export function Films({ rating: from, liked, again }: { rating?: number; liked?:
 
   return (
     <main className="screen">
-      <h1>{liked ? tr('Нравится') : again ? tr('Пересматриваю') : fives ? tr('Мои пятёрки') : tr('Посмотрел')}</h1>
+      <h1>{liked ? tr('Нравится') : again ? tr('Пересматриваю') : fives ? tr('Пятёрки') : tr('Посмотрел')}</h1>
       <div className="chips">
         <Pick label={tr('Порядок')} value={sort} onChange={(v) => setSort(v as FilmSort)} options={sorts} />
         {!fives && <Pick

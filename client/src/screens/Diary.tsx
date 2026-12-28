@@ -28,7 +28,7 @@ export function Diary() {
 
   return (
     <main className="screen">
-      <h1>{tr('Дневник')}</h1>
+      <h1 className="sr">{tr('Дневник')}</h1>
       <Seg label={tr('Вид дневника')} value={view} options={VIEWS} onChange={(v) => setView((at.view = v))} />
       {waiting.filter((e) => e.refused).map((e) => <Refused key={e.id} e={e} />)}
       {!p.data && (p.error ? <ErrorBox error={p.error} retry={p.reload} /> : <Skeleton rows={6} />)}

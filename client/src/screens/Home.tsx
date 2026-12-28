@@ -30,7 +30,7 @@ export function Home() {
   if (!d.data) {
     return (
       <main className="screen">
-        <h1>{tr('Кино')}</h1>
+        <h1 className="sr">{tr('Кино')}</h1>
         {d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={6} />}
       </main>
     );
@@ -77,7 +77,7 @@ export function Home() {
           <Sec title={tr('Списки')} />
           <div className="list">
             {!api.demo && <MyLists onNew={() => setListing(true)} />}
-            {fives > 0 && <LinkRow icon="star" text={tr('Мои пятёрки')} note={films(fives)} onClick={() => nav.push({ name: 'films', rating: 5 })} />}
+            {fives > 0 && <LinkRow icon="star" text={tr('Пятёрки')} note={films(fives)} onClick={() => nav.push({ name: 'films', rating: 5 })} />}
             {rated > 0 && <LinkRow icon="rewatch" text={tr('Пересматриваю')} note={tr('Два раза и больше')} onClick={() => nav.push({ name: 'films', again: true })} />}
             {want.length > 0 && <LinkRow icon="clock" text={tr('Короткие, до 100 минут')} note={tr('Из «Хочу посмотреть»')} onClick={() => nav.push({ name: 'want', short: true })} />}
           </div>

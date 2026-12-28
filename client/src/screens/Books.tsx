@@ -19,7 +19,7 @@ export function Books() {
   if (!d.data) {
     return (
       <main className="screen">
-        <h1>{tr('Книги')}</h1>
+        <h1 className="sr">{tr('Книги')}</h1>
         {d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />}
       </main>
     );
@@ -32,7 +32,8 @@ export function Books() {
 
   return (
     <main className="screen">
-      <SearchHead title={now ? tr('Читаю сейчас') : tr('Книги')} kind="book" />
+      <SearchHead title={tr('Книги')} kind="book" />
+      {now && <Sec title={tr('Читаю сейчас')} />}
       {now && (
         <div className="card" style={{ gap: 16 }}>
           <button className="top" onClick={() => nav.push({ name: 'book', id: now.id })}>
@@ -54,7 +55,6 @@ export function Books() {
         <div className="card">
           <h2>{all.length ? tr('Сейчас книги нет') : tr('Что читаешь?')}</h2>
           <p className="note">{want.length ? tr('Возьми одну из списка ниже и нажми «Начать читать»') : tr('Найди книгу и отмечай страницы: видно, сколько осталось и когда дочитаешь')}</p>
-          <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'search', kind: 'book' })}>{tr('Найти книгу')}</button></div>
         </div>
       )}
       {more.length > 0 && (

@@ -68,7 +68,7 @@ button { cursor: pointer; touch-action: manipulation; user-select: none; -webkit
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--line2); outline-offset: 2px; }
 h1, h2, .serif { font-family: var(--serif); font-weight: 500; text-wrap: balance; overflow-wrap: anywhere; font-variant-numeric: lining-nums; }
-h1 { font-size: 2rem; line-height: 2.5rem; letter-spacing: -0.01em; }
+h1 { font-size: 1.5rem; line-height: 2rem; }
 h2, .t20 { font-size: 1.25rem; line-height: 1.75rem; }
 .t24 { font-size: 1.5rem; line-height: 2rem; letter-spacing: 0; }
 .t16 { font-size: 1rem; line-height: 1.5rem; }
@@ -178,6 +178,9 @@ b, .m { font-weight: 500; }
 .fld { background: var(--surface); border: 1px solid var(--line2); border-radius: 12px; min-height: 48px; padding: 12px 16px; width: 100%; font-size: 1rem; line-height: 1.375rem; resize: none; }
 .fld::placeholder { color: var(--ink2); opacity: 1; }
 .fld:focus { outline: 2px solid var(--line2); outline-offset: -1px; border-color: transparent; }
+/* Не поле, а кнопка: открывает экран поиска */
+.find { display: flex; align-items: center; gap: 12px; color: var(--ink2); border-color: var(--line); }
+.find:active { opacity: 0.6; }
 .fld::-webkit-search-cancel-button { display: none; }
 
 /* Длинное слово на узком телефоне переносим, а не режем и не выпускаем за край */
@@ -383,7 +386,6 @@ img.avatar { object-fit: cover; background: var(--dis); }
 }
 @media (max-width: 359px) {
   :root { --pad: 16px; }
-  h1 { font-size: 1.75rem; line-height: 2.25rem; }
   .t56 { font-size: 3rem; }
   .yr-e { grid-template-columns: minmax(0, 1fr); }
   .tabbar { padding-left: 4px; padding-right: 4px; }

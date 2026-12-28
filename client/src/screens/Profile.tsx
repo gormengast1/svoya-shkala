@@ -75,7 +75,7 @@ export function Profile({ me }: { me: Me }) {
           {most > 0 && (
             <div className="card">
               <div className="row">
-                <b className="grow">{tr('Мои оценки')}</b>
+                <b className="grow">{tr('Оценки')}</b>
                 {p.scale.mean != null && <span className="note">{tr('в среднем {0}', rating(Math.round(p.scale.mean * 10) / 10))}</span>}
               </div>
               <Bars counts={counts} onPick={(r) => nav.push({ name: 'films', rating: r })} />
@@ -88,7 +88,7 @@ export function Profile({ me }: { me: Me }) {
             {p.counts.books > 0 && <LinkRow icon="book" text={tr('Прочитанные книги')} note={books(p.counts.books)} onClick={() => nav.push({ name: 'library', shelf: 'done' })} />}
             <LinkRow icon="like" text={tr('Нравится')} note={films(p.counts.liked)} onClick={() => nav.push({ name: 'films', liked: true })} />
             <LinkRow icon="review" text={tr('Рецензии')} note={num(p.counts.reviews)} onClick={() => nav.push({ name: 'reviews' })} />
-            {!api.demo && <LinkRow icon="list" text={tr('Мои списки')} onClick={() => nav.push({ name: 'lists' })} />}
+            {!api.demo && <LinkRow icon="list" text={tr('Списки')} onClick={() => nav.push({ name: 'lists' })} />}
             <LinkRow icon="upload" text={tr('Перенести из Letterboxd')} onClick={() => nav.push({ name: 'import' })} />
           </div>
         </>

@@ -47,7 +47,7 @@ export function OpenProfile() {
           <b className="t16 ell">{name || '…'}</b>
           <span className="note">@{h || '…'}</span>
         </div>
-        {s.hasPhoto && <Chip on={photo} onClick={() => setPhoto(!photo)}>{tr('Моё фото')}</Chip>}
+        {s.hasPhoto && <Chip on={photo} onClick={() => setPhoto(!photo)}>{tr('Показывать фото')}</Chip>}
       </div>
       <label className="col"><span className="note">{tr('Как тебя зовут')}</span>
         <input className="fld" value={name} maxLength={40} autoComplete="off" onChange={(e) => setName(e.target.value)} />

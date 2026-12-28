@@ -91,7 +91,7 @@ export function Film({ id }: { id: string }) {
 
         <div className="btns">
           <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? tr('Записать ещё раз') : tr('Записать просмотр')}</button>
-          <button className="btn" onClick={() => setReview({ h: written ?? history[0] })}>{written ? tr('Моя рецензия') : tr('Рецензия')}</button>
+          <button className="btn" onClick={() => setReview({ h: written ?? history[0] })}>{written ? tr('Изменить рецензию') : tr('Рецензия')}</button>
         </div>
         {(f?.trailer || !api.demo) && <div className="btns">
           {f?.trailer && <button className="btn" onClick={() => openLink(`https://www.youtube.com/watch?v=${f.trailer}`)}><Icon name="play" size={20} fill />{tr('Трейлер')}</button>}

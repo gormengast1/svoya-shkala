@@ -61,6 +61,11 @@ export const BOT_TEXTS = {
     uz: (n: number) => `Hammasi koʻchirildi: ${n} ta. Kundalik joyida`,
     en: (n: number) => `Imported all ${n}. Your diary is in place`,
   },
+  importLists: {
+    ru: (n: number) => `Списков из Letterboxd: ${n}, пока их видишь только ты`,
+    uz: (n: number) => `Letterboxd roʻyxatlari: ${n} ta, hozircha ularni faqat siz koʻrasiz`,
+    en: (n: number) => `Letterboxd lists: ${n}, only you can see them for now`,
+  },
   picture: { ru: 'Твой год. Можно переслать друзьям или поставить в историю', uz: 'Yilingiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your year. Forward it to friends or post it to your story' },
   exportFilms: { ru: 'Твой дневник. Формат похож на экспорт Letterboxd', uz: 'Kundaligingiz. Formati Letterboxd eksportiga oʻxshash', en: 'Your diary. The format is similar to a Letterboxd export' },
   exportLists: { ru: 'Твои списки', uz: 'Roʻyxatlaringiz', en: 'Your lists' },

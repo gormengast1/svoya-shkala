@@ -263,5 +263,6 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       await call('POST', '/faults', f);
     },
     importStatus: (id) => call('GET', `/imports/${id}`),
+    openMovedLists: (id) => call('POST', `/imports/${id}/lists/open`),
   };
 }

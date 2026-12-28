@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, inArray } from 'drizzle-orm';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
-import { importRows, imports, works } from '../db/schema.ts';
-import { isLetterboxdFile, parseLetterboxd, pickLetterboxdFiles } from '../import/letterboxd.ts';
+import { importRows, imports, lists as listsTable, works, type MovedList } from '../db/schema.ts';
+import { isLetterboxdFile, parseLetterboxd, parseLetterboxdLists, pickLetterboxdFiles } from '../import/letterboxd.ts';
 import { visibleTo } from './books.ts';
 import { parseGoodreads } from '../import/goodreads.ts';
 
@@ -27,6 +27,7 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     const name = file.filename.toLowerCase();
 
     let source: 'letterboxd' | 'goodreads';
+    let moved: MovedList[] = [];
     let rows: { title: string; year: number | null; payload: unknown }[];
     if (name.endsWith('.zip')) {
       source = 'letterboxd';
@@ -38,11 +39,14 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
         throw new ApiError(400, 'bad-zip', 'Архив не открывается. Скачай экспорт из Letterboxd ещё раз и пришли его как есть');
       }
       if (size > MAX_CSV) throw new ApiError(400, 'too-big', 'Архив слишком большой. Проверь, что это экспорт Letterboxd');
-      const files = pickLetterboxdFiles(Object.fromEntries(Object.entries(unpacked).map(([p, d]) => [p, strFromU8(d)])));
+      const texts = Object.fromEntries(Object.entries(unpacked).map(([p, d]) => [p, strFromU8(d)]));
+      const files = pickLetterboxdFiles(texts);
       if (!files['diary.csv'] && !files['watched.csv']) {
         throw new ApiError(400, 'not-letterboxd', 'Это не похоже на экспорт Letterboxd: нет diary.csv и watched.csv');
       }
-      rows = parseLetterboxd(files).map((f) => ({ title: f.title, year: f.year, payload: f }));
+      const lists = parseLetterboxdLists(texts);
+      moved = lists.map(({ films: _, ...l }) => l);
+      rows = parseLetterboxd(files, lists).map((f) => ({ title: f.title, year: f.year, payload: f }));
     } else if (name.endsWith('.csv')) {
       source = 'goodreads';
       rows = parseGoodreads(buf.toString('utf8')).map((b) => ({ title: b.title, year: b.year, payload: b }));
@@ -54,7 +58,7 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
     if (rows.length > MAX_ROWS) throw new ApiError(400, 'too-big', `В файле больше ${MAX_ROWS} фильмов, столько перенести не получится`);
 
     const imp = await db.transaction(async (tx) => {
-      const [i] = await tx.insert(imports).values({ userId, source, total: rows.length, status: 'queued' }).returning();
+      const [i] = await tx.insert(imports).values({ userId, source, total: rows.length, status: 'queued', lists: moved }).returning();
       for (let k = 0; k < rows.length; k += 500) {
         await tx.insert(importRows).values(rows.slice(k, k + 500).map((r) => ({ importId: i!.id, ...r })));
       }
@@ -75,6 +79,17 @@ export async function importRoutes(app: FastifyInstance, { db, jobs }: Deps) {
       limit: 200,
     });
     return { ...imp, notFound };
+  });
+
+  // Перенесённые списки сначала видит только хозяин: в файле не сказано, какие из них были закрытыми.
+  app.post('/imports/:id/lists/open', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const imp = await db.query.imports.findFirst({ where: and(eq(imports.id, id), eq(imports.userId, userId)) });
+    if (!imp) throw new ApiError(404, 'import', 'Импорт не найден');
+    const ids = imp.lists.flatMap((l) => (l.made && l.id ? [l.id] : []));
+    if (ids.length) await db.update(listsTable).set({ hidden: false }).where(and(inArray(listsTable.id, ids), eq(listsTable.ownerId, userId)));
+    return { ok: true };
   });
 
   // «Что не нашлось»: человек сам выбирает правильный фильм.

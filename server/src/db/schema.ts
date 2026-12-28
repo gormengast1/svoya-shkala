@@ -17,6 +17,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { PrivacySettings } from '../domain/privacy.ts';
+import type { ImportedList } from '../import/letterboxd.ts';
 
 // Оценки храним в полузвёздах: 1…10 (0,5 → 1, 5 → 10), чтобы не было дробей в базе.
 
@@ -369,6 +370,7 @@ export const lists = pgTable('lists', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   removedAt: timestamp('removed_at', { withTimezone: true }), // убран по жалобе: виден только хозяину
   deletedAt: timestamp('deleted_at', { withTimezone: true }), // удалил сам: сутки можно вернуть
+  sourceKey: text('source_key'), // перенесён из Letterboxd: адрес списка там
 }, (t) => [index('lists_owner').on(t.ownerId, t.updatedAt)]);
 
 export const listItems = pgTable(
@@ -469,6 +471,9 @@ export const matchScores = pgTable(
 );
 
 // ── Служебное ──────────────────────────────────────────
+// Список из файла и что с ним стало. id нет, пока не перенесён или когда не поместился
+export type MovedList = ImportedList & { id?: string; made?: boolean };
+
 export const imports = pgTable('imports', {
   id: id(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -477,6 +482,7 @@ export const imports = pgTable('imports', {
   status: text('status').notNull().default('queued'), // queued | running | done | failed
   total: integer('total').notNull().default(0),
   matched: integer('matched').notNull().default(0),
+  lists: jsonb('lists').$type<MovedList[]>().notNull().default([]),
   createdAt: created(),
 });
 

@@ -417,6 +417,7 @@ export function createDemoApi(): Api {
     deleteMe: () => Promise.reject(new Error('В демо удалять нечего')),
     sendFault: async () => {},
     importStatus: () => Promise.reject(new Error('Импорт работает только в Telegram')),
+    openMovedLists: () => Promise.reject(new Error('Импорт работает только в Telegram')),
   };
 }
 

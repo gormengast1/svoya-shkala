@@ -11,6 +11,7 @@ import { bestMatch } from '../import/matching.ts';
 import type { ImportedFilm } from '../import/letterboxd.ts';
 import { placeFavorite } from '../services/favorites.ts';
 import { langOf, translateOne, untranslatedOf } from '../services/titles.ts';
+import { moveLists } from '../services/moveLists.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
 
 interface Ctx {
@@ -131,6 +132,8 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
 
     const matched = await matchedNow();
     const status = left.length ? 'failed' : 'done';
+    // Списки собираем, когда нашли все фильмы: иначе порядок был бы с дырами
+    const moved = left.length ? 0 : await moveLists(db, imp);
     await db.update(imports).set({ status, matched }).where(eq(imports.id, imp.id));
     await recomputeScale(db, imp.userId, 'film');
     const u = await db.query.users.findFirst({ where: eq(users.id, imp.userId) });
@@ -142,7 +145,7 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       : notFound > 0
         ? T.importPart[lang](matched, imp.total, notFound)
         : T.importDone[lang](matched);
-    await bot.notify(u.tgId, text, left.length ? 'import' : 'diary', lang).catch(quiet);
+    await bot.notify(u.tgId, moved ? `${text}. ${T.importLists[lang](moved)}` : text, left.length ? 'import' : 'diary', lang).catch(quiet);
   });
 
   jobs.work('import.apply-row', async ({ rowId }) => {
@@ -279,11 +282,11 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       const list = ['Name,Year'].concat(want.rows.map((r) => `${q(r.title)},${r.year ?? ''}`)).join('\n');
       await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(list, 'utf8'), 'kinokubrik-watchlist.csv'), { caption: T.exportWant[langOf(u.lang)] });
     }
-    const own = await db.execute<{ list: string; place: number; title: string; year: number | null }>(sql`
-      select l.title as list, i.position + 1 as place, w.original_title as title, w.year from lists l join list_items i on i.list_id = l.id join works w on w.id = i.work_id
+    const own = await db.execute<{ list: string; place: number; title: string; year: number | null; note: string | null }>(sql`
+      select l.title as list, i.position + 1 as place, w.original_title as title, w.year, i.note from lists l join list_items i on i.list_id = l.id join works w on w.id = i.work_id
       where l.owner_id = ${u.id} and l.kind = 'own' and l.deleted_at is null order by l.created_at, l.id, i.position`);
     if (own.rows.length) {
-      const file = ['List,Position,Name,Year'].concat(own.rows.map((r) => `${q(r.list)},${r.place},${q(r.title)},${r.year ?? ''}`)).join('\n');
+      const file = ['List,Position,Name,Year,Note'].concat(own.rows.map((r) => `${q(r.list)},${r.place},${q(r.title)},${r.year ?? ''},${q(r.note)}`)).join('\n');
       await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(file, 'utf8'), 'kinokubrik-lists.csv'), { caption: T.exportLists[langOf(u.lang)] });
     }
     const shelf = await db.execute<{ id: string; title: string; author: string | null; year: number | null; status: string; page: number | null; pages: number | null }>(sql`

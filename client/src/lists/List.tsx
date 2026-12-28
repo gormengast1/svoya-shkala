@@ -95,6 +95,23 @@ export function List({ id }: { id: string }) {
 
 function Films({ l }: { l: ListPage }) {
   const nav = useNav();
+  // к фильмам есть пояснения: тогда строками, в сетке их негде читать
+  if (l.items.some((w) => w.note)) {
+    return (
+      <div className="list">
+        {l.items.map((w, i) => (
+          <button key={w.id} style={{ alignItems: 'flex-start' }} onClick={() => nav.push(cardOf(w, w.id))}>
+            <Poster title={w.title} path={w.poster} author={authorOf(w)} w={56} />
+            <span className="col grow">
+              <b className="t16" lang={titleLang}>{l.ranked && `${i + 1}. `}{w.title}</b>
+              {w.rating != null ? <Marks rating={w.rating} size={12} /> : <span className="note row" style={{ gap: 4 }}>{w.seen && <Icon name="watched" size={14} />}{w.year}</span>}
+              {w.note && <span style={{ whiteSpace: 'pre-line' }}>{w.note}</span>}
+            </span>
+          </button>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="grid">
       {l.items.map((w, i) => (

@@ -85,8 +85,8 @@ export async function listRoutes(app: FastifyInstance, { db, bot }: Deps) {
 
   // Оценка и «смотрел» — того, кто смотрит, а не хозяина
   async function itemsOf(id: string, viewer: string, lang: Lang) {
-    const r = await db.execute<{ id: string; kind: string; title: string; year: number | null; poster: string | null; directors: string[] | null; seen: boolean; rating2: number | null }>(sql`
-      select w.id, w.kind, ${shownTitle(lang, 'w')} as title, w.year, w.poster_path as poster, w.directors, m.seen is true as seen, m.rating2
+    const r = await db.execute<{ id: string; kind: string; title: string; year: number | null; poster: string | null; directors: string[] | null; note: string | null; seen: boolean; rating2: number | null }>(sql`
+      select w.id, w.kind, ${shownTitle(lang, 'w')} as title, w.year, w.poster_path as poster, w.directors, i.note, m.seen is true as seen, m.rating2
       from list_items i join works w on w.id = i.work_id
       left join lateral (select bool_or(e.unfinished_at_min is null) as seen,
           (array_agg(e.rating2 order by e.watched_on desc nulls last, e.created_at desc) filter (where e.rating2 is not null and e.unfinished_at_min is null))[1] as rating2

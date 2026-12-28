@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { InitDataError, signInitData, validateInitData } from '../src/auth/initData.ts';
 import { issueSession, readSession } from '../src/auth/session.ts';
 import { parseCsv } from '../src/import/csv.ts';
-import { parseLetterboxd } from '../src/import/letterboxd.ts';
+import { isLetterboxdFile, parseLetterboxd, parseLetterboxdLists } from '../src/import/letterboxd.ts';
 import { parseGoodreads } from '../src/import/goodreads.ts';
 import { bestMatch, titleSimilarity } from '../src/import/matching.ts';
 
@@ -68,6 +68,24 @@ test('Letterboxd: дневник, рецензия, оценка без днев
   assert.equal(by['Fallen Leaves']!.entries[0]!.watchedOn, '2023-04-30');
   assert.deepEqual(by['Tulpan']!.entries, [{ watchedOn: null, rating: 4.5, rewatch: false, review: null, tags: [] }]);
   assert.equal(by['Ariel']!.want, true);
+});
+
+test('Letterboxd: списки из папки, длинное обрезается, чужие файлы не берём', () => {
+  const films = Array.from({ length: 503 }, (_, i) => `${i + 1},Film ${i + 1},2001,https://boxd.it/x,`).join('\r\n');
+  const lists = parseLetterboxdLists({
+    'letterboxd-me/diary.csv': 'Date,Name\n',
+    'letterboxd-me/lists/long.csv': `Letterboxd list export v7\r\nDate,Name,Tags,URL,Description\r\n2024-01-01,${'Я'.repeat(90)},"a, b",https://boxd.it/L,"<a href=""x"">Любимое</a> &amp; 5 < 6"\r\n\r\nPosition,Name,Year,URL,Description\r\n${films}`,
+    'letterboxd-me/lists/broken.csv': 'что-то другое',
+    'letterboxd-me/lists/no-about.csv': 'Position,Name,Year,URL,Description\n2,B,2002,,\n1,A,2001,,',
+    'lists/чужой.csv': 'Position,Name,Year,URL,Description\n1,C,2001,,',
+  });
+  assert.deepEqual(lists.map((l) => [[...l.title].length, l.key, l.note, l.cut, l.films.length]), [[80, 'https://boxd.it/L', 'Любимое & 5 < 6', 3, 500], [8, 'no-about.csv', null, 0, 2]]);
+  assert.deepEqual(lists[1]!.films.map((f) => f.title), ['A', 'B']); // по местам, а не как в файле
+  const byTitle = parseLetterboxd({ 'watched.csv': 'Date,Name,Year,Letterboxd URI\n2024-01-01,A,2001,https://boxd.it/a\n' }, lists);
+  const a = byTitle.filter((f) => f.title === 'A');
+  assert.deepEqual([a.length, a[0]!.entries.length, a[0]!.lists], [1, 1, [{ key: 'no-about.csv', at: 0, note: null }]]);
+  assert.equal(isLetterboxdFile('deleted/lists/x.csv'), false);
+  assert.equal(isLetterboxdFile('lists/x.csv'), true);
 });
 
 test('Goodreads: ISBN, даты, полки, статус', () => {

@@ -114,7 +114,7 @@ export interface PeopleApi {
 
 // ── Списки ──
 export interface ListLite { id: string; title: string; ranked: boolean; hidden: boolean; count: number; posters: (string | null)[]; has?: boolean; handle: string | null; name: string }
-export type ListItem = WorkLite & { kind: string; directors: string[] | null; seen: boolean; rating: number | null };
+export type ListItem = WorkLite & { kind: string; directors: string[] | null; note: string | null; seen: boolean; rating: number | null };
 export interface ListPage { id: string; title: string; note: string | null; ranked: boolean; hidden: boolean; removed: boolean; mine: boolean; who: Who; items: ListItem[] }
 export type ListForm = { title: string; note: string; ranked: boolean; hidden: boolean };
 export interface ListsApi {
@@ -293,6 +293,7 @@ export interface ImportStatus {
   total: number;
   matched: number;
   notFound: { id: string; title: string; year: number | null }[];
+  lists: { key: string; title: string; cut: number; id?: string; made?: boolean }[];
 }
 
 export interface Api {
@@ -342,6 +343,7 @@ export interface Api {
   deleteMe(): Promise<void>;
   sendFault(f: { crash: boolean; screen: string; message: string; stack: string | null; version: string }): Promise<void>;
   importStatus(id: string): Promise<ImportStatus>;
+  openMovedLists(id: string): Promise<void>;
 }
 
 export class ApiError extends Error {

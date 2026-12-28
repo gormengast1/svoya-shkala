@@ -211,6 +211,66 @@ test('вход: без списка никого, дальше по списку
   assert.equal(await queued(), 1);
 });
 
+test('списки из Letterboxd: порядок и описания на месте, второй перенос не дублирует и правок не трогает', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const known = ['Heat', 'Ran', 'Stalker', 'Tulpan'];
+  const tmdb = {
+    searchMovie: async (q: string) => (known.includes(q) ? [{ id: 880_000 + known.indexOf(q), title: q, originalTitle: q, year: 1999, posterPath: null }] : []),
+    movie: async (id: number) => ({ title: known[id - 880_000] }),
+  } as unknown as TmdbClient;
+  const jobs = createJobs(db);
+  const said: string[] = [];
+  registerHandlers({ db, jobs, tmdb, bot: { notify: async (_: number, text: string) => void said.push(text) } as never, admin: null });
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs, tmdb, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const [me, other] = await db.insert(users).values([{ tgId: 7101, name: 'Л', handle: 'lists_a', openedAt: new Date() }, { tgId: 7102, name: 'М' }]).returning();
+  const call = (id: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT', path: string, payload?: object) =>
+    app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(id, SECRET)}` }, payload });
+  const list = (name: string, url: string, films: string[], about = '') =>
+    `Letterboxd list export v7\nDate,Name,Tags,URL,Description\n2024-04-01,${name},,${url},"${about}"\n\nPosition,Name,Year,URL,Description\n${films.map((f, i) => `${i + 1},${f},1999,https://boxd.it/x,${f === 'Ran' ? '"<i>Цвет</i>, и ещё раз цвет"' : ''}`).join('\n')}\n`;
+  const move = async (files: Record<string, string>) => {
+    const zip = zipSync(Object.fromEntries(Object.entries({ 'watched.csv': 'Date,Name,Year,Letterboxd URI\n2024-01-01,Heat,1999,https://boxd.it/h\n', ...files }).map(([k, v]) => [k, new TextEncoder().encode(v)])));
+    const form = Buffer.concat([Buffer.from('--x\r\ncontent-disposition: form-data; name="file"; filename="a.zip"\r\n\r\n'), zip, Buffer.from('\r\n--x--\r\n')]);
+    const r = await app.inject({ method: 'POST', url: '/v1/imports', headers: { authorization: `Bearer ${issueSession(me!.id, SECRET)}`, 'content-type': 'multipart/form-data; boundary=x' }, payload: form });
+    assert.equal(r.statusCode, 202, r.body);
+    await jobs.run(20_000);
+    return (await call(me!.id, 'GET', `/imports/${r.json().id}`)).json();
+  };
+
+  const first = await move({
+    'lists/best.csv': list('Лучшее', 'https://boxd.it/A', ['Stalker', 'Нет такого', 'Heat', 'Ran', 'Ran'], 'Первая строка\nи вторая'),
+    'lists/empty.csv': list('Пустой', 'https://boxd.it/B', []),
+    'deleted/lists/old.csv': list('Удалённый', 'https://boxd.it/C', ['Heat']),
+  });
+  assert.equal(first.status, 'done');
+  assert.deepEqual(first.lists.map((l: { title: string; made?: boolean }) => [l.title, !!l.made]), [['Лучшее', true], ['Пустой', false]]);
+  assert.match(said.at(-1)!, /Списков из Letterboxd: 1/);
+  const id = first.lists[0].id;
+  const page = async () => (await call(me!.id, 'GET', `/lists/${id}`)).json();
+  let l = await page();
+  assert.deepEqual([l.title, l.note, l.hidden, l.ranked], ['Лучшее', 'Первая строка\nи вторая', true, false]);
+  assert.deepEqual(l.items.map((x: { title: string; note: string | null; seen: boolean }) => [x.title, x.note, x.seen]), [['Stalker', null, false], ['Heat', null, true], ['Ran', 'Цвет, и ещё раз цвет', false]]);
+  assert.equal((await call(me!.id, 'GET', '/me/diary')).json().total, 0); // фильм из списка не стал просмотренным
+  assert.equal((await call(me!.id, 'GET', '/me/profile')).json().counts.films, 1);
+
+  // пока не показал, другим не виден; чужой человек показать не может
+  assert.equal((await call(other!.id, 'GET', `/lists/${id}`)).statusCode, 404);
+  assert.equal((await call(other!.id, 'POST', `/imports/${first.id}/lists/open`)).statusCode, 404);
+  assert.equal((await call(me!.id, 'POST', `/imports/${first.id}/lists/open`)).statusCode, 200);
+  assert.equal((await call(other!.id, 'GET', `/lists/${id}`)).statusCode, 200);
+
+  // поменял название и порядок, потом прислал файл поновее
+  await call(me!.id, 'PATCH', `/lists/${id}`, { title: 'Моё название' });
+  await call(me!.id, 'PUT', `/lists/${id}/order`, { ids: l.items.map((x: { id: string }) => x.id).reverse() });
+  const second = await move({ 'lists/best-2.csv': list('Лучшее', 'https://boxd.it/A', ['Tulpan', 'Stalker', 'Heat', 'Ran']) });
+  assert.deepEqual([second.lists[0].id, second.lists[0].made], [id, false]);
+  l = await page();
+  assert.deepEqual([l.title, l.hidden, l.items.map((x: { title: string }) => x.title)], ['Моё название', false, ['Ran', 'Heat', 'Stalker', 'Tulpan']]);
+  assert.equal((await call(me!.id, 'GET', '/me/lists')).json().items.length, 1);
+});
+
 test('вход открыт всем: чужие записи не видны и не меняются, статистика считает людей', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
   const { db, pool } = createDb(url!);
   t.after(() => pool.end());
@@ -249,6 +309,7 @@ test('вход открыт всем: чужие записи не видны и
   assert.equal((await b.call('PATCH', `/entries/${made.id}`, { rating: 1 })).statusCode, 404);
   assert.equal((await b.call('DELETE', `/entries/${made.id}`)).statusCode, 404);
   assert.equal((await b.call('GET', `/imports/${imp!.id}`)).statusCode, 404);
+  assert.equal((await b.call('POST', `/imports/${imp!.id}/lists/open`)).statusCode, 404);
   assert.equal((await a.call('GET', '/me/diary')).json().items[0].rating, 5);
 
   // без входа ничего, неоткрытых разделов нет

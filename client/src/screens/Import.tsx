@@ -4,9 +4,10 @@ import { isPassing } from '../api/outbox.ts';
 import { useChrome } from '../chrome.tsx';
 import { films, num } from '../format.ts';
 import { useNav } from '../nav.tsx';
+import { useAct } from '../people/bits.tsx';
 import { bump } from '../store.ts';
 import { haptic, openLink } from '../tg.ts';
-import { Sec } from '../ui/Bits.tsx';
+import { LinkRow, Sec } from '../ui/Bits.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 import { tr } from '../i18n.ts';
 
@@ -94,7 +95,7 @@ export function Import() {
           <div className="btns">
             <button className="btn" onClick={() => openLink('https://letterboxd.com/settings/data/')}>{tr('Открыть Letterboxd')}</button>
           </div>
-          <p className="note">{tr('Переедут дневник, оценки, рецензии, любимые, «Нравится» и «Хочу посмотреть». Если перенести тот же файл ещё раз, повторов не будет.')}</p>
+          <p className="note">{tr('Переедут дневник, оценки, рецензии, любимые, «Нравится», «Хочу посмотреть» и списки. Если перенести тот же файл ещё раз, повторов не будет.')}</p>
         </>
       )}
 
@@ -131,6 +132,8 @@ export function Import() {
         </section>
       )}
 
+      {st?.status === 'done' && st.lists.length > 0 && <Moved st={st} />}
+
       {st && st.notFound.length > 0 && (
         <>
           <Sec title={tr('Не нашли')} />
@@ -154,5 +157,36 @@ export function Import() {
         </button>
       )}
     </main>
+  );
+}
+
+// Списки из файла: какие появились и кому их видно
+function Moved({ st }: { st: ImportStatus }) {
+  const nav = useNav();
+  const { busy, act } = useAct();
+  const [open, setOpen] = useState(false);
+  const here = st.lists.filter((l) => l.id);
+  const fresh = here.some((l) => l.made);
+  const lost = st.lists.length - here.length;
+  const cut = st.lists.filter((l) => l.id && l.cut > 0);
+  return (
+    <>
+      <Sec title={tr('Списки')} />
+      {here.length > 0 && (
+        <div className="list">
+          {here.map((l) => <LinkRow key={l.key} icon="list" text={l.title} onClick={() => nav.push({ name: 'list', id: l.id! })} />)}
+        </div>
+      )}
+      {fresh && !open && (
+        <div className="card">
+          <p className="t16">{tr('Новые списки пока видишь только ты: в файле не сказано, какие из них были закрытыми')}</p>
+          <div className="btns">
+            <button className="btn" disabled={busy} onClick={() => void act(() => api.openMovedLists(st.id), tr('Списки видны всем')).then((ok) => ok && setOpen(true))}>{tr('Показать всем')}</button>
+          </div>
+        </div>
+      )}
+      {cut.map((l) => <p key={l.key} className="note">{tr('«{0}»: в список помещается 500 фильмов, не вошло: {1}', l.title, num(l.cut))}</p>)}
+      {lost > 0 && <p className="note">{tr('Не перенеслось списков: {0}. Они пустые, или у тебя уже 200 списков', lost)}</p>}
+    </>
   );
 }

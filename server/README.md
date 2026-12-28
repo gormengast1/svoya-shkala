@@ -46,6 +46,7 @@ npm run typecheck
 | `TMDB_TOKEN` | ключ TMDB, короткий или длинный |
 | `GOOGLE_BOOKS_KEY` | ключ Google Books. Без него Google отвечает 429 и книги ищутся только в Open Library и FantLab |
 | `ACCESS` | кого пускать: `all` или номера Telegram через запятую; пусто — никого |
+| `READER` | читалка книг: `off` (по умолчанию), `admin` (только `ADMIN_TG_ID`), `all` |
 | `ADMIN_TG_ID` | номер автора: только ему бот отвечает на `/stats` и `/faults` и пишет о новых сбоях |
 
 Остальное выводится само: адрес из настроек Vercel, секреты сессии и вебхука из `BOT_TOKEN`. Сборка production применяет миграции, ставит вебхук и кнопку бота. Vercel Authentication на production должна быть снята: Telegram её не пройдёт. Ограничения на частоту запросов в `src/limits.ts`.

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getTableColumns, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError } from '../app.ts';
+import { readerFor } from '../config.ts';
 import { InitDataError, validateInitData } from '../auth/initData.ts';
 import { issueSession } from '../auth/session.ts';
 import { users } from '../db/schema.ts';
@@ -53,7 +54,7 @@ export async function authRoutes(app: FastifyInstance, { config, db, jobs }: Dep
 
     return {
       token: issueSession(user.id, config.SESSION_SECRET),
-      user: { id: user.id, name: user.name, lang: user.lang, opened },
+      user: { id: user.id, name: user.name, lang: user.lang, opened, reader: readerFor(config, tg.id) },
       startParam: data.startParam, // куда вести: фильм, показ, итоги
     };
   });

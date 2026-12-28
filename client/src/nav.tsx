@@ -1,11 +1,12 @@
 import { createContext, useContext } from 'react';
-import type { Recap, Shelf, TimedFilm } from './api/index.ts';
+import type { Me, Recap, Shelf, TimedFilm } from './api/index.ts';
 
 export type Kind = 'film' | 'book';
 export type Tab = 'home' | 'diary' | 'books' | 'profile';
 export type Route =
   | { name: 'film'; id: string }
   | { name: 'book'; id: string }
+  | { name: 'reader'; id: string; file?: File } // file — только что выбранный
   | { name: 'library'; shelf?: Shelf }
   | { name: 'own'; title: string } // добавить книгу, которой нигде нет
   | { name: 'search'; kind: Kind }
@@ -50,6 +51,8 @@ export interface Nav {
 
 export const NavCtx = createContext<Nav>(null as unknown as Nav);
 export const useNav = () => useContext(NavCtx);
+
+export const MeCtx = createContext<Me | null>(null);
 
 // Карточка по виду работы: в дневнике и рецензиях фильмы и книги вместе
 export const cardOf = (w: { kind?: string }, id: string): Route => ({ name: w.kind === 'book' ? 'book' : 'film', id });

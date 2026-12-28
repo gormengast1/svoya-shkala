@@ -15,6 +15,7 @@ export interface Me {
   name: string;
   lang: string;
   opened?: boolean; // профиль видят другие
+  reader?: boolean; // читалка включена для этого человека, решает сервер
 }
 
 export interface DiaryItem {

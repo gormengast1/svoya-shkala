@@ -88,6 +88,7 @@ export function Profile({ me }: { me: Me }) {
             {p.counts.books > 0 && <LinkRow icon="book" text={tr('Прочитанные книги')} note={books(p.counts.books)} onClick={() => nav.push({ name: 'library', shelf: 'done' })} />}
             <LinkRow icon="like" text={tr('Нравится')} note={films(p.counts.liked)} onClick={() => nav.push({ name: 'films', liked: true })} />
             <LinkRow icon="review" text={tr('Рецензии')} note={num(p.counts.reviews)} onClick={() => nav.push({ name: 'reviews' })} />
+            {!api.demo && <LinkRow icon="list" text={tr('Мои списки')} onClick={() => nav.push({ name: 'lists' })} />}
             <LinkRow icon="upload" text={tr('Перенести из Letterboxd')} onClick={() => nav.push({ name: 'import' })} />
           </div>
         </>

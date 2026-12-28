@@ -88,10 +88,9 @@ export function AddToList({ workId, title, onClose }: { workId: string; title: s
 }
 
 // На главной: последние три и вход во все
-export function MyLists() {
+export function MyLists({ onNew }: { onNew: () => void }) {
   const nav = useNav();
   const d = useLoad(() => api.lists.mine(), [], 'lists');
-  const [fresh, setFresh] = useState(false);
   if (!d.data) return null;
   const all = d.data.items;
   return (
@@ -99,8 +98,7 @@ export function MyLists() {
       {all.slice(0, 3).map((l) => <ListRow key={l.id} l={l} />)}
       {all.length > 3
         ? <LinkRow icon="list" text={tr('Все мои списки')} note={String(all.length)} onClick={() => nav.push({ name: 'lists' })} />
-        : <LinkRow icon="plus" text={tr('Новый список')} note={all.length ? undefined : tr('Например, лучшее за год или что показать другу')} onClick={() => setFresh(true)} />}
-      {fresh && <ListForm onClose={() => setFresh(false)} onDone={(id) => nav.push({ name: 'list', id })} />}
+        : <LinkRow icon="plus" text={tr('Новый список')} note={all.length ? undefined : tr('Например, лучшее за год или что показать другу')} onClick={onNew} />}
     </>
   );
 }

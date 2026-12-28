@@ -162,7 +162,7 @@ b, .m { font-weight: 500; }
 .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; margin: -4px calc(-1 * var(--pad)); padding: 0 var(--pad); scrollbar-width: none; }
-.chips.wrap { flex-wrap: wrap; margin: -4px 0; padding: 0; gap: 0 8px; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; margin: -4px 0; padding: 0; gap: 0 8px; }
 .chip { position: relative; min-height: 48px; display: flex; align-items: center; flex: none; }
 .chip > span { display: flex; align-items: center; gap: 6px; height: 36px; border: 1px solid var(--line); border-radius: 18px; padding: 0 16px; font-weight: 500; color: var(--ink2); white-space: nowrap; transition: background 0.12s; }
 .chip[aria-pressed='true'] > span, .chip.on > span { background: var(--soft); border-color: transparent; color: var(--ink); }
@@ -349,7 +349,8 @@ img.avatar { object-fit: cover; background: var(--dis); }
   background: var(--surface); padding: 20px 20px calc(var(--safe-b) + 20px); display: flex; flex-direction: column; gap: 16px; animation: up 0.25s var(--ease);
 }
 .sheet > * { flex: none; }
-.sheet .fld { background: var(--bg); min-height: 80px; }
+.sheet .fld { background: var(--bg); }
+.sheet textarea.fld { min-height: 80px; }
 .sheet .list { background: none; border: 0; border-radius: 0; margin: -4px -20px; width: auto; }
 .sheet .list > * { padding: 12px 20px; }
 @keyframes up { from { transform: translateY(24px); opacity: 0; } }

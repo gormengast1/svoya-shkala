@@ -25,7 +25,7 @@ function Others() {
     <>
       <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('Люди')}</div>
       <div className="list">
-        <LinkRow icon="profile" text={tr('Открытый профиль')} note={me.open ? `@${me.handle}` : tr('Закрыт, тебя не видит никто')} onClick={() => nav.push({ name: 'open' })} />
+        <LinkRow icon="profile" text={tr('Как меня видят')} note={me.open ? `@${me.handle}` : tr('Закрыт, тебя не видит никто')} onClick={() => nav.push({ name: 'open' })} />
         {me.open && (
           <button role="switch" aria-checked={me.notify} disabled={busy} onClick={() => void act(() => api.people.save({ notify: !me.notify }))}>
             <Icon name="bell" />

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { api, type TmdbLite } from '../api/index.ts';
 import { films, num, span } from '../format.ts';
 import { useNav } from '../nav.tsx';
@@ -8,13 +9,14 @@ import { Marks } from '../ui/Marks.tsx';
 import { freeTime, Ruler } from '../ui/Ruler.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { TmdbFilms } from '../ui/TmdbRail.tsx';
-import { MyLists } from '../lists/bits.tsx';
+import { ListForm, MyLists } from '../lists/bits.tsx';
 import { OpenedCard } from '../people/Opened.tsx';
 import { Friends } from '../people/Feed.tsx';
 import { tr } from '../i18n.ts';
 
 export function Home() {
   const nav = useNav();
+  const [listing, setListing] = useState(false);
   const d = useLoad(async () => {
     const [diary, want, popular, scale] = await Promise.all([
       api.diary({ limit: 40 }),
@@ -40,6 +42,7 @@ export function Home() {
   const fit = want.filter((w) => w.runtime && w.runtime <= minutes).length;
 
   return (
+    <>
     <main className="screen">
       <SearchHead title={tr('Кино')} kind="film" />
       <OpenedCard />
@@ -73,7 +76,7 @@ export function Home() {
         <>
           <Sec title={tr('Списки')} />
           <div className="list">
-            {!api.demo && <MyLists />}
+            {!api.demo && <MyLists onNew={() => setListing(true)} />}
             {fives > 0 && <LinkRow icon="star" text={tr('Мои пятёрки')} note={films(fives)} onClick={() => nav.push({ name: 'films', rating: 5 })} />}
             {rated > 0 && <LinkRow icon="rewatch" text={tr('Пересматриваю')} note={tr('Два раза и больше')} onClick={() => nav.push({ name: 'films', again: true })} />}
             {want.length > 0 && <LinkRow icon="clock" text={tr('Короткие, до 100 минут')} note={tr('Из «Хочу посмотреть»')} onClick={() => nav.push({ name: 'want', short: true })} />}
@@ -81,6 +84,8 @@ export function Home() {
         </>
       )}
     </main>
+    {listing && <ListForm onClose={() => setListing(false)} onDone={(id) => nav.push({ name: 'list', id })} />}
+    </>
   );
 }
 

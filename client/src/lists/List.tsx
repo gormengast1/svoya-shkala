@@ -22,13 +22,15 @@ export function Lists({ handle, who }: { handle?: string; who?: string }) {
   const d = useLoad(() => (handle ? api.people.lists(handle) : api.lists.mine()), [handle]);
   useChrome({ back: nav.pop, main: handle ? null : { text: tr('Новый список'), onClick: () => setFresh(true) } });
   return (
+    <>
     <main className="screen">
       <div className="col"><h1>{tr('Списки')}</h1>{who && <p className="note">{who}</p>}</div>
       {!d.data && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />)}
       {d.data?.items.length === 0 && <Empty title={tr('Списков пока нет')} />}
       {!!d.data?.items.length && <div className="list">{d.data.items.map((l) => <ListRow key={l.id} l={l} />)}</div>}
-      {fresh && <ListForm onClose={() => setFresh(false)} onDone={(id) => nav.push({ name: 'list', id })} />}
     </main>
+    {fresh && <ListForm onClose={() => setFresh(false)} onDone={(id) => nav.push({ name: 'list', id })} />}
+    </>
   );
 }
 
@@ -44,9 +46,11 @@ export function List({ id }: { id: string }) {
   if (open === 'order') return <Order l={l} onDone={() => setOpen(null)} />;
   const seen = l.items.filter((x) => x.seen).length;
 
-  const remove = () => void act(() => api.lists.remove(id)).then((ok) => {
+  const remove = () => void act(async () => {
+    await api.lists.remove(id);
+    nav.pop(); // до перечитывания: удалённого списка уже нет
+  }).then((ok) => {
     if (!ok) return;
-    nav.pop();
     toast({ text: tr('Список удалён'), action: { text: tr('Вернуть'), onClick: () => void api.lists.restore(id).then(bump, () => (haptic.fail(), toast({ text: tr('Не получилось вернуть') }))) } });
   });
   const share = () => void act(async () => shareLink((await api.lists.link(id)).link, l.title));

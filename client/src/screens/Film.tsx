@@ -1,19 +1,23 @@
 import { useState } from 'react';
-import { api, type WorkCard } from '../api/index.ts';
+import { api, type HistoryItem, type WorkCard } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { country, endAt, num, plural, rating as fmt, runtime } from '../format.ts';
+import { country, endAt, genre, num, rating as fmt, runtime } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
-import { haptic } from '../tg.ts';
+import { haptic, openLink } from '../tg.ts';
+import { WorkPeople } from '../people/WorkPeople.tsx';
+import { Bars } from '../ui/Bars.tsx';
 import { Chip, Sec } from '../ui/Bits.tsx';
 import { Rail } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
-import { Poster } from '../ui/Poster.tsx';
+import { Poster, posterUrl } from '../ui/Poster.tsx';
 import { RatingCard } from '../ui/RatingCard.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { Around, FilmFacts, Watch } from './FilmFacts.tsx';
 import { FilmSheet } from './FilmSheet.tsx';
+import { ReviewSheet } from './ReviewSheet.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
 import { useRating } from './useRating.ts';
 import { lang, titleLang, tr, trReady } from '../i18n.ts';
@@ -27,6 +31,8 @@ export function Film({ id }: { id: string }) {
   const [whole, setWhole] = useState(false);
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
+  const facts_ = useLoad(() => api.facts(id), [id]);
+  const [review, setReview] = useState<{ h?: HistoryItem } | null>(null);
   useChrome({ back: nav.pop });
 
   const { patch, remove, removing } = useHistory(toast, tr('Просмотр удалён'));
@@ -36,6 +42,8 @@ export function Film({ id }: { id: string }) {
   const w = c.work;
   const history = c.my.history.filter((h) => h.id !== removing);
   const seen = history.length > 0 || value != null;
+  const written = history.find((h) => h.review);
+  const f = facts_.data?.facts;
   const facts = [w.year, runtime(w.runtimeMin), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
 
   // по нескольким голосам средняя случайна; у TMDB шкала до 10, у нас до 5
@@ -58,6 +66,7 @@ export function Film({ id }: { id: string }) {
   return (
     <>
       <main className="screen">
+        {w.backdropPath && <img className="shot" src={posterUrl(w.backdropPath, 'w780')!} alt="" decoding="async" onError={(e) => e.currentTarget.remove()} />}
         <header className="top">
           <Poster title={c.title} path={w.posterPath} big w={112} />
           <div className="col grow" style={{ gap: 8 }}>
@@ -65,6 +74,7 @@ export function Film({ id }: { id: string }) {
             {c.title !== w.originalTitle && <p className="note">{w.originalTitle}</p>}
             {!!w.directors?.length && <p className="note">{w.directors.join(', ')}</p>}
             <p className="note">{facts}</p>
+            {!!w.genres?.length && <p className="note">{w.genres.slice(0, 3).map(genre).join(', ')}</p>}
             {!seen && w.runtimeMin != null && <p className="note">{tr('Если начать сейчас, до {0}', endAt(w.runtimeMin))}</p>}
             {!seen && (
               <Chip on={c.want} onClick={() => void quiet(() => api.setWant(id, !c.want), c.want ? tr('Убрали из «Хочу посмотреть»') : tr('Добавили в «Хочу посмотреть»'))}>
@@ -79,8 +89,11 @@ export function Film({ id }: { id: string }) {
 
         <div className="btns">
           <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? tr('Записать ещё раз') : tr('Записать просмотр')}</button>
+          <button className="btn" onClick={() => setReview({ h: written ?? history[0] })}>{written ? tr('Моя рецензия') : tr('Рецензия')}</button>
         </div>
+        {f?.trailer && <div className="btns"><button className="btn" onClick={() => openLink(`https://www.youtube.com/watch?v=${f.trailer}`)}><Icon name="play" size={20} fill />{tr('Трейлер')}</button></div>}
 
+        {f?.tagline && <p className="serif t20">{f.tagline}</p>}
         {c.overview && (
           <div>
             <p className={`text about${whole ? '' : ' cut'}`}>{c.overview}</p>
@@ -95,11 +108,16 @@ export function Film({ id }: { id: string }) {
             <Sec title={tr('Когда смотрел')} />
             <div className="list">
               {history.map((h, i) => (
-                <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} />
+                <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} onReview={(x) => setReview({ h: x })} />
               ))}
             </div>
           </>
         )}
+
+        {!api.demo && <WorkPeople id={id} />}
+        {f?.watch && <Watch w={f.watch} />}
+        {f && <FilmFacts f={f} c={c} />}
+        {facts_.error != null && !f && <ErrorBox error={facts_.error} retry={facts_.reload} />}
 
         {c.more.length > 0 && (
           <>
@@ -108,14 +126,20 @@ export function Film({ id }: { id: string }) {
           </>
         )}
 
-        {c.community.watchers > 1 && c.community.average != null && (
-          <p className="note">
-            {tr('Средняя в Кинокубрике {0}, {1}', fmt(Math.round(c.community.average * 10) / 10), c.community.watchers)}{' '}
-            {plural(c.community.watchers, 'человек', 'человека', 'человек')}
-          </p>
+        {c.community.average != null && (
+          <section className="card">
+            <div className="row">
+              <b className="grow">{tr('Оценки в Кинокубрике')}</b>
+              <span className="note">{tr('в среднем {0}', fmt(Math.round(c.community.average * 10) / 10))}</span>
+            </div>
+            {c.community.counts && <Bars counts={c.community.counts} say={tr('Оценки в Кинокубрике')} />}
+            <span className="note">{tr('Смотрели: {0}, нравится: {1}', num(c.community.seen ?? c.community.watchers), num(c.community.likes ?? 0))}</span>
+          </section>
         )}
+        {f && <Around f={f} tmdbId={w.tmdbId} />}
         {c.attribution && <p className="note">{trReady(c.attribution)}</p>}
       </main>
+      {review && <ReviewSheet id={id} c={c} h={review.h} onClose={() => setReview(null)} />}
       {sheet && <FilmSheet id={id} c={c} value={value} onRate={set} onClose={() => setSheet(false)} />}
     </>
   );

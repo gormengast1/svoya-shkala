@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { daysLeft } from '@domain/books.ts';
-import { api, type Shelf } from '../api/index.ts';
+import { api, type HistoryItem, type Shelf } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { isoDate, longDate, pages, WEEK, weekday } from '../format.ts';
 import { useNav } from '../nav.tsx';
@@ -18,8 +18,10 @@ import { useToast } from '../ui/Toast.tsx';
 import { BookSheet } from './BookSheet.tsx';
 import { FilmSkeleton } from './Film.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
+import { ReviewSheet } from './ReviewSheet.tsx';
 import { SHELVES } from './Library.tsx';
 import { useRating } from './useRating.ts';
+import { WorkPeople } from '../people/WorkPeople.tsx';
 import { titleLang, tr } from '../i18n.ts';
 
 const day = (back: number) => isoDate(new Date(Date.now() - back * 86_400_000));
@@ -31,6 +33,7 @@ export function Book({ id }: { id: string }) {
   const c = d.data;
   const [sheet, setSheet] = useState(false);
   const [whole, setWhole] = useState(false);
+  const [review, setReview] = useState<HistoryItem | null>(null);
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
   const { patch, remove, removing } = useHistory(toast, tr('Запись удалена'));
@@ -128,11 +131,13 @@ export function Book({ id }: { id: string }) {
             <Sec title={tr('Когда читал')} />
             <div className="list">
               {history.map((h, i) => (
-                <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} what={tr('Удалить запись')} />
+                <Visit key={h.id} h={h} before={history[i + 1]?.watchedOn ?? null} rating={h.id === c.my.ratedEntry ? value : h.rating} onPatch={patch} onRemove={remove} onReview={setReview} what={tr('Удалить запись')} />
               ))}
             </div>
           </>
         )}
+
+        {!api.demo && !c.own && <WorkPeople id={id} />}
 
         {c.more.length > 0 && (
           <>
@@ -145,6 +150,7 @@ export function Book({ id }: { id: string }) {
           <p className="note">{tr('Данные:')}{' '}{c.sources.map((s, i) => <span key={s.name}>{i > 0 && ', '}<Out href={s.url}>{s.name}</Out></span>)}</p>
         )}
       </main>
+      {review && <ReviewSheet id={id} c={c} h={review} onClose={() => setReview(null)} />}
       {sheet && <BookSheet id={id} c={c} onClose={() => setSheet(false)} />}
     </>
   );

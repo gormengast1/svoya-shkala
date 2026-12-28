@@ -73,12 +73,13 @@ export async function toggleLike(c: WorkCard, history: HistoryItem[], patch: Pat
   else await patch(history[0]!, { liked: true }, tr('Нравится'));
 }
 
-export function Visit({ h, before, rating, onPatch, onRemove, what = tr('Удалить просмотр') }: {
+export function Visit({ h, before, rating, onPatch, onRemove, onReview, what = tr('Удалить просмотр') }: {
   h: WorkCard['my']['history'][number];
   before: string | null; // предыдущий просмотр
   rating: number | null;
   onPatch: (h: HistoryItem, p: EntryPatch, done: string) => Promise<void>;
   onRemove: (h: HistoryItem) => void;
+  onReview: (h: HistoryItem) => void;
   what?: string;
 }) {
   const day = h.watchedOn ? fullDate(h.watchedOn) : tr('День не указан');
@@ -88,8 +89,10 @@ export function Visit({ h, before, rating, onPatch, onRemove, what = tr('Уда�
         <span className="t16">{day}</span>
         {h.watchedOn && <span className="note">{WEEK_FULL[weekday(h.watchedOn)]}{before && ', '}{before && tr('через {0}', between(before, h.watchedOn))}</span>}
         <Marks rating={rating} liked={h.liked} rewatch={h.rewatch} inCinema={h.inCinema} />
+        {h.hidden && <span className="note row" style={{ gap: 4 }}><Icon name="lock" size={14} />{tr('Только я')}</span>}
       </span>
       <span className="row" style={{ gap: 0 }}>
+        <button type="button" className="ib" aria-label={h.review ? tr('Изменить рецензию: {0}', day) : tr('Написать рецензию: {0}', day)} onClick={() => onReview(h)}><Icon name="pencil" /></button>
         <label className="ib">
           <Icon name="calendar" />
           <input

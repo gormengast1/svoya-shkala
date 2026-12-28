@@ -26,6 +26,15 @@ import { Book } from './screens/Book.tsx';
 import { Library } from './screens/Library.tsx';
 import { OwnBook } from './screens/OwnBook.tsx';
 import { PageSheet } from './screens/PageSheet.tsx';
+import { Chance } from './screens/Chance.tsx';
+import { Pair } from './screens/Pair.tsx';
+import { Star } from './screens/Star.tsx';
+import { Feed } from './people/Feed.tsx';
+import { People } from './people/People.tsx';
+import { Follows, Person, PersonFilms, PersonReviews } from './people/Person.tsx';
+import { Review } from './people/Review.tsx';
+import { Notices } from './people/Notices.tsx';
+import { OpenProfile } from './people/OpenProfile.tsx';
 import { Time } from './screens/Time.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { keepLang, tr } from './i18n.ts';
@@ -166,6 +175,30 @@ function Screen({ route }: { route: Route }) {
       return <Want short={route.short} />;
     case 'time':
       return <Time />;
+    case 'chance':
+      return <Chance films={route.films} blind={route.blind} />;
+    case 'pair':
+      return <Pair code={route.code} />;
+    case 'star':
+      return <Star id={route.id} />;
+    case 'feed':
+      return <Feed />;
+    case 'people':
+      return <People />;
+    case 'person':
+      return <Person handle={route.handle} />;
+    case 'personFilms':
+      return <PersonFilms handle={route.handle} who={route.who} />;
+    case 'personReviews':
+      return <PersonReviews handle={route.handle} who={route.who} />;
+    case 'follows':
+      return <Follows handle={route.handle} side={route.side} />;
+    case 'review':
+      return <Review id={route.id} />;
+    case 'notices':
+      return <Notices />;
+    case 'open':
+      return <OpenProfile />;
     case 'settings':
       return <Settings />;
     case 'recap':

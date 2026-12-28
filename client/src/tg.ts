@@ -35,6 +35,7 @@ type WebApp = {
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: Haptic;
   openLink(url: string): void;
+  openTelegramLink(url: string): void;
   close(): void;
   showConfirm?(msg: string, cb: (ok: boolean) => void): void;
 };
@@ -96,6 +97,13 @@ export const haptic = {
 };
 
 export const closeApp = () => tg?.close();
+
+// Окно Telegram «кому отправить» со ссылкой и текстом
+export function shareLink(url: string, text: string) {
+  const to = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+  if (tg && inTelegram) tg.openTelegramLink(to);
+  else window.open(to, '_blank', 'noopener');
+}
 
 export function openLink(url: string) {
   if (tg && inTelegram) tg.openLink(url);

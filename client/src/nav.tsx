@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Recap, Shelf } from './api/index.ts';
+import type { Recap, Shelf, TimedFilm } from './api/index.ts';
 
 export type Kind = 'film' | 'book';
 export type Tab = 'home' | 'diary' | 'books' | 'profile';
@@ -11,6 +11,18 @@ export type Route =
   | { name: 'search'; kind: Kind }
   | { name: 'want'; short?: boolean }
   | { name: 'time' }
+  | { name: 'chance'; films: TimedFilm[]; blind: boolean } // случайный из отобранных
+  | { name: 'pair'; code?: string } // вдвоём; с кодом — по ссылке
+  | { name: 'star'; id: number } // актёр, режиссёр
+  | { name: 'feed' }
+  | { name: 'people' }
+  | { name: 'person'; handle: string }
+  | { name: 'personFilms'; handle: string; who: string }
+  | { name: 'personReviews'; handle: string; who: string }
+  | { name: 'follows'; handle: string; side: 'followers' | 'following' }
+  | { name: 'review'; id: string }
+  | { name: 'notices' }
+  | { name: 'open' } // открыть и настроить свой профиль
   | { name: 'settings' }
   | { name: 'recap'; year: number }
   | { name: 'yearFilms'; title: string; items: Recap['works'][string][] }
@@ -50,6 +62,11 @@ export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
   if (p === 'diary') return { tab: 'diary' };
   const recap = /^recap_?(\d{4})?$/.exec(p);
   if (recap) return { tab: 'profile', route: { name: 'recap', year: Number(recap[1] ?? new Date().getFullYear()) } };
+  const pair = /^pair_([\w-]{22})$/.exec(p);
+  if (pair) return { tab: 'home', route: { name: 'pair', code: pair[1]! } };
+  const person = /^u_([a-z][a-z0-9_]{2,19})$/.exec(p);
+  if (person) return { route: { name: 'person', handle: person[1]! } };
+  if (p === 'notices') return { tab: 'profile', route: { name: 'notices' } };
   const film = /^film_([\w-]{1,36})$/.exec(p);
   if (film) return { route: { name: 'film', id: film[1]! } };
   return {};

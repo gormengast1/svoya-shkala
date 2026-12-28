@@ -6,7 +6,20 @@ import { auditLog, datingProfiles, reports, users } from '../db/schema.ts';
 import { cleanMessage, faultsText } from '../services/faults.ts';
 import { langOf, type Lang } from '../services/titles.ts';
 import { BOT_TEXTS as T } from './texts.ts';
-import { getStats, statsText } from '../services/stats.ts';
+import { PAIR_CODE } from '../domain/pairs.ts';
+import { decideReport } from '../services/moderation.ts';
+import { HANDLE } from '../domain/people.ts';
+import { getReturns, getStats, returnsText, statsText } from '../services/stats.ts';
+
+// Что сервер говорит людям через бота
+export interface BotVoice {
+  link(payload: string): Promise<string>; // t.me/бот?start=…
+  pairJoined(tgId: number, name: string, code: string, lang: Lang): Promise<void>;
+  social(tgId: number, lang: Lang, kind: 'follow' | 'comment', name: string): Promise<void>;
+  report(id: string, r: { type: 'user' | 'review' | 'comment'; reason: string; handle: string | null; text: string; times: number; hidden: boolean }): Promise<void>;
+}
+const REASONS: Record<string, string> = { spam: 'спам', rude: 'грубость', spoiler: 'спойлер без метки', other: 'другое' };
+const WHAT = { user: 'Профиль', review: 'Рецензия', comment: 'Ответ' };
 
 // По умолчанию grammy ждёт ответа 500 секунд, функция на Vercel живёт 300
 const CLIENT = { client: { timeoutSeconds: 20 } };
@@ -40,12 +53,17 @@ export function createMainBot(config: Config, db: Db) {
     const u = from && (await db.query.users.findFirst({ where: eq(users.tgId, from.id) }).catch(() => null));
     return langOf(u?.lang ?? from?.language_code);
   };
-  const say = async (ctx: Context, what: 'start' | 'file' | 'any', startParam?: string) => {
+  const say = async (ctx: Context, what: 'start' | 'file' | 'any' | 'pair' | 'person', startParam?: string) => {
     const lang = await langFor(ctx.from);
     await ctx.reply(T[what][lang], { reply_markup: open(lang, startParam) });
   };
 
-  bot.command('start', (ctx) => say(ctx, 'start'));
+  // Ссылки друзей: ?start=pair_… на выбор вдвоём, ?start=u_… на профиль
+  bot.command('start', (ctx) => {
+    const p = String(ctx.match ?? '');
+    return p.startsWith('pair_') && PAIR_CODE.test(p.slice(5)) ? say(ctx, 'pair', p)
+      : p.startsWith('u_') && HANDLE.test(p.slice(2)) ? say(ctx, 'person', p) : say(ctx, 'start');
+  });
 
   // Сколько человек пользуются: только автору. Пока его номер не задан, подсказываем номер тому, кто спросил.
   bot.command('stats', async (ctx, next) => {
@@ -54,9 +72,23 @@ export function createMainBot(config: Config, db: Db) {
     await ctx.reply(statsText(await getStats(db)));
   });
 
+  // Где люди уходят: возвращаются ли через неделю, две и четыре
+  bot.command('returns', async (ctx, next) => {
+    if (!config.ADMIN_TG_ID || ctx.from?.id !== config.ADMIN_TG_ID) return next();
+    await ctx.reply(returnsText(await getReturns(db)));
+  });
+
   bot.command('faults', async (ctx, next) => {
     if (!config.ADMIN_TG_ID || ctx.from?.id !== config.ADMIN_TG_ID) return next();
     await ctx.reply(await faultsText(db));
+  });
+
+  // Решение по жалобе. Нажать может только автор: кнопки приходят ему, но номер проверяем всё равно
+  bot.callbackQuery(/^mod:(remove|keep|mute):([\da-f-]{36})$/, async (ctx) => {
+    if (!config.ADMIN_TG_ID || ctx.from.id !== config.ADMIN_TG_ID) return void (await ctx.answerCallbackQuery());
+    const said = await decideReport(db, ctx.match[2]!, ctx.match[1] as 'remove' | 'keep' | 'mute', ctx.from.id);
+    await ctx.answerCallbackQuery(said);
+    if (ctx.callbackQuery.message) await ctx.reply(said, { reply_parameters: { message_id: ctx.callbackQuery.message.message_id, allow_sending_without_reply: true } });
   });
 
   // Файл экспорта можно прислать прямо в чат: подсказываем открыть импорт.
@@ -64,17 +96,33 @@ export function createMainBot(config: Config, db: Db) {
 
   bot.on('message:text', (ctx) => say(ctx, 'any'));
 
+  async function notify(tgId: number, text: string, startParam?: string, lang: Lang = 'ru') {
+    try {
+      await bot.api.sendMessage(tgId, text, { reply_markup: open(lang, startParam) });
+    } catch (e) {
+      // приложение открыли по ссылке, а бота не запускали или выключили: писать некуда, это не сбой
+      if (!blocked(e)) throw e;
+    }
+  }
+  let username: string | undefined;
+
   return {
     bot,
     open,
-    async notify(tgId: number, text: string, startParam?: string, lang: Lang = 'ru') {
-      try {
-        await bot.api.sendMessage(tgId, text, { reply_markup: open(lang, startParam) });
-      } catch (e) {
-        // приложение открыли по ссылке, а бота не запускали или выключили: писать некуда, это не сбой
-        if (!blocked(e)) throw e;
-      }
-    },
+    voice: {
+      link: async (payload) => `https://t.me/${(username ??= (await bot.api.getMe()).username)}?start=${payload}`,
+      pairJoined: (tgId, name, code, lang) => notify(tgId, T.pairJoined[lang](name), `pair_${code}`, lang),
+      social: (tgId, lang, kind, name) => notify(tgId, T[kind][lang](name), 'notices', lang),
+      async report(id, r) {
+        if (!config.ADMIN_TG_ID) return;
+        const head = `Жалоба: ${REASONS[r.reason] ?? r.reason}. ${WHAT[r.type]} @${r.handle ?? '?'}, жалоб ${r.times}${r.hidden ? ', уже скрыто до твоего решения' : ''}`;
+        const kb = new InlineKeyboard();
+        if (r.type !== 'user') kb.text('Убрать', `mod:remove:${id}`);
+        kb.text('Оставить', `mod:keep:${id}`).row().text('Закрыть профиль автора', `mod:mute:${id}`);
+        await bot.api.sendMessage(config.ADMIN_TG_ID, `${head}\n\n${r.text.slice(0, 1500)}`, { reply_markup: kb, link_preview_options: { is_disabled: true } });
+      },
+    } satisfies BotVoice,
+    notify,
     // Файлом, а не фотографией: Telegram сжал бы мелкие полоски листа. false — бот выключен
     async sendPicture(tgId: number, jpeg: Buffer, lang: Lang) {
       try {

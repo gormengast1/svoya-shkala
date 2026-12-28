@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { api, type TmdbLite } from '../api/index.ts';
 import { films, num, span } from '../format.ts';
 import { useNav } from '../nav.tsx';
@@ -6,11 +5,11 @@ import { useLoad } from '../store.ts';
 import { LinkRow, SearchHead, Sec } from '../ui/Bits.tsx';
 import { Rail } from '../ui/Grid.tsx';
 import { Marks } from '../ui/Marks.tsx';
-import { Poster } from '../ui/Poster.tsx';
 import { freeTime, Ruler } from '../ui/Ruler.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
-import { useToast } from '../ui/Toast.tsx';
-import { titleLang, tr } from '../i18n.ts';
+import { TmdbFilms } from '../ui/TmdbRail.tsx';
+import { Friends } from '../people/Feed.tsx';
+import { tr } from '../i18n.ts';
 
 export function Home() {
   const nav = useNav();
@@ -65,6 +64,7 @@ export function Home() {
           />
         </>
       )}
+      {!api.demo && <Friends />}
       {popular.length > 0 && <Popular items={popular} />}
       {(rated > 0 || want.length > 0) && (
         <>
@@ -81,31 +81,10 @@ export function Home() {
 }
 
 function Popular({ items }: { items: TmdbLite[] }) {
-  const nav = useNav();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  async function open(tmdbId: number) {
-    setBusy(true);
-    try {
-      nav.push({ name: 'film', id: (await api.addTmdb(tmdbId)).id });
-    } catch (e) {
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось открыть фильм') });
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <>
       <Sec title={tr('Популярно на неделе')} />
-      <div className="rail" aria-busy={busy}>
-        {items.map((w) => (
-          <button key={w.tmdbId} className="tile" disabled={busy} onClick={() => void open(w.tmdbId)}>
-            <Poster title={w.title} path={w.poster} big />
-            <b lang={titleLang}>{w.title}</b>
-            <span className="note">{w.year}</span>
-          </button>
-        ))}
-      </div>
+      <TmdbFilms items={items} />
     </>
   );
 }

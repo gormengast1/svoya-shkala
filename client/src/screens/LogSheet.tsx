@@ -16,7 +16,7 @@ import { tr } from '../i18n.ts';
 
 // Начатая рецензия: лист закрыли случайно или Telegram выгрузил приложение, а слова остались.
 const DRAFT = 'kk.draft';
-const draft = {
+export const draft = {
   get(id: string): string {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { id: string; text: string } | null;
@@ -53,6 +53,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
   const [review, setReviewText] = useState(() => draft.get(workId));
   const setReview = (text: string) => (draft.set(workId, text), setReviewText(text));
   const [spoiler, setSpoiler] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
   const clientId = useMemo(() => crypto.randomUUID(), []);
   const isRewatch = rewatch ?? seen;
@@ -69,6 +70,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
           rewatch: isRewatch,
           liked,
           inCinema,
+          hidden,
           review: review.trim() ? { body: review.trim(), spoiler } : undefined,
           clientId,
         },
@@ -161,6 +163,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
               {flag(liked, setLiked, 'like', tr('Нравится'))}
               {flag(isRewatch, setRewatch, 'rewatch', tr('Повтор'))}
               {!book && flag(inCinema, setInCinema, 'ticket', tr('В зале'))}
+              {!api.demo && flag(hidden, setHidden, 'lock', tr('Только я'))}
             </div>
 
             <textarea className="fld" placeholder={book ? tr('Пара слов о книге') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />

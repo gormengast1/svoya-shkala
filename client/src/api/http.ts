@@ -174,7 +174,45 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     setWant: async (workId, on) => {
       await call(on ? 'PUT' : 'DELETE', `/me/want/${workId}`);
     },
+    used: async (what) => {
+      await call('POST', '/me/used', { what });
+    },
+    createPair: () => call('POST', '/pairs'),
+    pair: (code) => call('GET', `/pairs/${code}`),
+    joinPair: (code) => call('POST', `/pairs/${code}/join`),
     popular: () => call('GET', '/popular'),
+    facts: (id) => call('GET', `/works/${id}/facts`),
+    person: (id) => call('GET', `/persons/${id}`),
+    setReview: async (id, r) => {
+      await call('PUT', `/entries/${id}/review`, r);
+    },
+    dropReview: async (id) => {
+      await call('DELETE', `/entries/${id}/review`);
+    },
+    people: {
+      me: () => call('GET', '/me/social'),
+      save: (p) => call('PUT', '/me/social', p),
+      link: () => call('GET', '/me/social/link'),
+      find: (q) => call('GET', `/people?q=${encodeURIComponent(q)}`),
+      page: (h) => call('GET', `/people/${h}`),
+      diary: (h, offset) => call('GET', `/people/${h}/diary?offset=${offset}`),
+      reviews: (h, offset) => call('GET', `/people/${h}/reviews?offset=${offset}`),
+      films: (h, offset) => call('GET', `/people/${h}/films?offset=${offset}`),
+      side: (h, side, offset) => call('GET', `/people/${h}/${side}?offset=${offset}`),
+      follow: (h, on) => call(on ? 'PUT' : 'DELETE', `/people/${h}/follow`),
+      block: (h) => call('PUT', `/people/${h}/block`),
+      unblock: (h) => call('DELETE', `/me/blocks/${h}`),
+      blocked: () => call('GET', '/me/blocks'),
+      feed: (offset) => call('GET', `/feed?offset=${offset}`),
+      ofWork: (id) => call('GET', `/works/${id}/people`),
+      review: (id) => call('GET', `/reviews/${id}`),
+      like: (id, on) => call(on ? 'PUT' : 'DELETE', `/reviews/${id}/like`),
+      comment: (id, body) => call('POST', `/reviews/${id}/comments`, { body }),
+      dropComment: (id) => call('DELETE', `/comments/${id}`),
+      notices: () => call('GET', '/me/notices'),
+      seen: () => call('PUT', '/me/notices/seen'),
+      report: (what, reason) => call('POST', '/people/reports', { ...what, reason }),
+    },
     profile: () => call('GET', '/me/profile'),
     setFavorites: async (ids) => {
       await call('PUT', '/me/favorites', { ids });

@@ -15,6 +15,31 @@ export const BOT_TEXTS = {
     uz: 'Tarixni koʻchirish uchun ilovada “Letterboxd’dan koʻchirish” boʻlimini oching va shu faylni tanlang',
     en: 'To import your history, open “Import from Letterboxd” in the app and choose this file',
   },
+  pair: {
+    ru: 'Тебя зовут выбрать фильм вдвоём. Открой: покажем, что вы оба хотите посмотреть',
+    uz: 'Sizni birga film tanlashga chaqirishyapti. Oching: ikkalangiz koʻrmoqchi boʻlgan filmlarni koʻrsatamiz',
+    en: 'You are invited to pick a film together. Open to see what you both want to watch',
+  },
+  pairJoined: {
+    ru: (name: string) => `${name} выбирает с тобой. Открой: общие фильмы уже там`,
+    uz: (name: string) => `${name} siz bilan tanlayapti. Oching: umumiy filmlar tayyor`,
+    en: (name: string) => `${name} is picking with you. Open to see the films you share`,
+  },
+  person: {
+    ru: 'Открой: увидишь профиль, любимые фильмы и насколько у вас похож вкус',
+    uz: 'Oching: profil, sevimli filmlar va didingiz qanchalik oʻxshashini koʻrasiz',
+    en: 'Open to see the profile, favourite films and how close your tastes are',
+  },
+  follow: {
+    ru: (name: string) => `На тебя подписка: ${name}`,
+    uz: (name: string) => `Yangi obunachi: ${name}`,
+    en: (name: string) => `New follower: ${name}`,
+  },
+  comment: {
+    ru: (name: string) => `Новый ответ на твою рецензию: ${name}`,
+    uz: (name: string) => `Taqrizingizga yangi javob: ${name}`,
+    en: (name: string) => `New reply to your review: ${name}`,
+  },
   any: { ru: 'Всё в приложении, открывай', uz: 'Hammasi ilovada, oching', en: 'Everything is in the app, open it' },
   importStuck: {
     ru: (n: number, all: number) => `Перенесли ${n} из ${all}. База фильмов сейчас не отвечает: пришли тот же файл позже, повторов не будет`,

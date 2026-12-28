@@ -8,6 +8,9 @@ export interface TmdbClient {
   searchMovie(query: string, year?: number | null, lang?: string): Promise<Candidate[]>;
   trending(lang?: string): Promise<Candidate[]>;
   movie(id: number, lang?: string): Promise<Record<string, unknown>>;
+  facts(id: number, lang?: string): Promise<Record<string, unknown>>; // всё для карточки
+  collection(id: number, lang?: string): Promise<Record<string, unknown>>;
+  person(id: number, lang?: string): Promise<Record<string, unknown>>;
   tv(id: number, lang?: string): Promise<Record<string, unknown>>;
   season(tvId: number, season: number, lang?: string): Promise<Record<string, unknown>>;
 }
@@ -65,6 +68,14 @@ export function createTmdb(token: string, fetchImpl: typeof fetch = fetch, pause
     trending: async (lang = 'ru-RU') => candidates(await get<Found>('/trending/movie/week', { language: lang })),
     movie: (id, lang = 'ru-RU') =>
       get(`/movie/${id}`, { language: lang, append_to_response: 'credits,translations,keywords' }),
+    facts: (id, lang = 'ru-RU') =>
+      get(`/movie/${id}`, {
+        language: lang,
+        append_to_response: 'credits,videos,recommendations,release_dates,alternative_titles,external_ids,watch/providers',
+        include_video_language: 'ru,en,null', // русский трейлер есть не у всех
+      }),
+    collection: (id, lang = 'ru-RU') => get(`/collection/${id}`, { language: lang }),
+    person: (id, lang = 'ru-RU') => get(`/person/${id}`, { language: lang, append_to_response: 'movie_credits,translations' }),
     tv: (id, lang = 'ru-RU') => get(`/tv/${id}`, { language: lang, append_to_response: 'credits,keywords,watch/providers' }),
     season: (tvId, season, lang = 'ru-RU') => get(`/tv/${tvId}/season/${season}`, { language: lang }),
   };

@@ -27,7 +27,7 @@ export async function createKinokubrik(config: Config) {
   const admin = config.ADMIN_BOT_TOKEN && config.ADMIN_TG_ID ? createAdminBot(config.ADMIN_BOT_TOKEN, config.ADMIN_TG_ID, db) : null;
   registerHandlers({ db, jobs, tmdb, bot, admin });
 
-  const app = await buildApp({ config, db, ai, tmdb, books: createBooks(config.GOOGLE_BOOKS_KEY), jobs, fault, sendPicture: bot.sendPicture });
+  const app = await buildApp({ config, db, ai, tmdb, books: createBooks(config.GOOGLE_BOOKS_KEY), jobs, fault, sendPicture: bot.sendPicture, bot: bot.voice });
   const hook = (path: string, b: Bot) => {
     const handle = webhookCallback(b, 'fastify', { secretToken: config.WEBHOOK_SECRET });
     app.post(path, async (req, reply) => {

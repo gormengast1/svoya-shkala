@@ -1,3 +1,4 @@
+import type { FilmFacts, Job, PersonFacts, TmdbFilm } from '@domain/filmFacts.ts';
 import type { Recap } from '@domain/recap.ts';
 // Ответы сервера (server/src/api). Демо-режим отдаёт то же самое.
 
@@ -51,6 +52,61 @@ export interface WorkLite {
 export interface TimedFilm extends WorkLite {
   runtime: number | null;
   directors: string[] | null;
+  genres?: string[] | null;
+}
+
+// Выбор вдвоём: до согласия второго видно только имя того, кто позвал
+export type Pair =
+  | { state: 'waiting' | 'invited'; name: string }
+  | { state: 'ready'; name: string; total: number; films: TimedFilm[] };
+
+// Фильм из TMDB и видел ли его ты
+export type Seen = TmdbFilm & { seen: boolean; rating: number | null };
+export type Facts = Omit<FilmFacts, 'similar' | 'collection'> & { similar: Seen[]; collection: { id: number; name: string; films: Seen[] } | null };
+export type Star = Omit<PersonFacts, 'jobs'> & { jobs: { job: Job | 'cast'; films: (Seen & { role: string | null })[] }[] };
+
+// ── Люди ──
+export interface Who { handle: string; name: string; photo: string | null }
+export interface Social { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; followers: number; following: number; unseen: number }
+export interface Listed extends Who { films: number; follow: boolean; common?: number; mine?: boolean }
+export interface PageReview { id: string; body: string; spoiler: boolean; likes: number; comments: number; liked: boolean; removed: boolean }
+export interface Card {
+  id: string; workId: string; kind: string; title: string; year: number | null; poster: string | null; directors: string[] | null;
+  who: Who; mine: boolean; watchedOn: string | null; at: string; rating: number | null; liked: boolean; rewatch: boolean; review: PageReview | null;
+}
+export interface PersonPage extends Who {
+  bio: string | null; mine: boolean; films: number; year: number; reviews: number; followers: number; following: number; follow: boolean; back: boolean;
+  favorites: WorkLite[]; scale: number[];
+  match: { common: number; need: number; percent: number | null; loved: WorkLite[]; dispute: (WorkLite & { mine: number; theirs: number }) | null } | null;
+}
+export interface Comment { id: string; body: string; at: string; mine: boolean; who: Who }
+export interface Notice { kind: 'follow' | 'like' | 'comment'; at: string; seen: boolean; reviewId: string | null; title: string | null; body: string | null; follow: boolean; who: Who }
+export type ReportOf = { type: 'user' | 'review' | 'comment'; id: string };
+export type Reason = 'spam' | 'rude' | 'spoiler' | 'other';
+interface Paged<T> { items: T[]; next: number | null }
+export interface PeopleApi {
+  me(): Promise<Social>;
+  save(p: Partial<Pick<Social, 'name' | 'showPhoto' | 'open' | 'notify'>> & { handle?: string; bio?: string }): Promise<Social>;
+  link(): Promise<{ link: string }>;
+  find(q: string): Promise<{ items: Listed[] }>;
+  page(handle: string): Promise<PersonPage>;
+  diary(handle: string, offset: number): Promise<Paged<Card>>;
+  reviews(handle: string, offset: number): Promise<Paged<Card>>;
+  films(handle: string, offset: number): Promise<Paged<MyFilm>>;
+  side(handle: string, side: 'followers' | 'following', offset: number): Promise<Paged<Listed>>;
+  follow(handle: string, on: boolean): Promise<void>;
+  block(handle: string): Promise<void>;
+  unblock(handle: string): Promise<void>;
+  blocked(): Promise<{ items: { handle: string; name: string }[] }>;
+  feed(offset: number): Promise<Paged<Card>>;
+  ofWork(id: string): Promise<{ friends: Card[]; reviews: Card[] }>;
+  review(id: string): Promise<{ card: Card; comments: Comment[] }>;
+  like(id: string, on: boolean): Promise<void>;
+  comment(id: string, body: string): Promise<void>;
+  dropComment(id: string): Promise<void>;
+  notices(): Promise<{ items: Notice[] }>;
+  seen(): Promise<void>;
+  report(what: ReportOf, reason: Reason): Promise<void>;
 }
 
 export interface SearchResult {
@@ -139,9 +195,11 @@ export interface HistoryItem {
   inCinema: boolean;
   review: string | null;
   spoiler: boolean;
+  reviewId?: string | null;
+  hidden?: boolean; // видит только хозяин
 }
 
-export type EntryPatch = Partial<Pick<HistoryItem, 'watchedOn' | 'rating' | 'liked'>>;
+export type EntryPatch = Partial<Pick<HistoryItem, 'watchedOn' | 'rating' | 'liked' | 'hidden'>>;
 
 export interface WorkCard {
   work: {
@@ -157,6 +215,7 @@ export interface WorkCard {
     tmdbId: number | null;
     vote?: number | null; // средняя в TMDB, 0…10
     votes?: number | null;
+    keywords?: string[] | null;
   };
   title: string;
   overview: string | null;
@@ -172,7 +231,7 @@ export interface WorkCard {
     liked: boolean;
     history: HistoryItem[];
   };
-  community: { average: number | null; watchers: number };
+  community: { average: number | null; watchers: number; counts?: number[]; seen?: number; likes?: number };
   more: (WorkLite & { rating: number | null })[]; // ещё у того же режиссёра
   attribution: string | null;
   own?: boolean; // книга, которую добавил сам
@@ -187,6 +246,7 @@ export interface NewEntry {
   rewatch: boolean;
   liked: boolean;
   inCinema: boolean;
+  hidden?: boolean; // «только я»
   review?: { body: string; spoiler: boolean };
   clientId: string;
 }
@@ -238,7 +298,16 @@ export interface Api {
   deleteEntry(id: string): Promise<void>;
   want(): Promise<{ items: TimedFilm[] }>;
   setWant(workId: string, on: boolean): Promise<void>;
+  used(what: 'random' | 'blind'): Promise<void>; // счёт для автора, без фильма
+  createPair(): Promise<{ code: string; link: string }>;
+  pair(code: string): Promise<Pair>;
+  joinPair(code: string): Promise<Pair>;
   popular(): Promise<{ items: TmdbLite[] }>;
+  facts(id: string): Promise<{ facts: Facts | null }>;
+  person(id: number): Promise<Star>;
+  setReview(entryId: string, r: { body: string; spoiler: boolean }): Promise<void>;
+  dropReview(entryId: string): Promise<void>;
+  people: PeopleApi;
   profile(): Promise<MyProfile>;
   setFavorites(ids: string[]): Promise<void>;
   films(q: FilmQuery, offset: number): Promise<{ items: MyFilm[]; total: number; next: number | null }>;

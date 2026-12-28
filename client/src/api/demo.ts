@@ -3,7 +3,7 @@ import { buildRecap } from '@domain/recap.ts';
 import { peersByStep } from '@domain/peers.ts';
 import { today } from '../format.ts';
 import { lang } from '../i18n.ts';
-import type { Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
+import type { PeopleApi, Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
 
 // Демо без сервера: открывается в браузере и вне Telegram. Данные выдуманные,
 // хранятся в localStorage этого браузера. Логика шкалы и итогов та же, что на сервере.
@@ -113,7 +113,7 @@ const byId = new Map(CATALOG.map((f) => [f.id, f]));
 const directors = (f: Film) => f.directors ?? (DIRECTORS[f.id] ? [DIRECTORS[f.id]!] : null);
 const lite = (f: Film): WorkLite => ({ id: f.id, title: f.title, year: f.year, poster: f.poster ?? null });
 
-const timed = (f: Film) => ({ ...lite(f), runtime: f.runtime, directors: directors(f) });
+const timed = (f: Film) => ({ ...lite(f), runtime: f.runtime, directors: directors(f), genres: f.genres });
 
 interface Entry {
   id: string;
@@ -317,6 +317,27 @@ export function createDemoApi(): Api {
       return wait(undefined);
     },
 
+    used: async () => {},
+    createPair: () => Promise.reject(new Error('Вдвоём выбирают в Telegram: в демо второго человека нет')),
+    pair: () => Promise.reject(new Error('Вдвоём выбирают в Telegram: в демо второго человека нет')),
+    joinPair: () => Promise.reject(new Error('Вдвоём выбирают в Telegram: в демо второго человека нет')),
+    facts: () => wait({ facts: null }),
+    person: () => Promise.reject(new Error('Страницы людей кино есть в Telegram')),
+    setReview(id, r) {
+      const e = st.entries.find((x) => x.id === id);
+      if (!e) return Promise.reject(new Error('Запись не найдена'));
+      e.review = r.body;
+      save();
+      return wait(undefined);
+    },
+    dropReview(id) {
+      const e = st.entries.find((x) => x.id === id);
+      if (e) e.review = null;
+      save();
+      return wait(undefined);
+    },
+    // людей в демо нет: выдуманных не показываем, экраны прячут всё это по api.demo
+    people: new Proxy({} as PeopleApi, { get: () => () => Promise.reject(new Error('Подписки работают в Telegram')) }),
     popular: () => wait({ items: [] }), // выдумывать популярное не будем
 
     profile: () =>

@@ -8,6 +8,8 @@ import { LinkRow, Sec } from '../ui/Bits.tsx';
 import { FilmTile } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
+import { Face } from '../people/bits.tsx';
+import { useInvite } from '../people/People.tsx';
 import { tr } from '../i18n.ts';
 
 export function Profile({ me }: { me: Me }) {
@@ -16,6 +18,9 @@ export function Profile({ me }: { me: Me }) {
     const [profile, scale] = await Promise.all([api.profile(), api.scale()]);
     return { ...profile, scale };
   }, [], 'me');
+  const social = useLoad(() => (api.demo ? Promise.resolve(null) : api.people.me()), [], 'social');
+  const s = social.data;
+  const { invite } = useInvite();
   const year = new Date().getFullYear();
   const p = d.data;
   const now = p?.years.find((y) => y.year === year)?.n ?? 0;
@@ -26,11 +31,13 @@ export function Profile({ me }: { me: Me }) {
   return (
     <main className="screen">
       <div className="row" style={{ gap: 16 }}>
-        <span className="avatar" aria-hidden="true">{me.name.slice(0, 1)}</span>
+        <Face who={{ name: s?.name ?? me.name, photo: s?.open && s.showPhoto ? s.photo : null }} size={80} />
         <div className="grow">
-          <h1 className="t24">{me.name}</h1>
+          <h1 className="t24">{s?.name ?? me.name}</h1>
+          {s?.open && <p className="note">@{s.handle}</p>}
           {p && <p className="note">{tr('В {0} году: {1}', year, and([films(now), read > 0 && books(read)]))}</p>}
         </div>
+        {s && <button className="ib" style={{ margin: '-4px -12px auto 0' }} aria-label={s.unseen ? tr('Уведомления, новых: {0}', s.unseen) : tr('Уведомления')} onClick={() => nav.push({ name: 'notices' })}><Icon name="bell" />{s.unseen > 0 && <i className="dot at" />}</button>}
         <button className="ib edge" style={{ marginBottom: 'auto', marginTop: -4 }} aria-label={tr('Настройки')} onClick={() => nav.push({ name: 'settings' })}><Icon name="settings" /></button>
       </div>
 
@@ -42,6 +49,21 @@ export function Profile({ me }: { me: Me }) {
             <button onClick={() => nav.push({ name: 'want' })}><b>{num(p.counts.want)}</b>{tr('хочу')}</button>
             <button onClick={() => nav.push({ name: 'films', rating: 5 })}><b>{num(counts[9] ?? 0)}</b>{plural(counts[9] ?? 0, 'пятёрка', 'пятёрки', 'пятёрок')}</button>
           </div>
+
+          {s && !s.open && (
+            <div className="card">
+              <h2>{tr('Смотри вместе с другими')}</h2>
+              <p className="note">{tr('Подписки, лента, лайки и ответы на рецензии. Сейчас тебя не видит никто, решаешь ты.')}</p>
+              <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'open' })}>{tr('Открыть профиль')}</button></div>
+            </div>
+          )}
+          {s?.open && (
+            <div className="list">
+              <LinkRow icon="profile" text={tr('Как меня видят')} note={`${num(s.followers)} ${plural(s.followers, 'подписчик', 'подписчика', 'подписчиков')}, ${num(s.following)} ${plural(s.following, 'подписка', 'подписки', 'подписок')}`} onClick={() => nav.push({ name: 'person', handle: s.handle! })} />
+              <LinkRow icon="users" text={tr('Люди')} note={tr('Найти, подписаться')} onClick={() => nav.push({ name: 'people' })} />
+              <LinkRow icon="plus" text={tr('Позвать друга')} note={tr('Ссылка на твой профиль в Telegram')} onClick={invite} />
+            </div>
+          )}
 
           <Sec title={tr('Любимые фильмы')} />
           {p.favorites.length > 0 ? (

@@ -42,6 +42,12 @@ export const users = pgTable('users', {
   role: roleEnum('role').notNull().default('user'),
   privacy: jsonb('privacy').$type<PrivacySettings>(),
   notificationGroups: jsonb('notification_groups').$type<Record<'social' | 'events' | 'people' | 'works', boolean>>(),
+  // Открытый профиль (api/people.ts). openedAt = null: человека не видит никто, так начинают все
+  handle: text('handle').unique(),
+  bio: text('bio'),
+  showPhoto: boolean('show_photo').notNull().default(false),
+  openedAt: timestamp('opened_at', { withTimezone: true }),
+  mutedAt: timestamp('muted_at', { withTimezone: true }), // профиль закрыл автор приложения по жалобе
   createdAt: created(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }), // через 30 дней — стирание
 });
@@ -54,6 +60,29 @@ export const userDays = pgTable(
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.day, t.userId] })],
+);
+
+// Чем пользуются: человек, день, что. Ни фильмов, ни текста
+export const usedDays = pgTable(
+  'used_days',
+  {
+    day: date('day').notNull(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    what: text('what').notNull(), // services/stats.ts, USED
+  },
+  (t) => [primaryKey({ columns: [t.day, t.userId, t.what] })],
+);
+
+// Выбор вдвоём: код знает тот, кому дали ссылку. Живёт сутки (domain/pairs.ts)
+export const pairs = pgTable(
+  'pairs',
+  {
+    code: text('code').primaryKey(),
+    ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    guestId: uuid('guest_id').references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: created(),
+  },
+  (t) => [index('pairs_owner').on(t.ownerId, t.createdAt)],
 );
 
 // Сбои без личных данных (services/faults.ts): одинаковые сложены в одну строку
@@ -140,6 +169,13 @@ export const works = pgTable(
   ],
 );
 
+// Ответы TMDB для карточки и страницы человека, уже разобранные (services/filmFacts.ts)
+export const tmdbKept = pgTable('tmdb_kept', {
+  key: text('key').primaryKey(), // movie:603:ru, person:6384:en
+  data: jsonb('data').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const workTexts = pgTable(
   'work_texts',
   {
@@ -211,9 +247,49 @@ export const reviews = pgTable('reviews', {
   body: text('body').notNull(),
   spoiler: boolean('spoiler').notNull().default(false),
   draft: boolean('draft').notNull().default(false),
+  removedAt: timestamp('removed_at', { withTimezone: true }), // убрана по жалобе: видит только автор
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true }),
 });
+
+export const reviewLikes = pgTable(
+  'review_likes',
+  {
+    reviewId: uuid('review_id').notNull().references(() => reviews.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.reviewId, t.userId] })],
+);
+
+export const comments = pgTable(
+  'comments',
+  {
+    id: id(),
+    reviewId: uuid('review_id').notNull().references(() => reviews.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index('comments_review').on(t.reviewId, t.createdAt), index('comments_user').on(t.userId, t.createdAt)],
+);
+
+// «Подписался», «понравилась рецензия», «ответил». key не даёт одному и тому же прийти дважды
+export const notices = pgTable(
+  'notices',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    kind: text('kind').notNull(), // follow | like | comment
+    actorId: uuid('actor_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    reviewId: uuid('review_id').references(() => reviews.id, { onDelete: 'cascade' }),
+    commentId: uuid('comment_id').references(() => comments.id, { onDelete: 'cascade' }),
+    seen: boolean('seen').notNull().default(false),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] }), index('notices_user').on(t.userId, t.createdAt)],
+);
 
 export const userWorks = pgTable(
   'user_works',
@@ -413,8 +489,8 @@ export const importRows = pgTable('import_rows', {
 
 export const reports = pgTable('reports', {
   id: id(),
-  reporterId: uuid('reporter_id').notNull().references(() => users.id),
-  targetType: text('target_type').notNull(), // user | review | event | message | dating
+  reporterId: uuid('reporter_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  targetType: text('target_type').notNull(), // user | review | comment | event | message | dating
   targetId: text('target_id').notNull(),
   reason: text('reason').notNull(),
   status: text('status').notNull().default('open'),

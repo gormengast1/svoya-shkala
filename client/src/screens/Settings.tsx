@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { useNav } from '../nav.tsx';
+import { useAct } from '../people/bits.tsx';
+import { useLoad } from '../store.ts';
+import { Icon } from '../ui/Icon.tsx';
 import { closeApp, inTelegram } from '../tg.ts';
 import { getTheme, setTheme, type Theme } from '../theme.ts';
 import { Chips, LinkRow, Out } from '../ui/Bits.tsx';
@@ -10,6 +13,37 @@ import { keepLang, lang, LANGS, tr, type Lang } from '../i18n.ts';
 
 const THEMES: (readonly [Theme, string])[] = [['auto', inTelegram ? tr('Как в Telegram') : tr('Как в системе')], ['light', tr('Светлая')], ['dark', tr('Тёмная')]];
 const TMDB_LOGO = 'https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg';
+
+// Профиль для других, сообщения бота и заблокированные
+function Others() {
+  const nav = useNav();
+  const { busy, act } = useAct();
+  const d = useLoad(async () => ({ me: await api.people.me(), blocked: (await api.people.blocked()).items }), []);
+  if (!d.data) return null;
+  const { me, blocked } = d.data;
+  return (
+    <>
+      <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('Люди')}</div>
+      <div className="list">
+        <LinkRow icon="profile" text={tr('Открытый профиль')} note={me.open ? `@${me.handle}` : tr('Закрыт, тебя не видит никто')} onClick={() => nav.push({ name: 'open' })} />
+        {me.open && (
+          <button role="switch" aria-checked={me.notify} disabled={busy} onClick={() => void act(() => api.people.save({ notify: !me.notify }))}>
+            <Icon name="bell" />
+            <span className="grow"><span className="t16" style={{ display: 'block' }}>{tr('Сообщения от бота')}</span><span className="note">{tr('О подписках и ответах')}</span></span>
+            <span className="m">{me.notify ? tr('Да') : tr('Нет')}</span>
+          </button>
+        )}
+        {blocked.map((b) => (
+          <div key={b.handle}>
+            <Icon name="lock" />
+            <span className="grow"><span className="t16" style={{ display: 'block' }}>{b.name}</span><span className="note">{tr('В блокировке')}</span></span>
+            <button className="btn small" disabled={busy} onClick={() => void act(() => api.people.unblock(b.handle))}>{tr('Вернуть')}</button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 
 export function Settings() {
   const nav = useNav();
@@ -57,6 +91,7 @@ export function Settings() {
       <Chips label={tr('Язык')} wrap value={lang} options={LANGS} onChange={(l) => void setLang(l)} />
       <div className="note" style={{ marginBottom: -12 }}>{tr('Тема')}</div>
       <Chips label={tr('Тема')} wrap value={theme} options={THEMES} onChange={(t) => (setTheme(t), set(t))} />
+      {!api.demo && <Others />}
       <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('Данные')}</div>
       <div className="list">
         <LinkRow icon="upload" text={tr('Перенести из Letterboxd')} note={tr('Файл ZIP из настроек Letterboxd')} onClick={() => nav.push({ name: 'import' })} />

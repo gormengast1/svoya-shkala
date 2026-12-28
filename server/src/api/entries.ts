@@ -121,6 +121,25 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
     return { ok: true };
   });
 
+  // Рецензию можно написать и поправить когда угодно, не только в момент записи
+  app.put('/entries/:id/review', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const b = z.object({ body: z.string().trim().min(1).max(20_000), spoiler: z.boolean().default(false) }).parse(req.body);
+    const mine = await db.query.entries.findFirst({ where: and(eq(entries.id, id), eq(entries.userId, userId)) });
+    if (!mine) throw new ApiError(404, 'entry', 'Запись не найдена');
+    // убранная по жалобе остаётся убранной: правка не должна возвращать её другим
+    const [r] = await db.insert(reviews).values({ entryId: id, ...b }).onConflictDoUpdate({ target: reviews.entryId, set: { ...b, updatedAt: new Date() } }).returning({ id: reviews.id });
+    return { id: r!.id };
+  });
+
+  app.delete('/entries/:id/review', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await db.delete(reviews).where(and(eq(reviews.entryId, id), sql`exists (select 1 from entries e where e.id = ${id} and e.user_id = ${userId})`));
+    return { ok: true };
+  });
+
   app.delete('/entries/:id', async (req) => {
     const userId = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);

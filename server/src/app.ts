@@ -21,6 +21,9 @@ import { wantRoutes } from './api/want.ts';
 import { profileRoutes } from './api/profile.ts';
 import { recapRoutes } from './api/recap.ts';
 import { bookRoutes } from './api/books.ts';
+import type { BotVoice } from './bot/bots.ts';
+import { peopleRoutes } from './api/people.ts';
+import { pairRoutes } from './api/pairs.ts';
 import { faultRoutes } from './api/faults.ts';
 import { cleanMessage, cleanStack, type ReportFault } from './services/faults.ts';
 import { langOf, type Lang } from './services/titles.ts';
@@ -34,6 +37,7 @@ export interface Deps {
   books: BooksClient;
   jobs: Jobs;
   sendPicture?: (tgId: number, jpeg: Buffer, lang: Lang) => Promise<boolean>; // false — бот у человека выключен
+  bot?: BotVoice;
   fault?: ReportFault;
 }
 
@@ -110,6 +114,8 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
         await reportRoutes(v1, deps);
       }
       await wantRoutes(v1, deps);
+      await pairRoutes(v1, deps);
+      await peopleRoutes(v1, deps);
       await profileRoutes(v1, deps);
       await recapRoutes(v1, deps);
       await bookRoutes(v1, deps);

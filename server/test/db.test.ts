@@ -7,12 +7,14 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { buildApp } from '../src/app.ts';
 import { signInitData } from '../src/auth/initData.ts';
 import { issueSession } from '../src/auth/session.ts';
+import type { BotVoice } from '../src/bot/bots.ts';
 import type { Config } from '../src/config.ts';
 import { createDb } from '../src/db/client.ts';
-import { entries, importRows, imports, jobQueue, users, works, workTexts } from '../src/db/schema.ts';
+import { entries, importRows, imports, jobQueue, pairs, usedDays, userDays, users, userWorks, works, workTexts } from '../src/db/schema.ts';
 import { registerHandlers } from '../src/jobs/handlers.ts';
 import { createFaults, faultsText } from '../src/services/faults.ts';
-import { getStats } from '../src/services/stats.ts';
+import { decideReport } from '../src/services/moderation.ts';
+import { getReturns, getStats, returnsText } from '../src/services/stats.ts';
 import { createBooks } from '../src/services/books.ts';
 import { createJobs } from '../src/jobs/queue.ts';
 import type { TmdbClient } from '../src/services/tmdb.ts';
@@ -518,4 +520,223 @@ test('аудит: поиск, чужая книга, кривые значени
   let last = 200;
   for (let i = 0; i < 70 && last === 200; i++) last = (await call(b!.id, 'GET', '/%73earch?kind=book&q=zz')).statusCode;
   assert.equal(last, 429);
+});
+
+test('выбор вдвоём: видно только общее и только двоим', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const told: unknown[] = [];
+  const bot = { link: async (p: string) => `https://t.me/b?start=${p}`, pairJoined: async (tg: number, name: string) => void told.push([tg, name]) } as unknown as BotVoice;
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: {} as never, books: {} as never, ai: {} as never, bot });
+  t.after(() => app.close());
+  const [a, b, c] = await db.insert(users).values([{ tgId: 8501, name: 'Аня Иванова' }, { tgId: 8502, name: 'Боря Петров' }, { tgId: 8503, name: 'Вера' }]).returning();
+  const call = (id: string, method: 'GET' | 'POST', path: string, payload?: object) => app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(id, SECRET)}` }, payload });
+  const [both, onlyA, onlyB, seen, book] = await db.insert(works).values([
+    { kind: 'film' as const, originalTitle: 'Общий' }, { kind: 'film' as const, originalTitle: 'ТолькоАня' }, { kind: 'film' as const, originalTitle: 'ТолькоБоря' },
+    { kind: 'film' as const, originalTitle: 'УжеВидел' }, { kind: 'book' as const, originalTitle: 'ОбщаяКнига' },
+  ]).returning();
+  const want = (userId: string, workId: string, status: 'want' | 'done' = 'want') => ({ userId, workId, status });
+  await db.insert(userWorks).values([
+    want(a!.id, both!.id), want(b!.id, both!.id), want(a!.id, onlyA!.id), want(b!.id, onlyB!.id), want(a!.id, seen!.id), want(b!.id, seen!.id, 'done'), want(a!.id, book!.id), want(b!.id, book!.id),
+  ]);
+
+  const { code, link } = (await call(a!.id, 'POST', '/pairs')).json();
+  assert.match(link, /start=pair_[\w-]{22}$/);
+  assert.equal((await call(a!.id, 'POST', '/pairs')).json().code, code); // вторая не плодится
+  assert.deepEqual((await call(a!.id, 'GET', `/pairs/${code}`)).json(), { state: 'waiting', name: 'Аня' });
+  assert.deepEqual((await call(b!.id, 'GET', `/pairs/${code}`)).json(), { state: 'invited', name: 'Аня' }); // до согласия ничего
+  assert.equal((await call(a!.id, 'POST', `/pairs/${code}/join`)).json().state, 'waiting'); // сам с собой нельзя
+
+  const joined = await call(b!.id, 'POST', `/pairs/${code}/join`);
+  assert.deepEqual([joined.json().name, joined.json().total, joined.json().films.map((f: { title: string }) => f.title)], ['Аня', 1, ['Общий']]);
+  const mine = await call(a!.id, 'GET', `/pairs/${code}`);
+  assert.equal(mine.json().name, 'Боря');
+  assert.doesNotMatch(joined.body + mine.body, /ТолькоАня|ТолькоБоря|УжеВидел|ОбщаяКнига|Иванова|Петров/);
+  assert.deepEqual(told, [[8501, 'Боря']]);
+  await call(b!.id, 'POST', `/pairs/${code}/join`);
+  assert.equal(told.length, 1); // второй раз не пишем
+
+  for (const [m, p] of [['GET', `/pairs/${code}`], ['POST', `/pairs/${code}/join`]] as const) assert.equal((await call(c!.id, m, p)).statusCode, 403);
+  assert.equal((await app.inject({ url: `/v1/pairs/${code}` })).statusCode, 401);
+  assert.equal((await call(c!.id, 'GET', '/pairs/коротко')).statusCode, 400);
+  await db.update(users).set({ deletedAt: new Date() }).where(eq(users.id, b!.id));
+  assert.equal((await call(a!.id, 'GET', `/pairs/${code}`)).statusCode, 404); // удалился
+  await db.update(users).set({ deletedAt: null }).where(eq(users.id, b!.id));
+  await db.update(pairs).set({ createdAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(pairs.code, code));
+  assert.equal((await call(a!.id, 'GET', `/pairs/${code}`)).statusCode, 404); // сутки прошли
+  assert.equal((await call(a!.id, 'POST', '/me/used', { what: 'blind' })).statusCode, 200);
+  assert.equal((await call(a!.id, 'POST', '/me/used', { what: 'что-то' })).statusCode, 400);
+});
+
+test('возвращаются ли: неделя считается, только когда прошла целиком', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  await db.delete(users); // дальше считаем всех, кто есть
+  const ago = (n: number) => new Date(Date.now() - n * 86_400_000);
+  const day = (n: number) => new Date(ago(n).getTime() + 5 * 3_600_000).toISOString().slice(0, 10); // Ташкент
+  const [old, gone, fresh] = await db.insert(users).values([
+    { tgId: 8601, name: 'С', createdAt: ago(40) }, { tgId: 8602, name: 'У', createdAt: ago(40) }, { tgId: 8603, name: 'Н', createdAt: ago(10) },
+  ]).returning();
+  await db.insert(imports).values({ userId: old!.id, source: 'letterboxd', status: 'done' });
+  await db.insert(userDays).values([{ userId: old!.id, day: day(33) }, { userId: old!.id, day: day(12) }, { userId: gone!.id, day: day(40) }, { userId: fresh!.id, day: day(2) }]);
+  const [w] = await db.insert(works).values({ kind: 'film', originalTitle: 'Ф' }).returning();
+  await db.insert(entries).values([
+    { userId: old!.id, workId: w!.id, createdAt: ago(39) }, { userId: old!.id, workId: w!.id, createdAt: ago(12) },
+    { userId: gone!.id, workId: w!.id, createdAt: ago(12), source: 'import' }, // перенос — не своя запись
+  ]);
+  await db.insert(usedDays).values([{ userId: old!.id, day: day(12), what: 'random' }, { userId: gone!.id, day: day(12), what: 'random' }]);
+  const r = await getReturns(db);
+  assert.deepEqual(r.groups[0], { name: 'Все', people: 3, one: 1, two: 1, weeks: [{ week: 1, ripe: 2, opened: 1, wrote: 0 }, { week: 2, ripe: 2, opened: 0, wrote: 0 }, { week: 4, ripe: 2, opened: 1, wrote: 1 }] });
+  assert.deepEqual(r.groups.slice(1, 3).map((g) => [g.name, g.people]), [['Начали с нуля', 2], ['Перенесли Letterboxd', 1]]);
+  assert.deepEqual(r.picked, [{ what: 'random', people: 2, wrote: 1 }]);
+  const text = returnsText(r);
+  assert.match(text, /Через 4 нед\.: открывали 1 из 2, записывали 1 из 2/);
+  assert.doesNotMatch(text, /%/); // троих в проценты не переводим
+});
+
+test('соцсеть: закрытого не видит никто, открытый показывает только своё общее', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const told: string[] = [];
+  const sent: { id: string; r: { hidden: boolean; times: number } }[] = [];
+  const bot = {
+    link: async (p: string) => `https://t.me/b?start=${p}`,
+    social: async (tg: number, _: string, kind: string, name: string) => void told.push(`${tg} ${kind} ${name}`),
+    report: async (id: string, r: { hidden: boolean; times: number }) => void sent.push({ id, r }),
+  } as unknown as BotVoice;
+  const config = { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production', ADMIN_TG_ID: 1 } as Config;
+  const deps = { config, db, jobs: createJobs(db), tmdb: {} as never, books: {} as never, ai: {} as never, bot };
+  const app = await buildApp(deps);
+  t.after(() => app.close());
+  const [a, b, c, d] = await db.insert(users).values([{ tgId: 8701, name: 'Аня' }, { tgId: 8702, name: 'Боря' }, { tgId: 8703, name: 'Вера' }, { tgId: 8704, name: 'Гоша' }]).returning();
+  const call = (u: { id: string }, method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH', path: string, payload?: object) => app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(u.id, SECRET)}` }, payload });
+  const status = async (...x: Parameters<typeof call>) => (await call(...x)).statusCode;
+
+  const ws = await db.insert(works).values([
+    { kind: 'film' as const, originalTitle: 'Открытый' }, { kind: 'film' as const, originalTitle: 'Тайный' }, { kind: 'film' as const, originalTitle: 'Недосмотренный' },
+    { kind: 'book' as const, originalTitle: 'СвояКнига', addedBy: a!.id }, { kind: 'film' as const, originalTitle: 'Перенесённый' },
+  ]).returning();
+  const log = async (u: { id: string }, workId: string, more: object = {}) => (await call(u, 'POST', '/entries', { workId, watchedOn: '2026-12-01', rating: 4, ...more })).json().id as string;
+  const open_ = await log(a!, ws[0]!.id, { review: { body: 'видно всем', spoiler: true } });
+  await log(a!, ws[1]!.id, { hidden: true, review: { body: 'секрет' } });
+  await log(a!, ws[2]!.id, { unfinishedAtMin: 20 });
+  await log(a!, ws[3]!.id);
+  await db.insert(entries).values({ userId: a!.id, workId: ws[4]!.id, source: 'import', watchedOn: '2025-01-01', rating2: 6 });
+  await call(a!, 'PUT', '/me/favorites', { ids: [ws[0]!.id, ws[1]!.id] });
+
+  // закрыт: ни по имени, ни в поиске, ни на карточке; писать другим тоже нельзя
+  await call(a!, 'PUT', '/me/social', { handle: 'Anya_1' });
+  assert.equal(await status(b!, 'GET', '/people/anya_1'), 404);
+  assert.deepEqual((await call(b!, 'GET', '/people?q=anya')).json().items, []);
+  assert.deepEqual((await call(b!, 'GET', `/works/${ws[0]!.id}/people`)).json(), { friends: [], reviews: [] });
+  for (const [h, code] of [['ab', 400], ['admin', 400], ['имя', 400], ['anya_1', 409]] as const) assert.equal(await status(b!, 'PUT', '/me/social', { handle: h }), code);
+  assert.equal(await status(b!, 'PUT', '/me/social', { open: true }), 400); // без имени не открыть
+  await call(a!, 'PUT', '/me/social', { open: true });
+  assert.equal(await status(b!, 'PUT', '/people/anya_1/follow'), 403); // сам закрыт
+  await call(b!, 'PUT', '/me/social', { handle: 'borya', open: true });
+  await call(c!, 'PUT', '/me/social', { handle: 'vera', open: true });
+  await call(d!, 'PUT', '/me/social', { handle: 'gosha', open: true });
+
+  // подписка, лента, карточка
+  assert.equal(await status(b!, 'PUT', '/people/borya/follow'), 400);
+  assert.equal(await status(b!, 'PUT', '/people/anya_1/follow'), 200);
+  await call(c!, 'PUT', '/people/anya_1/follow');
+  assert.deepEqual(told, ['8701 follow Боря']); // пока не посмотрела, второй раз бот не пишет
+  const feed = (await call(b!, 'GET', '/feed')).json();
+  assert.deepEqual(feed.items.map((x: { title: string }) => x.title), ['Открытый']);
+  const page = (await call(b!, 'GET', '/people/anya_1')).json();
+  assert.deepEqual([page.films, page.reviews, page.followers, page.follow, page.favorites.length, page.scale[7]], [2, 1, 2, true, 1, 1]);
+  const all = (await Promise.all(['', '/diary', '/reviews', '/films', '/followers', '/following'].map((x) => call(b!, 'GET', `/people/anya_1${x}`)))).map((r) => (assert.equal(r.statusCode, 200), r.body)).join() + JSON.stringify(feed);
+  assert.doesNotMatch(all, /Тайный|секрет|Недосмотренный|СвояКнига|870\d|tgId|tg_id/);
+  assert.match(all, /Перенесённый/); // в дневнике есть, в ленте нет
+  const onCard = (await call(b!, 'GET', `/works/${ws[0]!.id}/people`)).json();
+  assert.deepEqual([onCard.friends.length, onCard.reviews.length], [1, 1]);
+  assert.deepEqual((await call(b!, 'GET', `/works/${ws[1]!.id}/people`)).json(), { friends: [], reviews: [] });
+
+  // рецензия задним числом: пишет только хозяин записи
+  assert.equal(await status(b!, 'PUT', `/entries/${open_}/review`, { body: 'чужое' }), 404);
+  await call(b!, 'DELETE', `/entries/${open_}/review`);
+  assert.equal(await status(a!, 'PUT', `/entries/${open_}/review`, { body: 'видно всем, поправлено' }), 200);
+
+  // лайки и ответы
+  const review = onCard.reviews[0].review.id as string;
+  await call(b!, 'PUT', `/reviews/${review}/like`);
+  await call(b!, 'PUT', `/reviews/${review}/like`);
+  const said = (await call(b!, 'POST', `/reviews/${review}/comments`, { body: 'согласен' })).json().id as string;
+  const seen = (await call(c!, 'GET', `/reviews/${review}`)).json();
+  assert.deepEqual([seen.card.review.likes, seen.card.review.comments, seen.comments[0].body, seen.comments[0].who.handle], [1, 1, 'согласен', 'borya']);
+  assert.equal(await status(c!, 'DELETE', `/comments/${said}`), 404); // чужой ответ не убрать
+  const notes = (await call(a!, 'GET', '/me/notices')).json().items;
+  assert.deepEqual(notes.map((n: { kind: string }) => n.kind).sort(), ['comment', 'follow', 'follow', 'like']);
+  assert.equal((await call(a!, 'GET', '/me/social')).json().unseen, 4);
+  await call(a!, 'PUT', '/me/notices/seen');
+  assert.equal((await call(a!, 'GET', '/me/social')).json().unseen, 0);
+  const [secret] = (await db.execute<{ id: string }>(sql`select id from reviews where body = 'секрет'`)).rows;
+  for (const [m, p] of [['GET', ''], ['PUT', '/like'], ['POST', '/comments']] as const) assert.equal(await status(b!, m, `/reviews/${secret!.id}${p}`, m === 'POST' ? { body: 'x' } : undefined), 404);
+
+  // жалобы: три разных прячут, решает автор
+  assert.equal(await status(a!, 'POST', '/people/reports', { type: 'review', id: review, reason: 'rude' }), 404); // на себя нельзя
+  for (const u of [b!, b!, c!, d!]) assert.equal(await status(u, 'POST', '/people/reports', { type: 'review', id: review, reason: 'rude' }), 201);
+  assert.deepEqual(sent.map((s) => [s.r.times, s.r.hidden]), [[1, false], [2, false], [3, true]]);
+  assert.equal(await status(b!, 'GET', `/reviews/${review}`), 404);
+  assert.equal((await call(a!, 'GET', `/reviews/${review}`)).json().card.review.removed, true);
+  assert.equal(await decideReport(db, sent[0]!.id, 'keep', 1), 'Оставили');
+  assert.equal(await status(b!, 'GET', `/reviews/${review}`), 200);
+
+  // блокировка в обе стороны
+  await call(a!, 'PUT', '/people/borya/block');
+  assert.equal(await status(b!, 'GET', '/people/anya_1'), 404);
+  assert.equal(await status(a!, 'GET', '/people/borya'), 404);
+  assert.deepEqual((await call(b!, 'GET', '/feed')).json().items, []);
+  assert.equal((await call(c!, 'GET', '/people/anya_1')).json().followers, 1);
+  assert.equal((await call(a!, 'GET', `/reviews/${review}`)).json().comments.length, 0);
+  await call(a!, 'DELETE', '/me/blocks/borya');
+  assert.equal(await status(b!, 'GET', '/people/anya_1'), 200);
+
+  // «только я» задним числом и закрытие профиля
+  await call(a!, 'PATCH', `/entries/${open_}`, { hidden: true });
+  assert.equal(await status(c!, 'GET', `/reviews/${review}`), 404);
+  await call(a!, 'PUT', '/me/social', { open: false });
+  assert.equal(await status(c!, 'GET', '/people/anya_1'), 404);
+  await call(a!, 'PUT', '/me/social', { open: true });
+
+  // автор закрыл профиль по жалобе
+  await call(c!, 'POST', '/people/reports', { type: 'user', id: 'anya_1', reason: 'spam' });
+  await decideReport(db, sent.at(-1)!.id, 'mute', 1);
+  assert.equal(await status(c!, 'GET', '/people/anya_1'), 404);
+  assert.equal(await status(a!, 'PUT', '/people/vera/follow'), 403);
+  assert.equal(await status(a!, 'PUT', '/me/social', { open: true }), 403);
+
+  // удалился совсем: жалобы и ответы уходят вместе с ним
+  await db.delete(users).where(eq(users.id, b!.id));
+  // жалобы разбирать некому: открыть профиль нельзя
+  const noAdmin = await buildApp({ ...deps, config: { ...config, ADMIN_TG_ID: undefined } });
+  t.after(() => noAdmin.close());
+  const r = await noAdmin.inject({ method: 'PUT', url: '/v1/me/social', headers: { authorization: `Bearer ${issueSession(c!.id, SECRET)}` }, payload: { open: true } });
+  assert.equal(r.statusCode, 503);
+});
+
+test('близость вкуса: от двадцати общих фильмов', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: {} as never, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const [a, near, far, few] = await db.insert(users).values(['a', 'near', 'far', 'few'].map((h, i) => ({ tgId: 8800 + i, name: h, handle: `m_${h}`, openedAt: new Date() }))).returning();
+  const ws = await db.insert(works).values(Array.from({ length: 40 }, (_, i) => ({ kind: 'film' as const, originalTitle: `М${i}` }))).returning();
+  const r = (i: number) => 1 + (i % 10);
+  await db.insert(entries).values(ws.flatMap((w, i) => [
+    { userId: a!.id, workId: w.id, rating2: r(i) }, { userId: near!.id, workId: w.id, rating2: r(i) }, { userId: far!.id, workId: w.id, rating2: 11 - r(i) },
+    ...(i < 19 ? [{ userId: few!.id, workId: w.id, rating2: r(i) }] : []),
+  ]));
+  const get = async (p: string) => (await app.inject({ url: `/v1${p}`, headers: { authorization: `Bearer ${issueSession(a!.id, SECRET)}` } })).json();
+  const [n, f, w] = [await get('/people/m_near'), await get('/people/m_far'), await get('/people/m_few')];
+  assert.ok(n.match.percent > 90 && f.match.percent < 45, `${n.match.percent} ${f.match.percent}`);
+  assert.equal(n.match.loved.length, 3);
+  assert.ok(f.match.dispute && !n.match.dispute);
+  assert.deepEqual([w.match.percent, w.match.common], [null, 19]);
+  assert.equal((await get('/people')).items.filter((x: { handle: string }) => x.handle.startsWith('m_'))[0].handle, 'm_near');
 });

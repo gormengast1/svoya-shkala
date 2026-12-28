@@ -5,6 +5,7 @@ import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import { userWorks, works } from '../db/schema.ts';
 import { visibleTo } from './books.ts';
+import { markUsed, USED } from '../services/stats.ts';
 import { shownTitle } from '../services/titles.ts';
 
 // «Хочу»: фильмы, которые человек собирается посмотреть. Книги на своей полке (books.ts). Свежие сверху.
@@ -12,13 +13,20 @@ export async function wantRoutes(app: FastifyInstance, { db }: Deps) {
   app.get('/me/want', async (req) => {
     const userId = requireUser(req);
     const rows = await db
-      .select({ id: works.id, kind: works.kind, title: shownTitle(req.lang), year: works.year, poster: works.posterPath, runtime: works.runtimeMin, directors: works.directors, addedAt: userWorks.updatedAt })
+      .select({ id: works.id, kind: works.kind, title: shownTitle(req.lang), year: works.year, poster: works.posterPath, runtime: works.runtimeMin, directors: works.directors, genres: works.genres, addedAt: userWorks.updatedAt })
       .from(userWorks)
       .innerJoin(works, eq(works.id, userWorks.workId))
       .where(and(eq(userWorks.userId, userId), eq(userWorks.status, 'want'), eq(works.kind, 'film')))
       .orderBy(desc(userWorks.updatedAt))
       .limit(5000);
     return { items: rows };
+  });
+
+  // Счёт для автора: каким выбором пользуются. Какой фильм выпал, не пишем
+  app.post('/me/used', async (req) => {
+    const userId = requireUser(req);
+    await markUsed(db, userId, z.object({ what: z.enum(USED) }).parse(req.body).what);
+    return { ok: true };
   });
 
   app.put('/me/want/:workId', async (req) => {

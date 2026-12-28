@@ -19,6 +19,7 @@ const schema = z.object({
   // Второй бот нужен только для модерации знакомств и жалоб
   ADMIN_BOT_TOKEN: z.string().min(1).optional(),
   PEOPLE: z.enum(['on', 'off']).default('off'), // показы и знакомства
+  READER: z.enum(['off', 'admin', 'all']).default('off'), // читалка: никому, только ADMIN_TG_ID, всем
   WEBHOOK_SECRET: z.string().min(16),
   TMDB_TOKEN: z.string().min(1),
   GOOGLE_BOOKS_KEY: z.string().optional(),
@@ -27,6 +28,8 @@ const schema = z.object({
 });
 
 export type Config = z.infer<typeof schema>;
+
+export const readerFor = (c: Config, tgId: number) => c.READER === 'all' || (c.READER === 'admin' && c.ADMIN_TG_ID === tgId);
 
 // Секреты, которые незачем просить у человека, выводим из токена бота: меняется он, меняются и они.
 const derived = (token: string, what: string) => createHmac('sha256', token).update(`kinokubrik:${what}`).digest('hex');
@@ -37,6 +40,8 @@ export function loadConfig(raw: NodeJS.ProcessEnv = process.env): Config {
   const host = env.VERCEL_PROJECT_PRODUCTION_URL;
   if (host) env.PUBLIC_URL ??= `https://${host}`;
   if (host) env.MINI_APP_URL ??= `https://${host}/`;
+  // Чужую книгу держит запрет скриптов и сети (CSP), а его ставит только сборка для Vercel
+  if (!host) env.READER = 'off';
   env.TMDB_TOKEN ??= env.TMDB_API_KEY!;
   if (env.BOT_TOKEN) {
     env.SESSION_SECRET ??= derived(env.BOT_TOKEN, 'session');

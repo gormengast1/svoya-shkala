@@ -9,7 +9,8 @@ import { migrateDb } from './db/migrate.ts';
 // На боевой выкладке ещё применяет миграции и настраивает бота, поэтому руками ничего делать не надо.
 // Чужой скрипт на странице не запустится и данные наружу не отправит. Встроить её может только Telegram Web.
 const CSP = [
-  "default-src 'self'", "script-src 'self' https://telegram.org", "style-src 'self' 'unsafe-inline'", "img-src 'self' https: data: blob:",
+  "default-src 'self'", "script-src 'self' https://telegram.org", "style-src 'self' 'unsafe-inline' blob:", "img-src 'self' https: data: blob:",
+  "font-src 'self' blob: data:", 'frame-src blob:', // глава книги в читалке: отдельная страница из памяти телефона
   "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'self' https://*.telegram.org",
 ].join('; ');
 

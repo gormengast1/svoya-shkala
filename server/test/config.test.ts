@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadConfig } from '../src/config.ts';
+import { loadConfig, readerFor } from '../src/config.ts';
 import { createTmdb } from '../src/services/tmdb.ts';
 
 test('настройки: на Vercel хватает базы, бота и TMDB', () => {
@@ -11,6 +11,17 @@ test('настройки: на Vercel хватает базы, бота и TMDB'
   assert.ok(c.SESSION_SECRET.length >= 32 && c.SESSION_SECRET !== c.WEBHOOK_SECRET);
   assert.match(c.WEBHOOK_SECRET, /^[\w-]{1,256}$/); // такие принимает Telegram
   assert.throws(() => loadConfig({ ...env, BOT_TOKEN: '' }), /BOT_TOKEN/);
+});
+
+test('читалка: по умолчанию выключена, admin пускает одного автора, без CSP не включается', () => {
+  const env = { DATABASE_URL: 'postgres://x', BOT_TOKEN: '1:a', TMDB_TOKEN: 'k', ADMIN_TG_ID: '7', VERCEL_PROJECT_PRODUCTION_URL: 'kino.vercel.app' };
+  const allowed = (more: object) => [7, 8].map((id) => readerFor(loadConfig({ ...env, ...more }), id));
+  assert.deepEqual(allowed({}), [false, false]);
+  assert.deepEqual(allowed({ READER: 'admin' }), [true, false]);
+  assert.deepEqual(allowed({ READER: 'admin', ADMIN_TG_ID: '' }), [false, false]);
+  assert.deepEqual(allowed({ READER: 'all' }), [true, true]);
+  // свой сервер с Caddy: запрета скриптов на странице нет
+  assert.deepEqual(allowed({ READER: 'all', VERCEL_PROJECT_PRODUCTION_URL: '', PUBLIC_URL: 'https://x.uz', MINI_APP_URL: 'https://x.uz/app/' }), [false, false]);
 });
 
 test('TMDB: короткий ключ идёт в адрес, длинный токен в заголовок', async () => {

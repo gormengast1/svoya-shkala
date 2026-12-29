@@ -147,7 +147,7 @@ export function createMainBot(config: Config, db: Db) {
     notify,
     remind,
     // Файлом, а не фотографией: Telegram сжал бы мелкие полоски листа. false — бот выключен
-    async sendPicture(tgId: number, jpeg: Buffer, lang: Lang, kind: 'year' | 'review' | 'quiz' = 'year') {
+    async sendPicture(tgId: number, jpeg: Buffer, lang: Lang, kind: 'year' | 'block' | 'review' | 'quiz' = 'year') {
       try {
         await bot.api.sendDocument(tgId, new InputFile(jpeg, 'kinokubrik.jpg'), { caption: T.picture[kind][lang] });
         return true;

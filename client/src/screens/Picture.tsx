@@ -8,7 +8,7 @@ import { useToast } from '../ui/Toast.tsx';
 import { draw, type Pic } from '../pictures.ts';
 import { tr } from '../i18n.ts';
 
-const TITLE = { year: tr('Картинка года'), review: tr('Картинка рецензии'), quiz: tr('Картинка квиза') };
+const TITLE = { year: tr('Картинка года'), block: tr('Картинка для истории'), review: tr('Картинка рецензии'), quiz: tr('Картинка квиза') };
 
 // Картинка 9:16: посмотреть, выложить в историю или получить файлом от бота
 export function Picture({ of }: { of: Pic }) {

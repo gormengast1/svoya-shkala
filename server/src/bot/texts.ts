@@ -99,6 +99,7 @@ export const BOT_TEXTS = {
   },
   picture: {
     year: { ru: 'Твой год. Можно переслать друзьям или поставить в историю', uz: 'Yilingiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your year. Forward it to friends or post it to your story' },
+    block: { ru: 'Из твоих итогов года. Можно переслать друзьям или поставить в историю', uz: 'Yil yakunlaringizdan. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'From your year in review. Forward it to friends or post it to your story' },
     review: { ru: 'Твоя рецензия. Можно переслать друзьям или поставить в историю', uz: 'Taqrizingiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your review. Forward it to friends or post it to your story' },
     quiz: { ru: 'Твой результат. Можно переслать друзьям или поставить в историю', uz: 'Natijangiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your result. Forward it to friends or post it to your story' },
   },

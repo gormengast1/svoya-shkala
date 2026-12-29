@@ -11,6 +11,8 @@ import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
+import type { Block, BlockRow } from '../blockPicture.ts';
+import { WorldMap } from '../ui/WorldMap.tsx';
 import { Months } from '../ui/Months.tsx';
 import { titleLang, tr } from '../i18n.ts';
 
@@ -69,7 +71,7 @@ export function YearRecap({ year }: { year: number }) {
   }, [r, d.loading, d.reload]);
 
   if (!r) return d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />;
-  if (r.films === 0) return r.read ? <ReadYear y={r.read} alone /> : <Empty title={tr('В этом году записей нет')}><p className="note">{tr('Запиши фильм или книгу, и итоги соберутся сами')}</p></Empty>;
+  if (r.films === 0) return r.read ? <ReadYear y={r.read} year={r.year} alone /> : <Empty title={tr('В этом году записей нет')}><p className="note">{tr('Запиши фильм или книгу, и итоги соберутся сами')}</p></Empty>;
   return <Year r={r} />;
 }
 
@@ -78,6 +80,9 @@ function Year({ r }: { r: Data }) {
   const film = (id: string) => nav.push({ name: 'film', id });
   const show = (title: string, ids: string[]) => nav.push({ name: 'yearFilms', title, items: [...new Set(ids)].map((id) => r.works[id]!) });
   const tiles = (ids: string[]) => ids.map((id) => r.works[id]!);
+  // Картинку увидят другие, поэтому заголовки на ней от первого лица
+  const share = (b: Omit<Block, 'year'>) => () => nav.push({ name: 'picture', of: { kind: 'block', year: r.year, ...b } });
+  const side = (g: { name: string; ids: string[] }, note?: string): BlockRow => ({ name: g.name, note: [films(g.ids.length), note].filter(Boolean).join(', '), side: tiles(g.ids.slice(0, 4)) });
   const more = r.past ? r.films - r.past.films : 0;
   const past = r.past && (r.past.whole
     ? more === 0 ? tr('Столько же, сколько в {0}', r.year - 1) : more > 0 ? tr('Это на {0} больше, чем в {1}', num(more), r.year - 1) : tr('Это на {0} меньше, чем в {1}', num(-more), r.year - 1)
@@ -92,6 +97,8 @@ function Year({ r }: { r: Data }) {
     [tr('Самый редкий'), r.rare?.id, r.rare && tr('Оценок в TMDB: {0}', num(r.rare.votes))],
   ] as const).filter((x) => x[1]);
   const read = useRef<HTMLDivElement>(null);
+  const [every, setEvery] = useState(false);
+  const land = `${num(r.countries.length)} ${plural(r.countries.length, 'страна', 'страны', 'стран')}`;
   const sure = r.films >= 10; // по пяти фильмам о вкусе не судят
 
   return (
@@ -108,22 +115,23 @@ function Year({ r }: { r: Data }) {
       <Sheet r={r} show={show} />
       <button className="btn" onClick={() => nav.push({ name: 'picture', of: { kind: 'year', recap: r } })}>{tr('Картинка года')}</button>
 
-      {r.best.length > 0 && <Part title={tr('Лучшее за год')} all={r.best.length > 3 ? () => show(tr('Лучшее за год'), r.best) : undefined}><Rail items={tiles(r.best)} /></Part>}
-      {r.bestNew.length > 2 && r.bestNew.join() !== r.best.join() && <Part title={tr('Лучшее из вышедшего в {0}', r.year)}><Rail items={tiles(r.bestNew)} /></Part>}
+      {r.best.length > 0 && <Part title={tr('Лучшее за год')} all={r.best.length > 3 ? () => show(tr('Лучшее за год'), r.best) : undefined} share={share({ title: tr('Лучшее за год'), tiles: tiles(r.best.slice(0, 6)) })}><Rail items={tiles(r.best)} /></Part>}
+      {r.bestNew.length > 2 && r.bestNew.join() !== r.best.join() && <Part title={tr('Лучшее из вышедшего в {0}', r.year)} share={share({ title: tr('Лучшее из вышедшего в {0}', r.year), tiles: tiles(r.bestNew.slice(0, 6)) })}><Rail items={tiles(r.bestNew)} /></Part>}
 
       {(r.themes.length > 0 || r.waiting > 0) && (
         <Part
           title={tr('О чём был твой год')}
           note={r.waiting > 0 ? tr('Собираем темы и актёров, осталось фильмов: {0}', num(r.waiting)) : r.moods.length > 0 ? tr('Настроение чаще всего: {0}', r.moods.slice(0, 2).map((m) => theme(m.name)).join(', ')) : undefined}
+          share={r.themes.length > 0 && !r.waiting ? share({ title: tr('О чём был мой год'), rows: r.themes.map((t) => side({ name: theme(t.name), ids: t.ids })) }) : undefined}
         >
           <div className="yr-g">{r.themes.map((t) => <Row key={t.name} name={theme(t.name)} ids={t.ids} r={r} onClick={() => show(theme(t.name), t.ids)} />)}</div>
         </Part>
       )}
 
-      {r.era && sure && <Era era={r.era} show={show} />}
+      {r.era && sure && <Era era={r.era} show={show} share={share} />}
 
       {r.genres.length > 1 && sure && (
-        <Part title={shiftTitle(r.genres)} note={r.genres[0]!.before != null ? tr('Полоска: доля в этом году. Черта: сколько было раньше') : undefined}>
+        <Part title={shiftTitle(r.genres)} note={r.genres[0]!.before != null ? tr('Полоска: доля в этом году. Черта: сколько было раньше') : undefined} share={share({ title: tr('Жанры года'), note: r.genres[0]!.before != null ? tr('Полоска: доля в этом году. Черта: сколько было раньше') : undefined, rows: r.genres.map((g) => ({ name: upper(genre(g.name)), value: `${g.share}%`, bar: [g.share, g.before] })) })}>
           <div className="yr-g">
             {r.genres.map((g) => (
               <button key={g.name} className="yr-s" onClick={() => show(upper(genre(g.name)), g.ids)}>
@@ -136,35 +144,40 @@ function Year({ r }: { r: Data }) {
       )}
 
       {r.found.length > 0 && (
-        <Part title={tr('Открытия года')} note={tr('Режиссёры, которых ты раньше не смотрел')}>
+        <Part title={tr('Открытия года')} note={tr('Режиссёры, которых ты раньше не смотрел')} share={share({ title: tr('Открытия года'), note: tr('Режиссёры, которых раньше не было в моём дневнике'), rows: r.found.map((g) => side(g, tr('в среднем {0}', fmt(g.average)))) })}>
           <div className="yr-g">{r.found.map((g) => <Row key={g.name} name={g.name} note={tr('в среднем {0}', fmt(g.average))} ids={g.ids} r={r} onClick={() => show(g.name, g.ids)} />)}</div>
         </Part>
       )}
       {r.directors.length > 0 && (
-        <Part title={tr('К кому возвращался')}>
+        <Part title={tr('К кому возвращался')} share={share({ title: tr('К кому возвращался'), rows: r.directors.map((g) => side(g)) })}>
           <div className="yr-g">{r.directors.map((g) => <Row key={g.name} name={g.name} ids={g.ids} r={r} onClick={() => show(g.name, g.ids)} />)}</div>
         </Part>
       )}
       {r.actors.length > 0 && (
-        <Part title={tr('Лица года')}>
+        <Part title={tr('Лица года')} share={share({ title: tr('Лица года'), rows: r.actors.map((g) => side(g)) })}>
           <div className="yr-g">{r.actors.map((g) => <Row key={g.name} name={g.name} ids={g.ids} r={r} onClick={() => show(g.name, g.ids)} />)}</div>
         </Part>
       )}
       {r.countries.length > 1 && (
-        <Part title={`${r.countries.length} ${plural(r.countries.length, 'страна', 'страны', 'стран')}`} note={fresh.length ? tr('Впервые: {0}', fresh.slice(0, 6).join(', ')) : undefined}>
+        <Part title={land} note={fresh.length ? tr('Впервые: {0}', fresh.slice(0, 6).join(', ')) : undefined} share={share({ title: land, note: fresh.length ? tr('Впервые: {0}', fresh.slice(0, 6).join(', ')) : undefined, countries: r.countries.map((c) => c.name), rows: r.countries.slice(0, 6).map((c) => ({ name: country(c.name), value: num(c.ids.length), bar: [(c.ids.length / r.films) * 100, null] })) })}>
+          <WorldMap items={r.countries.map((c) => ({ code: c.name, n: c.ids.length }))} onOpen={(code) => show(country(code), r.countries.find((c) => c.name === code)!.ids)} />
           <div className="chips wrap">
-            {r.countries.slice(0, 12).map((c) => <Chip key={c.name} on={false} onClick={() => show(country(c.name), c.ids)}>{country(c.name)} {c.ids.length}</Chip>)}
+            {(every ? r.countries : r.countries.slice(0, 12)).map((c) => <Chip key={c.name} on={false} onClick={() => show(country(c.name), c.ids)}>{country(c.name)} {c.ids.length}</Chip>)}
+            {!every && r.countries.length > 12 && <button className="lk" onClick={() => setEvery(true)}>{tr('Показать все страны')}</button>}
           </div>
         </Part>
       )}
 
       {r.changed.length > 0 && (
-        <Part title={tr('Где ты передумал')} note={tr('Посмотрел ещё раз и поставил другую оценку')}>
+        <Part title={tr('Где ты передумал')} note={tr('Посмотрел ещё раз и поставил другую оценку')} share={share({ title: tr('Где я передумал'), rows: r.changed.map((c) => ({ name: r.works[c.id]!.title, note: tr('Было {0}, стало {1}', fmt(c.was), fmt(c.now)), lead: r.works[c.id]! })) })}>
           <Rail items={r.changed.map((c) => ({ ...r.works[c.id]!, was: c.was, now: c.now }))} note={(c) => <span className="note">{tr('Было {0}, стало {1}', fmt(c.was), fmt(c.now))}</span>} />
         </Part>
       )}
       {r.above.length + r.below.length > 0 && (
-        <Part title={tr('Ты и остальные')} note={tr('Сравниваем со средней оценкой в TMDB')}>
+        <Part title={tr('Ты и остальные')} note={tr('Сравниваем со средней оценкой в TMDB')} share={share({
+          title: tr('Я и остальные'), note: tr('Справа моя оценка, под названием средняя в TMDB'),
+          rows: ([[tr('Мне понравилось больше'), r.above], [tr('Мне понравилось меньше'), r.below]] as const).flatMap(([name, list]): BlockRow[] => (list.length ? [{ head: true, name }, ...list.map((x) => ({ name: r.works[x.id]!.title, note: tr('у всех {0}', fmt(x.all)), value: fmt(x.mine), lead: r.works[x.id]! }))] : [])),
+        })}>
           {([[tr('Тебе понравилось больше'), r.above], [tr('Тебе понравилось меньше'), r.below]] as const).map(([title, list]) => list.length > 0 && (
             <div key={title} className="yr-g">
               <b>{title}</b>
@@ -180,7 +193,7 @@ function Year({ r }: { r: Data }) {
         </Part>
       )}
       {sure && (
-        <Part title={tr('Крайности')}>
+        <Part title={tr('Крайности')} share={share({ title: tr('Крайности года'), rows: edges.map(([k, id, v]) => ({ name: r.works[id!]!.title, note: r.rare && k === tr('Самый редкий') ? `${k}, ${tr('оценок в TMDB: {0}', num(r.rare.votes))}` : `${k}, ${v}`, lead: r.works[id!]! })) })}>
           <div className="yr-e">
             {edges.map(([k, id, v]) => (
               <button key={k} onClick={() => film(id!)}>
@@ -191,13 +204,13 @@ function Year({ r }: { r: Data }) {
           </div>
         </Part>
       )}
-      {r.read && <div ref={read}><ReadYear y={r.read} /></div>}
+      {r.read && <div ref={read}><ReadYear y={r.read} year={r.year} /></div>}
     </>
   );
 }
 
 // Книги года: отдельно от фильмов, чтобы числа не смешивались. alone — фильмов в этом году не было
-function ReadYear({ y, alone = false }: { y: BookYear; alone?: boolean }) {
+function ReadYear({ y, year, alone = false }: { y: BookYear; year: number; alone?: boolean }) {
   const nav = useNav();
   const n = y.books.length;
   const show = (title: string, items: BookYear['books']) => nav.push({ name: 'yearBooks', title, items });
@@ -236,14 +249,15 @@ function ReadYear({ y, alone = false }: { y: BookYear; alone?: boolean }) {
     </>
   );
   const all = n > 3 ? () => show(tr('Книги года'), y.books) : undefined;
-  if (!alone) return <Part title={tr('Книги года')} note={facts} all={all}>{body}</Part>;
+  const share = () => nav.push({ name: 'picture', of: { kind: 'block', year, title: tr('Книги года'), note: [books(n), y.pages > 0 && pages(y.pages)].filter(Boolean).join(', '), tiles: [...y.books].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)).slice(0, 6) } });
+  if (!alone) return <Part title={tr('Книги года')} note={facts} all={all} share={share}>{body}</Part>;
   return (
     <>
       <div className="col">
         <p className="yr-sum"><span className="t56">{num(n)}</span> <span className="serif t24">{plural(n, 'книга', 'книги', 'книг')}</span></p>
         {facts && <p className="t16">{facts}</p>}
       </div>
-      {all ? <Part title={tr('Книги года')} all={all}>{body}</Part> : <section className="yr-p">{body}</section>}
+      <Part title={tr('Книги года')} all={all} share={share}>{body}</Part>
     </>
   );
 }
@@ -286,12 +300,14 @@ function Sheet({ r, show }: { r: Data; show: (title: string, ids: string[]) => v
   );
 }
 
-function Part({ title, note, all, children }: { title: string; note?: string; all?: () => void; children: ReactNode }) {
+// share — картинка этого блока для истории
+function Part({ title, note, all, share, children }: { title: string; note?: string; all?: () => void; share?: () => void; children: ReactNode }) {
   return (
     <section className="yr-p">
       <div className="row">
         <h2 className="grow">{title}</h2>
         {all && <button className="lk" onClick={all}>{tr('Все')}</button>}
+        {share && <button className="ib edge" aria-label={tr('Картинка для истории: {0}', title)} onClick={share}><Icon name="share" size={20} /></button>}
       </div>
       {note && <p className="note">{note}</p>}
       {children}
@@ -310,7 +326,7 @@ function Row({ name, note, ids, r, onClick }: { name: string; note?: string; ids
   );
 }
 
-function Era({ era, show }: { era: NonNullable<Data['era']>; show: (title: string, ids: string[]) => void }) {
+function Era({ era, show, share }: { era: NonNullable<Data['era']>; show: (title: string, ids: string[]) => void; share: (b: Omit<Block, 'year'>) => () => void }) {
   const decade = Math.floor(era.median / 10) * 10;
   const max = Math.max(...era.decades.map((d) => d.ids.length));
   // пустые десятилетия между крайними тоже показываем: пропуск виден
@@ -320,6 +336,10 @@ function Era({ era, show }: { era: NonNullable<Data['era']>; show: (title: strin
     <Part
       title={tr('Ты смотришь как зритель {0}-х', decade)}
       note={[tr('Половина фильмов вышла не позже {0} года', era.median), era.before != null && Math.abs(era.before - era.median) > 1 && tr('Раньше эта граница была на {0}', era.before)].filter(Boolean).join('. ')}
+      share={share({
+        title: tr('Мои десятилетия'), note: tr('Половина фильмов вышла не позже {0} года', era.median),
+        rows: era.decades.slice(-10).map((d) => ({ name: tr('{0}-е', d.from), value: num(d.ids.length), bar: [(d.ids.length / max) * 100, null] })),
+      })}
     >
       <div className="bars yr-d" role="group" aria-label={tr('Десятилетия')}>
         {cols.map((d) => (

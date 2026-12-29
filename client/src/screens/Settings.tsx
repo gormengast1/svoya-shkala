@@ -7,12 +7,13 @@ import { useLoad } from '../store.ts';
 import type { IconName } from '../icons-data.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { closeApp, inTelegram } from '../tg.ts';
-import { getTheme, setTheme, type Theme } from '../theme.ts';
+import { getRead, getTheme, setRead, setTheme, type Read, type Theme } from '../theme.ts';
 import { Chips, LinkRow, Out } from '../ui/Bits.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { keepLang, lang, LANGS, tr, type Lang } from '../i18n.ts';
 
-const THEMES: (readonly [Theme, string])[] = [['auto', inTelegram ? tr('Как в Telegram') : tr('Как в системе')], ['light', tr('Светлая')], ['dark', tr('Тёмная')]];
+const THEMES: (readonly [Theme, string])[] = [['auto', inTelegram ? tr('Как в Telegram') : tr('Как в системе')], ['light', tr('Светлая')], ['dark', tr('Тёмная')], ['black', tr('Чёрная')]];
+const READS: (readonly [Read, string])[] = [['1', tr('Обычный')], ['1.25', tr('Крупный')], ['1.5', tr('Самый крупный')]];
 const TMDB_LOGO = 'https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg';
 
 // Профиль для других, сообщения бота и заблокированные
@@ -59,6 +60,7 @@ export function Settings() {
   const toast = useToast();
   useChrome({ back: nav.pop });
   const [theme, set] = useState(getTheme);
+  const [read, putRead] = useState(getRead);
   const [erasing, setErasing] = useState(false);
   const [going, setGoing] = useState(false);
   const [asked, setAsked] = useState(false);
@@ -103,6 +105,9 @@ export function Settings() {
       <Chips label={tr('Язык')} wrap value={lang} options={LANGS} onChange={(l) => void setLang(l)} />
       <h2 className="lbl">{tr('Тема')}</h2>
       <Chips label={tr('Тема')} wrap value={theme} options={THEMES} onChange={(t) => (setTheme(t), set(t))} />
+      <h2 className="lbl">{tr('Текст рецензий и цитат')}</h2>
+      <Chips label={tr('Текст рецензий и цитат')} wrap value={read} options={READS} onChange={(r) => (setRead(r), putRead(r))} />
+      <p className="text">{tr('Так будут выглядеть рецензии, ответы и цитаты')}</p>
       {!api.demo && <Others />}
       <h2 className="lbl">{tr('Данные')}</h2>
       <div className="list">

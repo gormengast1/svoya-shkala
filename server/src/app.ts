@@ -44,7 +44,7 @@ export interface Deps {
   books: BooksClient;
   wiki?: Wiki; // без неё связи книг и фильмов просто нет
   jobs: Jobs;
-  sendPicture?: (tgId: number, jpeg: Buffer, lang: Lang, kind: 'year' | 'review' | 'quiz') => Promise<boolean>; // false — бот у человека выключен
+  sendPicture?: (tgId: number, jpeg: Buffer, lang: Lang, kind: 'year' | 'block' | 'review' | 'quiz') => Promise<boolean>; // false — бот у человека выключен
   bot?: BotVoice;
   fault?: ReportFault;
 }

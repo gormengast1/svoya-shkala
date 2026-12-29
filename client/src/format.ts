@@ -48,7 +48,7 @@ export function longDate(iso: string): string {
 export const runtime = (m: number | null) => (m == null ? null : m < 60 ? tr('{0} мин', m) : tr('{0} ч {1} мин', Math.floor(m / 60), m % 60));
 
 const COUNTRY: Record<string, string> = {
-  US: tr('США'), GB: tr('Великобритания'), FR: tr('Франция'), DE: tr('Германия'), JP: tr('Япония'), KR: tr('Корея'), IT: tr('Италия'), ES: tr('Испания'), SU: tr('СССР'),
+  US: tr('США'), GB: tr('Великобритания'), FR: tr('Франция'), DE: tr('Германия'), JP: tr('Япония'), KR: tr('Корея'), IT: tr('Италия'), ES: tr('Испания'), SU: tr('СССР'), XC: tr('Чехословакия'), YU: tr('Югославия'), XG: tr('ГДР'),
   RU: tr('Россия'), UZ: tr('Узбекистан'), IR: tr('Иран'), IN: tr('Индия'), CN: tr('Китай'), HK: tr('Гонконг'), TW: tr('Тайвань'), BR: tr('Бразилия'), MX: tr('Мексика'),
   NO: tr('Норвегия'), SE: tr('Швеция'), DK: tr('Дания'), FI: tr('Финляндия'), PL: tr('Польша'), HU: tr('Венгрия'), BE: tr('Бельгия'), IE: tr('Ирландия'), LV: tr('Латвия'),
   CA: tr('Канада'), AU: tr('Австралия'), TR: tr('Турция'), AR: tr('Аргентина'), KZ: tr('Казахстан'), GE: tr('Грузия'), AM: tr('Армения'), UA: tr('Украина'),

@@ -251,8 +251,10 @@ export interface FilmQuery {
   again?: boolean; // смотрел два раза и больше
   min?: number; // оценка не ниже
   maxMin?: number; // не длиннее, минут
+  country?: string; // код страны
   limit?: number;
 }
+export interface Countries { items: { code: string; n: number }[]; unknown: number }
 
 export interface MyReview extends MyFilm {
   workId: string; // id — это запись
@@ -349,7 +351,7 @@ export interface Scale {
 }
 
 export type { BookYear };
-export type PicKind = 'year' | 'review' | 'quiz';
+export type PicKind = 'year' | 'block' | 'review' | 'quiz';
 export type Recap = FilmYear & { read: BookYear | null };
 
 export interface ImportStatus {
@@ -402,6 +404,7 @@ export interface Api {
   series: SeriesApi;
   notes: NotesApi;
   profile(): Promise<MyProfile>;
+  countries(): Promise<Countries>;
   setFavorites(ids: string[]): Promise<void>;
   films(q: FilmQuery, offset: number): Promise<{ items: MyFilm[]; total: number; next: number | null }>;
   reviews(offset: number): Promise<{ items: MyReview[]; next: number | null }>;

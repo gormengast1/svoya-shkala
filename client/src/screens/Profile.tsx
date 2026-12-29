@@ -10,6 +10,7 @@ import { Marks } from '../ui/Marks.tsx';
 import { authorOf, Poster } from '../ui/Poster.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
+import { CountriesCard } from './Countries.tsx';
 import { Face } from '../people/bits.tsx';
 import { titleLang, tr } from '../i18n.ts';
 
@@ -30,7 +31,7 @@ export function Profile({ me }: { me: Me }) {
 
   return (
     <main className="screen">
-      <div className="row" style={{ gap: 16 }}>
+      <div className="row roomy" style={{ gap: 16 }}>
         <Face who={{ name: s?.name ?? me.name, photo: s?.open && s.showPhoto ? s.photo : null }} size={80} />
         <div className="grow">
           <h1 className="t24">{s?.name ?? me.name}</h1>
@@ -81,6 +82,8 @@ export function Profile({ me }: { me: Me }) {
               <span className="note">{tr('Чаще всего ты ставишь {0}: {1}', rating((counts.indexOf(most) + 1) / 2), films(most))}</span>
             </div>
           )}
+
+          <CountriesCard />
 
           <div className="list">
             {!!p.counts.series && <LinkRow icon="play" text={tr('Сериалы')} note={shows(p.counts.series)} onClick={() => nav.push({ name: 'shows', status: 'in_progress' })} />}

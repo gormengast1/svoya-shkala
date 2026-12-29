@@ -3,6 +3,7 @@ import { plain } from './ui/ReviewText.tsx';
 import { books, films, monthShort, num, plural, today } from './format.ts';
 import { tr } from './i18n.ts';
 import { posterUrl } from './ui/Poster.tsx';
+import { blockPicture, type Block } from './blockPicture.ts';
 
 const dayMap = (log: Recap['log']) => {
   const m = new Map<string, Recap['log']>();
@@ -13,15 +14,16 @@ const dayMap = (log: Recap['log']) => {
 // Что рисуем. Все картинки 1080×1920 и на тёмном: сверху и снизу место, где Telegram и Instagram кладут свои кнопки.
 export type Pic =
   | { kind: 'year'; recap: Recap }
+  | ({ kind: 'block' } & Block)
   | { kind: 'review'; title: string; by: string[]; year: number | null; poster: string | null; rating: number | null; body: string; spoiler: boolean }
   | { kind: 'quiz'; date: string; score: string; hits: boolean[] };
 
-export const draw = (p: Pic) => (p.kind === 'year' ? yearPicture(p.recap) : p.kind === 'review' ? reviewPicture(p) : quizPicture(p));
+export const draw = (p: Pic) => (p.kind === 'year' ? yearPicture(p.recap) : p.kind === 'block' ? blockPicture(p) : p.kind === 'review' ? reviewPicture(p) : quizPicture(p));
 
 // Картинка года: строка — месяц, полоска — постер в день просмотра. Фон всегда тёмный: на нём
 // постеры ярче.
-const W = 1080;
-const H = 1920;
+export const W = 1080;
+export const H = 1920;
 const X = 156;
 const FIELD = 832;
 const TOP = 520;
@@ -29,7 +31,7 @@ const ROW = 84;
 const STEP = 92;
 
 // Не загрузился постер: полоска останется серой, картинка всё равно получится
-const load = (src: string) =>
+export const load = (src: string) =>
   new Promise<HTMLImageElement | null>((done) => {
     if (!src) return done(null);
     const img = new Image();
@@ -41,9 +43,9 @@ const load = (src: string) =>
     img.src = src.startsWith('data:') ? src : `${src}${src.includes('?') ? '&' : '?'}canvas`;
   });
 
-const FONTS = (text: string) => Promise.all([document.fonts.load('500 200px Lora', text), document.fonts.load('400 40px Inter', text), document.fonts.load('500 40px Lora', tr('Кинокубрик'))]).catch(() => {});
+export const FONTS = (text: string) => Promise.all([document.fonts.load('500 200px Lora', text), document.fonts.load('400 40px Inter', text), document.fonts.load('500 40px Lora', tr('Кинокубрик'))]).catch(() => {});
 
-function sheet() {
+export function sheet() {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -53,7 +55,7 @@ function sheet() {
   return { c, g };
 }
 
-async function finish(c: HTMLCanvasElement, x: number): Promise<Blob> {
+export async function finish(c: HTMLCanvasElement, x: number): Promise<Blob> {
   const g = c.getContext('2d')!;
   g.fillStyle = '#eeeeee';
   g.font = '500 44px Lora, serif';
@@ -64,7 +66,7 @@ async function finish(c: HTMLCanvasElement, x: number): Promise<Blob> {
 }
 
 // Строки текста по ширине. Слово длиннее строки режем по буквам
-function lines(g: CanvasRenderingContext2D, text: string, width: number): string[] {
+export function lines(g: CanvasRenderingContext2D, text: string, width: number): string[] {
   const out: string[] = [];
   for (const part of text.split('\n')) {
     let row = '';
@@ -88,7 +90,7 @@ function lines(g: CanvasRenderingContext2D, text: string, width: number): string
 }
 
 // Не влезло: последняя строка кончается многоточием
-function cut(g: CanvasRenderingContext2D, all: string[], max: number, width: number): string[] {
+export function cut(g: CanvasRenderingContext2D, all: string[], max: number, width: number): string[] {
   if (all.length <= max) return all;
   const kept = all.slice(0, max);
   while (kept.length > 1 && !kept.at(-1)) kept.pop();
@@ -97,7 +99,7 @@ function cut(g: CanvasRenderingContext2D, all: string[], max: number, width: num
   return [...kept, `${last.replace(/[\s.,:;–—-]+$/, '')}…`];
 }
 
-function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, part: number) {
+export function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, part: number) {
   g.save();
   const p = new Path2D();
   for (let i = 0; i < 10; i++) {
@@ -112,9 +114,9 @@ function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, part
   g.restore();
 }
 
-const SIDE = 120;
-const WIDE = W - SIDE * 2;
-const END = 1610; // ниже имя приложения
+export const SIDE = 120;
+export const WIDE = W - SIDE * 2;
+export const END = 1610; // ниже имя приложения
 
 async function reviewPicture(p: Extract<Pic, { kind: 'review' }>): Promise<Blob> {
   const { c, g } = sheet();

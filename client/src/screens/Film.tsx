@@ -29,7 +29,7 @@ import { lang, titleLang, tr, trReady } from '../i18n.ts';
 export function Film({ id }: { id: string }) {
   const nav = useNav();
   const toast = useToast();
-  const d = useLoad(() => api.work(id), [id]);
+  const d = useLoad(() => api.work(id), [id], `work.${id}`);
   const c = d.data;
   const [sheet, setSheet] = useState(false);
   const [whole, setWhole] = useState(false);

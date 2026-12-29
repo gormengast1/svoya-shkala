@@ -7,7 +7,7 @@ import type { Db } from '../db/client.ts';
 import { storyPictures, users } from '../db/schema.ts';
 
 const BYTES = 3 * 1024 * 1024; // запрос больше 4,5 МБ Vercel не примет
-const KIND = z.object({ kind: z.enum(['year', 'review', 'quiz']).default('year') });
+const KIND = z.object({ kind: z.enum(['year', 'block', 'review', 'quiz']).default('year') });
 
 export async function dropOldStories(db: Db) {
   await db.execute(sql`delete from story_pictures where created_at < now() - interval '1 day'`);

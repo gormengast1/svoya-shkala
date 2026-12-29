@@ -30,7 +30,7 @@ const SHAPES: Partial<Record<Route['name'], Shape>> = {
   size: { size: NUM }, shelfAdd: { id: ID, title: TEXT }, pair: { code: [ID] }, star: { id: NUM }, feed: {}, people: {}, person: { handle: HANDLE },
   personFilms: { handle: HANDLE, who: TEXT }, personReviews: { handle: HANDLE, who: TEXT }, follows: { handle: HANDLE, side: /^(followers|following)$/ },
   lists: { handle: [HANDLE], who: [TEXT] }, list: { id: ID }, listAdd: { id: ID, title: TEXT }, review: { id: ID }, notices: {}, open: {}, settings: {}, trash: {},
-  recap: { year: /^\d{4}$/ }, import: {}, films: { rating: [RATE], liked: [FLAG], again: [FLAG] }, reviews: {}, quick: { kind: [KIND] },
+  recap: { year: /^\d{4}$/ }, import: {}, films: { rating: [RATE], liked: [FLAG], again: [FLAG], country: [/^[A-Z]{2}$/] }, countries: {}, reviews: {}, quick: { kind: [KIND] },
 };
 
 export function fits(r: unknown): r is Route {

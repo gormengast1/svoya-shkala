@@ -25,7 +25,7 @@ export function Person({ handle }: { handle: string }) {
   const most = Math.max(0, ...p.scale);
   return (
     <main className="screen">
-      <div className="row" style={{ gap: 16 }}>
+      <div className="row roomy" style={{ gap: 16 }}>
         <Face who={p} size={80} />
         <div className="grow col">
           <h1 className={p.name.length > 14 ? 't20' : 't24'}>{p.name}</h1>
@@ -40,7 +40,7 @@ export function Person({ handle }: { handle: string }) {
         <button onClick={() => nav.push({ name: 'follows', handle, side: 'following' })}><b>{num(p.following)}</b>{plural(p.following, 'подписка', 'подписки', 'подписок')}</button>
       </div>
       <div className="btns">
-        {p.mine ? <button className="btn" onClick={() => nav.push({ name: 'open' })}>{tr('Изменить профиль')}</button> : <FollowButton who={p} follow={p.follow} back={p.back} />}
+        {p.mine ? <button className="btn" onClick={() => nav.push({ name: 'open' })}>{tr('Изменить профиль')}</button> : <FollowButton main who={p} follow={p.follow} back={p.back} />}
       </div>
       {p.match && <Match m={p.match} />}
       {p.favorites.length > 0 && (
@@ -73,7 +73,7 @@ function Match({ m }: { m: NonNullable<PersonPage['match']> }) {
   if (m.percent == null) return m.common > 0 ? <p className="note">{tr('Общих оценок {0}. Близость вкуса видно от {1}', num(m.common), m.need)}</p> : null;
   return (
     <section className="card" aria-label={tr('Близость вкуса')}>
-      <div className="row" style={{ alignItems: 'baseline' }}>
+      <div className="row roomy" style={{ alignItems: 'baseline' }}>
         <span className="t56">{m.percent}%</span>
         <span className="note grow">{tr('близость вкуса, общих оценок {0}', num(m.common))}</span>
       </div>

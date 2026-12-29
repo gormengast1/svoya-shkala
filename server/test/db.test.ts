@@ -395,14 +395,14 @@ test('вход открыт всем: чужие записи не видны и
   const b = await enter(7002);
   await enter(7001); // второй раз за день — тот же человек
 
-  const [film] = await db.insert(works).values({ kind: 'film', originalTitle: 'Чужое', year: 2001 }).returning();
+  const [film] = await db.insert(works).values({ kind: 'film', originalTitle: 'Чужое', year: 2001, countries: ['UZ', 'FR'] }).returning();
   const made = (await a.call('POST', '/entries', { workId: film!.id, rating: 5, liked: true, watchedOn: '2026-05-01', review: { body: 'Личное' } })).json();
   await a.call('PUT', `/me/want/${film!.id}`);
   await a.call('PUT', '/me/favorites', { ids: [film!.id] });
   const [imp] = await db.insert(imports).values({ userId: a.id, source: 'letterboxd', status: 'done' }).returning();
 
   // всё, что отдаёт второму человеку сервер, не должно упоминать чужой фильм
-  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/year?year=2026', '/me/scale', '/me/lists', '/me/books', '/me/notes', '/me/trash']) {
+  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/year?year=2026', '/me/scale', '/me/lists', '/me/books', '/me/notes', '/me/trash', '/me/countries', '/me/films?country=UZ']) {
     const r = await b.call('GET', path);
     assert.equal(r.statusCode, 200, path);
     assert.doesNotMatch(r.body, /Чужое|Личное/, path);
@@ -1286,4 +1286,26 @@ test('сериалы: полка, отметки, «Вернуть», чужог
   await call('DELETE', `/entries/${e.id}`, undefined, other!.id);
   assert.equal((await call('GET', '/me/series', undefined, other!.id)).body.items[0].status, 'want');
   assert.equal((await call('PUT', `/works/${id}/watching`, { status: 'paused' })).body.status, 'paused');
+});
+
+test('карта стран: только свои фильмы, страна без данных отдельно, по стране открываются фильмы', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: {} as never, tmdb: {} as never, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const [a, b] = await db.insert(users).values([{ tgId: 9601, name: 'А' }, { tgId: 9602, name: 'Б' }]).returning();
+  const get = (u: { id: string }, path: string) => app.inject({ url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(u.id, SECRET)}` } });
+  const [two, one, none, book, alien] = await db.insert(works).values([
+    { kind: 'film', originalTitle: 'Двух стран', countries: ['UZ', 'FR'] }, { kind: 'film', originalTitle: 'Одной', countries: ['UZ'] },
+    { kind: 'film', originalTitle: 'Неизвестно' }, { kind: 'book', originalTitle: 'Книга', countries: ['DE'] }, { kind: 'film', originalTitle: 'Чужой', countries: ['JP'] },
+  ]).returning();
+  await db.insert(entries).values([
+    { userId: a!.id, workId: two!.id }, { userId: a!.id, workId: two!.id }, { userId: a!.id, workId: one!.id }, { userId: a!.id, workId: none!.id }, { userId: a!.id, workId: book!.id },
+    { userId: b!.id, workId: alien!.id },
+  ]);
+  assert.deepEqual((await get(a!, '/me/countries')).json(), { items: [{ code: 'UZ', n: 2 }, { code: 'FR', n: 1 }], unknown: 1 });
+  assert.deepEqual((await get(b!, '/me/countries')).json(), { items: [{ code: 'JP', n: 1 }], unknown: 0 });
+  assert.deepEqual((await get(a!, '/me/films?country=FR')).json().items.map((w: { id: string }) => w.id), [two!.id]);
+  assert.equal((await get(a!, '/me/films?country=fra')).statusCode, 400);
 });

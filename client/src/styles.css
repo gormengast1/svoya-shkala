@@ -55,9 +55,19 @@
   color-scheme: dark;
 }
 
+:root[data-black] {
+  --bg: #000000;
+  --surface: #121212;
+  --dis: #1c1c1c;
+  --line: #2a2a2a;
+  --soft: #2e2e2e;
+  --track: #2e2e2e;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { background: var(--bg); color: var(--ink); }
 body {
+  overflow-wrap: break-word;
   font: 400 0.875rem/1.25rem Inter, system-ui, sans-serif;
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
@@ -198,7 +208,7 @@ b, .m { font-weight: 500; }
 .slide { appearance: none; -webkit-appearance: none; width: 100%; height: 48px; background: linear-gradient(var(--accent) 0 0) 0 50% / var(--w, 0%) 4px no-repeat, linear-gradient(var(--track) 0 0) 0 50% / 100% 4px no-repeat; touch-action: pan-y; cursor: pointer; }
 .slide::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1px var(--line2); }
 .slide::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1px var(--line2); }
-.out { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+.out { display: inline-block; padding: 4px 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
 
 /* Оценка звёздами */
 .marks { display: inline-flex; align-items: center; gap: 4px; min-height: 16px; color: var(--accent); }
@@ -237,7 +247,7 @@ b, .m { font-weight: 500; }
 .en .tx { grid-column: 3; display: flex; gap: 12px; min-width: 0; }
 .en b { display: block; font-size: 1rem; line-height: 1.5rem; overflow-wrap: anywhere; }
 .en .meta { display: flex; align-items: center; gap: 8px; min-height: 20px; color: var(--ink2); }
-.en .poster { width: 56px; }
+.en .poster { width: 56px; align-self: flex-start; }
 
 /* Дневник: календарь */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
@@ -270,6 +280,17 @@ b, .m { font-weight: 500; }
 .yr-p { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 .yr-p .lk { margin: -12px 0; }
 .yr-p > .note { margin-top: -8px; }
+/* Карта стран */
+.map { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.map svg { display: block; width: 100%; aspect-ratio: 1000/464; border-radius: 8px; }
+.map path { fill: var(--track); stroke: var(--bg); stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
+.map .seen { fill: var(--accent); }
+.map .on { fill: var(--k2); stroke: var(--ink); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.map circle { stroke: var(--bg); stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
+.map-on { min-height: 48px; }
+.map-card { width: 100%; text-align: left; }
+.map-card .map path { stroke: var(--surface); }
+.map-card:active { opacity: 0.6; }
 .yr-g { display: flex; flex-direction: column; }
 .yr-r { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 8px 0; text-align: left; }
 .yr-r .grow { gap: 0; overflow-wrap: anywhere; }
@@ -372,7 +393,7 @@ img.avatar { object-fit: cover; background: var(--dis); }
 .toast button { min-height: 44px; padding: 0 12px; font-weight: 500; flex: none; }
 
 .box { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 0; text-align: center; text-wrap: balance; }
-.text { white-space: pre-line; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.5rem; text-wrap: pretty; }
+.text { white-space: pre-line; overflow-wrap: anywhere; font-size: calc(1rem * var(--read, 1)); line-height: calc(1.5rem * var(--read, 1)); text-wrap: pretty; }
 .about.cut { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .progress { display: block; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
 .progress i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
@@ -406,7 +427,7 @@ img.avatar { object-fit: cover; background: var(--dis); }
 .dots i { flex: 1; height: 4px; border-radius: 4px; background: var(--line); }
 .dots .now { background: var(--line2); }
 .dots .hit { background: var(--accent); }
-.dots .miss { background: none; box-shadow: inset 0 0 0 1px var(--line2); }
+.dots .miss { padding: 0; background: none; box-shadow: inset 0 0 0 1px var(--line2); }
 .still { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 12px; background: var(--soft); }
 .opts { display: flex; flex-direction: column; gap: 8px; }
 .opts button { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 1rem; line-height: 1.5rem; }
@@ -491,6 +512,17 @@ button.bm-d:active { opacity: 0.6; }
 .list > .wrap > .grow { flex: 1 1 10rem; }
 .top .chip > span, .btns .chip > span { white-space: normal; padding-top: 6px; padding-bottom: 6px; }
 .top .chip { flex: 0 1 auto; align-self: flex-start; }
+.col b { hyphens: auto; }
+/* При крупном тексте название уходит под постер, а не рвётся в узкой колонке */
+header.top { flex-wrap: wrap; }
+header.top > .grow { flex: 1 1 6.5rem; }
+.roomy { flex-wrap: wrap; }
+.roomy > .grow { flex: 1 1 5rem; }
+@media (max-width: 359px) { .roomy { gap: 8px !important; } .roomy > .avatar { width: 64px !important; height: 64px !important; } }
+header.top > .ib { margin-left: auto; }
+/* корешок не тоньше строки, когда текст крупный; при обычном размере здесь 0 */
+.lie .spine { min-height: calc((1rem - 16px) * 2); }
+.stand .spine { min-width: calc((1rem - 16px) * 2); }
 
 /* Планшет: вкладки сбоку, больше постеров в ряд, текст не шире 720 */
 .layer { container-type: inline-size; }

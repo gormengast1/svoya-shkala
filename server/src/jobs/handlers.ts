@@ -12,6 +12,7 @@ import type { ImportedFilm } from '../import/letterboxd.ts';
 import { placeFavorite } from '../services/favorites.ts';
 import { langOf, translateOne, untranslatedOf } from '../services/titles.ts';
 import { paintOne, unpainted } from '../services/spines.ts';
+import { refreshSeries, staleSeries } from '../services/series.ts';
 import { remind } from '../services/reminders.ts';
 import { dropOldTrash } from '../services/trash.ts';
 import { dropOldStories } from '../api/story.ts';
@@ -240,6 +241,9 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       );
   });
 
+  // Новые серии у тех сериалов, которые сейчас смотрят или ждут
+  jobs.work('series.refresh', async (_, { until }) => crawl('series.refresh', {}, await staleSeries(db), until, (w) => refreshSeries(db, tmdb, w.id, w.tmdbId)));
+
   // ── Модерация ──
   jobs.work('moderation.dating-profile', async ({ userId }) => {
     const p = await db.query.datingProfiles.findFirst({ where: eq(datingProfiles.userId, str(userId)) });
@@ -277,7 +281,7 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       where e.user_id = ${u.id} order by e.watched_on nulls first`);
     const q = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;
     const csv = ['Name,Year,Watched Date,Rating,Rewatch,Tags,Review,Liked,In Cinema']
-      .concat(rows.rows.filter((r) => r.kind !== 'book').map((r) => [q(r.title), r.year ?? '', r.watched_on ?? '', r.rating2 == null ? '' : r.rating2 / 2, r.rewatch ? 'Yes' : '', q(r.tags?.join(', ')), q(r.review), r.liked ? 'Yes' : '', r.in_cinema ? 'Yes' : ''].join(',')))
+      .concat(rows.rows.filter((r) => r.kind === 'film').map((r) => [q(r.title), r.year ?? '', r.watched_on ?? '', r.rating2 == null ? '' : r.rating2 / 2, r.rewatch ? 'Yes' : '', q(r.tags?.join(', ')), q(r.review), r.liked ? 'Yes' : '', r.in_cinema ? 'Yes' : ''].join(',')))
       .join('\n');
     const { InputFile } = await import('grammy');
     await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(csv, 'utf8'), 'kinokubrik-diary.csv'), {
@@ -289,6 +293,16 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
     if (want.rows.length) {
       const list = ['Name,Year'].concat(want.rows.map((r) => `${q(r.title)},${r.year ?? ''}`)).join('\n');
       await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(list, 'utf8'), 'kinokubrik-watchlist.csv'), { caption: T.exportWant[langOf(u.lang)] });
+    }
+    const series = await db.execute<{ title: string; season: number; number: number; on: string | null; rating2: number | null }>(sql`
+      select w.original_title as title, e.season, e.number, m.watched_on::text as "on", m.rating2 from episode_marks m join episodes e on e.id = m.episode_id join works w on w.id = e.work_id
+      where m.user_id = ${u.id} order by w.original_title, w.id, e.season, e.number`);
+    const whole = rows.rows.filter((r) => r.kind === 'series');
+    if (series.rows.length || whole.length) {
+      const file = ['Series,Season,Episode,Watched Date,Rating,Review']
+        .concat(whole.map((r) => [q(r.title), '', '', r.watched_on ?? '', r.rating2 == null ? '' : r.rating2 / 2, q(r.review)].join(',')))
+        .concat(series.rows.map((r) => [q(r.title), r.season, r.number, r.on ?? '', r.rating2 == null ? '' : r.rating2 / 2, ''].join(','))).join('\n');
+      await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(file, 'utf8'), 'kinokubrik-series.csv'), { caption: T.exportSeries[langOf(u.lang)] });
     }
     const own = await db.execute<{ list: string; place: number; title: string; year: number | null; note: string | null }>(sql`
       select l.title as list, i.position + 1 as place, w.original_title as title, w.year, i.note from lists l join list_items i on i.list_id = l.id join works w on w.id = i.work_id
@@ -330,5 +344,6 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
   // Раз в сутки, в 4 утра по Ташкенту.
   jobs.daily('faults.clean', 23);
   jobs.daily('series.autopause', 23);
+  jobs.daily('series.refresh', 23);
   jobs.daily('reminders.daily', 13); // шесть вечера: есть время почитать. Будит крон из deploy.ts
 }

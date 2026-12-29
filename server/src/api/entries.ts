@@ -89,6 +89,12 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
           .values({ userId, workId: b.workId, status: 'done' })
           .onConflictDoUpdate({ target: [userWorks.userId, userWorks.workId], set: { status: 'done', updatedAt: new Date() } });
       }
+      // сериал записали целиком: он досмотрен. Где идёт счёт по сериям, статус ведут они (api/series.ts):
+      // оценка посреди сезона не должна убирать сериал из «Дальше смотреть»
+      if (work.kind === 'series' && b.unfinishedAtMin == null) {
+        await tx.insert(userWorks).values({ userId, workId: b.workId, status: 'done' })
+          .onConflictDoUpdate({ target: [userWorks.userId, userWorks.workId], set: { status: 'done', updatedAt: new Date() }, setWhere: eq(userWorks.status, 'want') });
+      }
       if (b.review && e) await tx.insert(reviews).values({ entryId: e.id, ...b.review });
       return e!.id;
     });
@@ -162,6 +168,12 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
           .update(userWorks)
           .set({ status: sql`(case when coalesce(${userWorks.progress}, 0) > 0 then 'in_progress' else 'want' end)::user_work_status` })
           .where(and(eq(userWorks.userId, userId), eq(userWorks.workId, e.workId), eq(userWorks.status, 'done')))
+          .returning({ id: userWorks.workId });
+      }
+      if (work?.kind === 'series' && !(await tx.$count(entries, and(eq(entries.userId, userId), eq(entries.workId, e.workId))))) {
+        // «досмотрел» держалось только на этой записи: ни одной серии не отмечено
+        undone = await tx.update(userWorks).set({ status: 'want' })
+          .where(and(eq(userWorks.userId, userId), eq(userWorks.workId, e.workId), eq(userWorks.status, 'done'), sql`not exists (select 1 from episode_marks m join episodes s on s.id = m.episode_id where m.user_id = ${userId} and s.work_id = ${e.workId})`))
           .returning({ id: userWorks.workId });
       }
       return { kind: work?.kind ?? 'film', trash: forget ? null : await toss(tx, userId, 'entry', e.workId, { ...was, done: undone.length > 0 }) };

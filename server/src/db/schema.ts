@@ -147,6 +147,7 @@ export const works = pgTable(
     originalTitle: text('original_title').notNull(),
     year: smallint('year'),
     runtimeMin: smallint('runtime_min'),
+    ended: boolean('ended'), // сериал закончился; null у фильмов и книг
     pages: smallint('pages'),
     countries: text('countries').array(),
     genres: text('genres').array(),
@@ -224,6 +225,7 @@ export const episodes = pgTable(
     season: smallint('season').notNull(),
     number: smallint('number').notNull(),
     title: text('title'),
+    titleEn: text('title_en'),
     airDate: date('air_date'),
     runtimeMin: smallint('runtime_min'),
   },
@@ -398,9 +400,22 @@ export const episodeMarks = pgTable(
     episodeId: uuid('episode_id').notNull().references(() => episodes.id, { onDelete: 'cascade' }),
     skipped: boolean('skipped').notNull().default(false),
     rating2: smallint('rating2'),
+    watchedOn: date('watched_on'), // null — отметили сразу много: день неизвестен, в дневник не идёт
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.episodeId] })],
+);
+
+// Оценка сезона целиком. На шкалу не влияет: там одна оценка на сериал
+export const seasonRatings = pgTable(
+  'season_ratings',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    workId: uuid('work_id').notNull().references(() => works.id, { onDelete: 'cascade' }),
+    season: smallint('season').notNull(),
+    rating2: smallint('rating2').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.workId, t.season] })],
 );
 
 // ── Шкала (считается при каждой записи) ────────────────

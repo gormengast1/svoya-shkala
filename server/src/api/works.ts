@@ -11,7 +11,7 @@ import { shownPoster } from '../services/covers.ts';
 import { readingOf, visibleTo } from './books.ts';
 import { shownText, shownTitle, translateOne, type Lang } from '../services/titles.ts';
 import { saveDetails } from '../services/details.ts';
-import { factsOf, marked, mineAmong, personOf } from '../services/filmFacts.ts';
+import { factsOf, marked, mineAmong, personOf, seriesFactsOf } from '../services/filmFacts.ts';
 import { booksOfFilm, filmsOfBook } from '../services/adapted.ts';
 import { peersByStep } from '../domain/peers.ts';
 import { cleanMessage } from '../services/faults.ts';
@@ -28,8 +28,8 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb, books, wiki, 
     const has = (like: string) => sql`(lower(works.original_title) like ${like} or exists (select 1 from work_texts t where t.work_id = works.id and lower(t.title) like ${like}))`;
     const byAuthor = q.kind === 'book' ? sql`or lower(array_to_string(works.directors, ' ')) like ${`%${text}%`}` : sql``;
     // TMDB отвечает долго или не отвечает: своё показываем не позже чем через четыре секунды
-    const far = !q.kind || q.kind === 'film'
-      ? Promise.race([tmdb.searchMovie(q.q, null, TMDB_LANG[req.lang]), new Promise<never>((_, no) => setTimeout(() => no(new Error('TMDB молчит')), 4_000))]).catch((e) => {
+    const far = q.kind !== 'book'
+      ? Promise.race([q.kind === 'series' ? tmdb.searchTv(q.q, TMDB_LANG[req.lang]) : tmdb.searchMovie(q.q, null, TMDB_LANG[req.lang]), new Promise<never>((_, no) => setTimeout(() => no(new Error('TMDB молчит')), 4_000))]).catch((e) => {
           req.log.warn({ message: cleanMessage(e) }, 'TMDB недоступен — показываем только наш каталог');
           return [];
         })
@@ -158,7 +158,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb, books, wiki, 
       title: text.title,
       overview: text.overview,
       overviewByAi: text.byAi,
-      overviewLang: work.kind === 'film' ? text.overviewLang : null,
+      overviewLang: work.kind !== 'book' ? text.overviewLang : null,
       my: {
         rating,
         percentile: p,
@@ -183,14 +183,14 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb, books, wiki, 
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const work = await db.query.works.findFirst({ where: and(eq(works.id, id), visibleTo(userId)) });
     if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
-    if (work.kind !== 'film' || !work.tmdbId) return { facts: null };
-    const f = await factsOf(db, tmdb, work.tmdbId, req.lang).catch((e: unknown) => {
+    if (work.kind === 'book' || !work.tmdbId) return { facts: null };
+    const f = await (work.kind === 'series' ? seriesFactsOf : factsOf)(db, tmdb, work.tmdbId, req.lang).catch((e: unknown) => {
       if (e instanceof Error && e.message.startsWith('TMDB 404')) return null; // фильм из TMDB убрали
       req.log.warn(cleanMessage(e));
       throw new ApiError(502, 'tmdb', 'База фильмов не отвечает. Попробуй ещё раз');
     });
     if (!f) return { facts: null };
-    const mine = await mineAmong(db, userId, [...f.similar, ...(f.collection?.films ?? [])].map((x) => x.tmdbId));
+    const mine = await mineAmong(db, userId, [...f.similar, ...(f.collection?.films ?? [])].map((x) => x.tmdbId), work.kind);
     return { facts: { ...f, similar: marked(f.similar, mine), collection: f.collection && { ...f.collection, films: marked(f.collection.films, mine) } } };
   });
 

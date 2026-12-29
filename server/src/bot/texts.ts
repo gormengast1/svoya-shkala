@@ -105,6 +105,7 @@ export const BOT_TEXTS = {
   exportFilms: { ru: 'Твой дневник. Формат похож на экспорт Letterboxd', uz: 'Kundaligingiz. Formati Letterboxd eksportiga oʻxshash', en: 'Your diary. The format is similar to a Letterboxd export' },
   exportLists: { ru: 'Твои списки', uz: 'Roʻyxatlaringiz', en: 'Your lists' },
   exportNotes: { ru: 'Твои цитаты и заметки', uz: 'Iqtibos va qaydlaringiz', en: 'Your quotes and notes' },
+  exportSeries: { ru: 'Твои сериалы: серии, дни и оценки', uz: 'Seriallaringiz: qismlar, kunlar va baholar', en: 'Your series: episodes, dates and ratings' },
   exportWant: { ru: 'Твой список «Хочу посмотреть»', uz: '“Koʻrmoqchiman” roʻyxatingiz', en: 'Your watchlist' },
   exportBooks: { ru: 'Твои книги', uz: 'Kitoblaringiz', en: 'Your books' },
 } satisfies Record<string, Record<Lang, unknown> | Record<string, Record<Lang, string>>>;

@@ -17,6 +17,7 @@ import { importRoutes } from './api/imports.ts';
 import { eventRoutes } from './api/events.ts';
 import { datingRoutes } from './api/dating.ts';
 import { reportRoutes } from './api/reports.ts';
+import { seriesRoutes } from './api/series.ts';
 import { wantRoutes } from './api/want.ts';
 import { profileRoutes } from './api/profile.ts';
 import { recapRoutes } from './api/recap.ts';
@@ -120,6 +121,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
         await datingRoutes(v1, deps);
         await reportRoutes(v1, deps);
       }
+      await seriesRoutes(v1, deps);
       await wantRoutes(v1, deps);
       await pairRoutes(v1, deps);
       await peopleRoutes(v1, deps);

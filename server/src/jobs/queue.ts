@@ -19,6 +19,7 @@ export const JOBS = [
   'events.remind',
   'events.after',
   'series.autopause',
+  'series.refresh',
   'moderation.dating-profile',
   'moderation.report',
   'dating.mutual',

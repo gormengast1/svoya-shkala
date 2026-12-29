@@ -14,7 +14,10 @@ export interface TmdbClient {
   top(q: { page: number; from: number; origin?: string }, lang?: string): Promise<Known[]>; // самые оценённые фильмы
   stills(id: number): Promise<string[]>; // кадры без надписей, самые удачные первыми
   tv(id: number, lang?: string): Promise<Record<string, unknown>>;
-  season(tvId: number, season: number, lang?: string): Promise<Record<string, unknown>>;
+  searchTv(query: string, lang?: string): Promise<Candidate[]>;
+  trendingTv(lang?: string): Promise<Candidate[]>;
+  tvFacts(id: number, lang?: string): Promise<Record<string, unknown>>;
+  seasons(tvId: number, seasons: number[], lang?: string): Promise<TvSeason[]>;
 }
 
 export interface Known {
@@ -27,6 +30,15 @@ export interface Known {
   backdrop_path: string | null;
   vote_average: number;
 }
+
+export interface TvSeason {
+  season_number: number;
+  episodes?: { episode_number: number; name?: string; air_date?: string | null; runtime?: number | null }[];
+}
+interface FoundTv {
+  results: { id: number; name: string; original_name: string; first_air_date?: string; popularity: number; poster_path?: string | null }[];
+}
+const SEASONS_AT_ONCE = 20; // больше TMDB в один ответ не складывает
 
 const RETRIES = 4;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -74,6 +86,8 @@ export function createTmdb(token: string, fetchImpl: typeof fetch = fetch, pause
       popularity: m.popularity,
       posterPath: m.poster_path ?? null,
     }));
+  const candidatesTv = (r: FoundTv) =>
+    candidates({ results: r.results.map((m) => ({ ...m, title: m.name, original_title: m.original_name, release_date: m.first_air_date })) });
 
   return {
     searchMovie: async (query, year, lang = 'ru-RU') =>
@@ -95,8 +109,24 @@ export function createTmdb(token: string, fetchImpl: typeof fetch = fetch, pause
       // «null» у TMDB значит «на картинке нет текста»: иначе название стояло бы прямо на кадре
       (await get<{ backdrops: { file_path: string; iso_639_1: string | null; vote_average: number }[] }>(`/movie/${id}/images`, { include_image_language: 'null' })).backdrops
         .filter((b) => b.iso_639_1 == null).map((b) => b.file_path),
-    tv: (id, lang = 'ru-RU') => get(`/tv/${id}`, { language: lang, append_to_response: 'credits,keywords,watch/providers' }),
-    season: (tvId, season, lang = 'ru-RU') => get(`/tv/${tvId}/season/${season}`, { language: lang }),
+    tv: (id, lang = 'ru-RU') => get(`/tv/${id}`, { language: lang, append_to_response: 'credits,translations,keywords' }),
+    searchTv: async (query, lang = 'ru-RU') => candidatesTv(await get<FoundTv>('/search/tv', { query, language: lang })),
+    trendingTv: async (lang = 'ru-RU') => candidatesTv(await get<FoundTv>('/trending/tv/week', { language: lang })),
+    tvFacts: (id, lang = 'ru-RU') =>
+      get(`/tv/${id}`, {
+        language: lang,
+        append_to_response: 'credits,videos,recommendations,alternative_titles,external_ids,watch/providers',
+        include_video_language: 'ru,en,null',
+      }),
+    seasons: async (tvId, numbers, lang = 'ru-RU') => {
+      const out: TvSeason[] = [];
+      for (let i = 0; i < numbers.length; i += SEASONS_AT_ONCE) {
+        const part = numbers.slice(i, i + SEASONS_AT_ONCE);
+        const r = await get<Record<string, TvSeason | undefined>>(`/tv/${tvId}`, { language: lang, append_to_response: part.map((n) => `season/${n}`).join(',') });
+        out.push(...part.flatMap((n) => r[`season/${n}`] ?? []));
+      }
+      return out;
+    },
   };
 }
 

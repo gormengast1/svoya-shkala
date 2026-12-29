@@ -16,7 +16,6 @@ import { workRoutes } from './api/works.ts';
 import { importRoutes } from './api/imports.ts';
 import { eventRoutes } from './api/events.ts';
 import { datingRoutes } from './api/dating.ts';
-import { reportRoutes } from './api/reports.ts';
 import { seriesRoutes } from './api/series.ts';
 import { wantRoutes } from './api/want.ts';
 import { profileRoutes } from './api/profile.ts';
@@ -30,6 +29,8 @@ import { quizRoutes } from './api/quiz.ts';
 import { bookNoteRoutes } from './api/bookNotes.ts';
 import { listRoutes } from './api/lists.ts';
 import { trashRoutes } from './api/trash.ts';
+import { spliceRoutes } from './api/splices.ts';
+import { clubRoutes } from './api/clubs.ts';
 import { pairRoutes } from './api/pairs.ts';
 import { faultRoutes } from './api/faults.ts';
 import { cleanMessage, cleanStack, type ReportFault } from './services/faults.ts';
@@ -115,11 +116,12 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       await entryRoutes(v1, deps);
       await workRoutes(v1, deps);
       await importRoutes(v1, deps);
-      // Показы, знакомства и жалобы в приложении ещё не открыты: без модерации их нельзя давать всем
-      if (deps.config.PEOPLE === 'on') {
-        await eventRoutes(v1, deps);
+      await eventRoutes(v1, deps);
+      await clubRoutes(v1, deps);
+      await spliceRoutes(v1, deps);
+      // Анкеты и жалобы на них разбирает автор в боте. Некому разбирать — знакомств нет
+      if (deps.config.PEOPLE === 'on' && deps.config.ADMIN_TG_ID) {
         await datingRoutes(v1, deps);
-        await reportRoutes(v1, deps);
       }
       await seriesRoutes(v1, deps);
       await wantRoutes(v1, deps);

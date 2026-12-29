@@ -7,19 +7,24 @@ import { cleanMessage, faultsText } from '../services/faults.ts';
 import { langOf, type Lang } from '../services/titles.ts';
 import { BOT_TEXTS as T } from './texts.ts';
 import { PAIR_CODE } from '../domain/pairs.ts';
-import { decideReport } from '../services/moderation.ts';
+import { decideEntry, decideReport, stamp } from '../services/moderation.ts';
 import { HANDLE } from '../domain/people.ts';
 import { getReturns, getStats, returnsText, statsText } from '../services/stats.ts';
+
+export type PeopleNews = 'spliceJoined' | 'spliceTurn' | 'spliceEnd' | 'eventCancelled' | 'eventMoved' | 'mutual' | 'poll';
 
 // Что сервер говорит людям через бота
 export interface BotVoice {
   link(payload: string): Promise<string>; // t.me/бот?start=…
   pairJoined(tgId: number, name: string, code: string, lang: Lang): Promise<void>;
   social(tgId: number, lang: Lang, kind: 'follow' | 'comment', name: string): Promise<void>;
-  report(id: string, r: { type: 'user' | 'review' | 'comment' | 'list'; reason: string; handle: string | null; text: string; times: number; hidden: boolean }): Promise<void>;
+  people(tgId: number, lang: Lang, kind: PeopleNews, name: string, to: string): Promise<void>; // игра, показ, клуб, знакомства
+  ask(kind: 'org' | 'date', userId: string, at: Date, text: string): Promise<void>; // автору: пустить организатора или анкету
+  telegram(tgId: number): Promise<string | null>; // имя в Telegram, если человек его завёл
+  report(id: string, r: { type: 'user' | 'review' | 'comment' | 'list' | 'dating'; reason: string; handle: string | null; text: string; times: number; hidden: boolean }): Promise<void>;
 }
 const REASONS: Record<string, string> = { spam: 'спам', rude: 'грубость', spoiler: 'спойлер без метки', other: 'другое' };
-const WHAT = { user: 'Профиль', review: 'Рецензия', comment: 'Ответ', list: 'Список' };
+const WHAT = { user: 'Профиль', review: 'Рецензия', comment: 'Ответ', list: 'Список', dating: 'Анкета' };
 
 // Имя человек пишет сам, а сообщение приходит от бота: «evil.com» или «@кто-то» стали бы ссылкой
 export const plainName = (s: string) => s.replace(/[^\p{L}\p{M}\p{N} '’ʻʼ-]+/gu, ' ').replace(/\s+/g, ' ').trim() || '…';
@@ -56,7 +61,7 @@ export function createMainBot(config: Config, db: Db) {
     const u = from && (await db.query.users.findFirst({ where: eq(users.tgId, from.id) }).catch(() => null));
     return langOf(u?.lang ?? from?.language_code);
   };
-  const say = async (ctx: Context, what: 'start' | 'file' | 'any' | 'pair' | 'person' | 'list' | 'quiz', startParam?: string) => {
+  const say = async (ctx: Context, what: 'start' | 'file' | 'any' | 'pair' | 'person' | 'list' | 'quiz' | 'splice' | 'event', startParam?: string) => {
     const lang = await langFor(ctx.from);
     await ctx.reply(T[what][lang], { reply_markup: open(lang, startParam) });
   };
@@ -67,6 +72,8 @@ export function createMainBot(config: Config, db: Db) {
     return p.startsWith('pair_') && PAIR_CODE.test(p.slice(5)) ? say(ctx, 'pair', p)
       : p.startsWith('u_') && HANDLE.test(p.slice(2)) ? say(ctx, 'person', p)
       : /^l_[\da-f-]{36}$/.test(p) ? say(ctx, 'list', p)
+      : p.startsWith('splice_') && PAIR_CODE.test(p.slice(7)) ? say(ctx, 'splice', p)
+      : /^(event|club)_[\da-f-]{36}$/.test(p) ? say(ctx, 'event', p)
       : p === 'quiz' ? say(ctx, 'quiz', p) : say(ctx, 'start');
   });
 
@@ -94,6 +101,16 @@ export function createMainBot(config: Config, db: Db) {
     const said = await decideReport(db, ctx.match[2]!, ctx.match[1] as 'remove' | 'keep' | 'mute', ctx.from.id);
     await ctx.answerCallbackQuery(said);
     if (ctx.callbackQuery.message) await ctx.reply(said, { reply_parameters: { message_id: ctx.callbackQuery.message.message_id, allow_sending_without_reply: true } });
+  });
+
+  // Организатор показов или анкета в знакомствах: пускает только автор
+  bot.callbackQuery(/^let:(org|date):(y|n):([\da-f-]{36}):([\da-z]+)$/, async (ctx) => {
+    if (!config.ADMIN_TG_ID || ctx.from.id !== config.ADMIN_TG_ID) return void (await ctx.answerCallbackQuery());
+    const [, kind, yes, userId, asked] = ctx.match;
+    const { said, tell } = await decideEntry(db, kind as 'org' | 'date', userId!, asked!, yes === 'y', ctx.from.id);
+    await ctx.answerCallbackQuery(said);
+    await ctx.reply(said).catch(() => {});
+    if (tell) await notify(tell.tgId, T[kind === 'org' ? 'organizer' : 'dating'][tell.lang](yes === 'y'), kind === 'org' ? 'events' : 'dating', tell.lang).catch((e) => console.error('[bot]', cleanMessage(e)));
   });
 
   bot.callbackQuery('stop:works', async (ctx) => {
@@ -135,6 +152,17 @@ export function createMainBot(config: Config, db: Db) {
       link: async (payload) => `https://t.me/${(username ??= (await bot.api.getMe()).username)}?start=${payload}`,
       pairJoined: (tgId, name, code, lang) => notify(tgId, T.pairJoined[lang](plainName(name)), `pair_${code}`, lang),
       social: (tgId, lang, kind, name) => notify(tgId, T[kind][lang](plainName(name)), 'notices', lang),
+      people: (tgId, lang, kind, name, to) => notify(tgId, T[kind][lang](plainName(name)), to, lang),
+      async ask(kind, userId, at, text) {
+        if (!config.ADMIN_TG_ID) return;
+        const kb = new InlineKeyboard().text('Пустить', `let:${kind}:y:${userId}:${stamp(at)}`).text('Отказать', `let:${kind}:n:${userId}:${stamp(at)}`);
+        await bot.api.sendMessage(config.ADMIN_TG_ID, text.slice(0, 1500), { reply_markup: kb, link_preview_options: { is_disabled: true } });
+      },
+      // имя спрашиваем у Telegram, а не у телефона: прислать можно было бы и чужое
+      async telegram(tgId) {
+        const chat = await bot.api.getChat(tgId);
+        return 'username' in chat && chat.username ? chat.username : null;
+      },
       async report(id, r) {
         if (!config.ADMIN_TG_ID) return;
         const head = `Жалоба: ${REASONS[r.reason] ?? r.reason}. ${WHAT[r.type]} @${r.handle ?? '?'}, жалоб ${r.times}${r.hidden ? ', уже скрыто до твоего решения' : ''}`;
@@ -159,47 +187,4 @@ export function createMainBot(config: Config, db: Db) {
   };
 }
 
-// Админ-бот: модерация анкет и жалоб. Отвечает только владельцу (ADMIN_TG_ID).
-export function createAdminBot(token: string, adminTgId: number, db: Db) {
-  const bot = new Bot(token, CLIENT);
-  bot.use(forgiveBlocked);
-  bot.use(async (ctx, next) => {
-    if (ctx.from?.id !== adminTgId) return;
-    await next();
-  });
-
-  const log = (action: string, details: object) => db.insert(auditLog).values({ actorTgId: adminTgId, action, details });
-
-  bot.callbackQuery(/^dating:(approve|reject):(.+)$/, async (ctx) => {
-    const [, action, userId] = ctx.match;
-    await db.update(datingProfiles).set({ approved: action === 'approve', enabled: action === 'approve' }).where(eq(datingProfiles.userId, userId!));
-    await log(`dating.${action}`, { userId });
-    await ctx.editMessageReplyMarkup();
-    await ctx.answerCallbackQuery(action === 'approve' ? 'Одобрено' : 'Отклонено');
-  });
-
-  bot.callbackQuery(/^report:(close|act):(.+)$/, async (ctx) => {
-    const [, action, reportId] = ctx.match;
-    await db.update(reports).set({ status: action === 'act' ? 'acted' : 'closed' }).where(eq(reports.id, reportId!));
-    await log(`report.${action}`, { reportId });
-    await ctx.editMessageReplyMarkup();
-    await ctx.answerCallbackQuery('Готово');
-  });
-
-  return {
-    bot,
-    async askDating(userId: string, summary: string) {
-      await bot.api.sendMessage(adminTgId, `Новая анкета\n${summary}`, {
-        reply_markup: new InlineKeyboard().text('Одобрить', `dating:approve:${userId}`).text('Отклонить', `dating:reject:${userId}`),
-      });
-    },
-    async askReport(reportId: string, summary: string) {
-      await bot.api.sendMessage(adminTgId, `Жалоба\n${summary}`, {
-        reply_markup: new InlineKeyboard().text('Принять меры', `report:act:${reportId}`).text('Закрыть', `report:close:${reportId}`),
-      });
-    },
-  };
-}
-
 export type MainBot = ReturnType<typeof createMainBot>;
-export type AdminBot = ReturnType<typeof createAdminBot>;

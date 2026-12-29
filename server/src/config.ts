@@ -16,9 +16,7 @@ const schema = z.object({
   ACCESS: z.string().default(''),
   // Номер автора в Telegram: только ему бот отвечает на /stats
   ADMIN_TG_ID: z.coerce.number().int().optional(),
-  // Второй бот нужен только для модерации знакомств и жалоб
-  ADMIN_BOT_TOKEN: z.string().min(1).optional(),
-  PEOPLE: z.enum(['on', 'off']).default('off'), // показы и знакомства
+  PEOPLE: z.enum(['on', 'off']).default('off'), // знакомства
   READER: z.enum(['off', 'admin', 'all']).default('off'), // читалка: никому, только ADMIN_TG_ID, всем
   WEBHOOK_SECRET: z.string().min(16),
   TMDB_TOKEN: z.string().min(1),

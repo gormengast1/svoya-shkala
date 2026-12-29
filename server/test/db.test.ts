@@ -10,13 +10,13 @@ import { issueSession } from '../src/auth/session.ts';
 import type { BotVoice } from '../src/bot/bots.ts';
 import type { Config } from '../src/config.ts';
 import { createDb } from '../src/db/client.ts';
-import { entries, importRows, imports, jobQueue, pairs, progressEvents, quizzes, storyPictures, usedDays, userDays, users, userWorks, works, workTexts } from '../src/db/schema.ts';
+import { blocks, entries, importRows, imports, jobQueue, pairs, progressEvents, quizzes, storyPictures, usedDays, userDays, users, userWorks, works, workTexts } from '../src/db/schema.ts';
 import { registerHandlers } from '../src/jobs/handlers.ts';
 import { createFaults, faultsText } from '../src/services/faults.ts';
 import { openEveryone } from '../src/services/openProfile.ts';
 import { remind } from '../src/services/reminders.ts';
 import { dropOldStories } from '../src/api/story.ts';
-import { decideReport } from '../src/services/moderation.ts';
+import { decideEntry, decideReport, stamp } from '../src/services/moderation.ts';
 import { getReturns, getStats, returnsText } from '../src/services/stats.ts';
 import jpeg from 'jpeg-js';
 import { createBooks } from '../src/services/books.ts';
@@ -49,7 +49,7 @@ test('база: карточка, «наравне», правка оценки,
   } as unknown as TmdbClient;
   const said: string[] = [];
   registerHandlers({
-    db, jobs, tmdb, admin: {} as never, bot: { notify: async (_: number, s: string) => void said.push(s) } as never,
+    db, jobs, tmdb, bot: { notify: async (_: number, s: string) => void said.push(s) } as never,
     passGapSec: 0,
   });
   const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/app/', NODE_ENV: 'production' } as Config, db, jobs, tmdb, books: {} as never, ai: {} as never });
@@ -103,7 +103,7 @@ test('база: карточка, «наравне», правка оценки,
   assert.equal((await send('PUT', '/me/favorites', { ids: [crypto.randomUUID()] })).statusCode, 404);
   let profile = await get('/me/profile');
   assert.deepEqual(profile.favorites.map((f: { title: string }) => f.title), ['Солярис', 'Сталкер']);
-  assert.deepEqual(profile.counts, { films: 3, books: 0, diary: 5, liked: 0, reviews: 0, want: 0 });
+  assert.deepEqual(profile.counts, { films: 3, books: 0, diary: 5, liked: 0, reviews: 0, want: 0, series: 0 });
   type Row = { title: string; rating: number };
   const grid = async (query: string) => (await get(`/me/films?${query}`)).items.map((f: Row) => [f.title, f.rating]);
   assert.deepEqual(await grid('sort=rating'), [['Сталкер', 5], ['Солярис', 4.5], ['Alien', 3]]);
@@ -112,7 +112,7 @@ test('база: карточка, «наравне», правка оценки,
   assert.deepEqual([page.items.length, page.total, page.next], [2, 3, 2]);
   await send('POST', '/entries', { workId: alien!.id, watchedOn: null, rating: null, liked: true, review: { body: 'Страшно', spoiler: true } });
   profile = await get('/me/profile');
-  assert.deepEqual(profile.counts, { films: 3, books: 0, diary: 5, liked: 1, reviews: 1, want: 0 });
+  assert.deepEqual(profile.counts, { films: 3, books: 0, diary: 5, liked: 1, reviews: 1, want: 0, series: 0 });
   assert.deepEqual((await get('/me/reviews')).items.map((r: { title: string; body: string; spoiler: boolean }) => [r.title, r.body, r.spoiler]), [['Alien', 'Страшно', true]]);
   const alienCard = await get(`/works/${alien!.id}`);
   assert.equal(alienCard.my.history.at(-1).review, 'Страшно'); // без даты в конце
@@ -229,7 +229,7 @@ test('списки из Letterboxd: порядок и описания на ме
   } as unknown as TmdbClient;
   const jobs = createJobs(db);
   const said: string[] = [];
-  registerHandlers({ db, jobs, tmdb, bot: { notify: async (_: number, text: string) => void said.push(text) } as never, admin: null });
+  registerHandlers({ db, jobs, tmdb, bot: { notify: async (_: number, text: string) => void said.push(text) } as never });
   const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs, tmdb, books: {} as never, ai: {} as never });
   t.after(() => app.close());
   const [me, other] = await db.insert(users).values([{ tgId: 7101, name: 'Л', handle: 'lists_a', openedAt: new Date() }, { tgId: 7102, name: 'М' }]).returning();
@@ -440,8 +440,8 @@ test('вход открыт всем: чужие записи не видны и
   assert.deepEqual((await a.call('GET', '/me/trash')).json().items, []);
 
   // без входа ничего, неоткрытых разделов нет
-  for (const path of ['/me', '/me/diary', '/me/profile', '/search?q=x', `/works/${film!.id}`]) assert.equal((await app.inject({ url: `/v1${path}` })).statusCode, 401, path);
-  assert.equal((await b.call('GET', '/events')).statusCode, 404);
+  for (const path of ['/me', '/me/series', '/splices', '/events', '/clubs', '/me/organizer', '/me/diary', '/me/profile', '/search?q=x', `/works/${film!.id}`]) assert.equal((await app.inject({ url: `/v1${path}` })).statusCode, 401, path);
+  assert.equal((await b.call('GET', '/dating')).statusCode, 404);
   assert.equal((await b.call('PUT', '/dating/profile', {})).statusCode, 404);
 
   const after = await getStats(db);
@@ -604,7 +604,7 @@ test('итоги года: подробности догружаются, кар
       };
     },
   } as unknown as TmdbClient;
-  registerHandlers({ db, jobs, tmdb, admin: null, bot: {} as never });
+  registerHandlers({ db, jobs, tmdb, bot: {} as never });
   const sent: number[] = [];
   let on = true;
   const app = await buildApp({
@@ -1308,4 +1308,181 @@ test('карта стран: только свои фильмы, страна б
   assert.deepEqual((await get(b!, '/me/countries')).json(), { items: [{ code: 'JP', n: 1 }], unknown: 0 });
   assert.deepEqual((await get(a!, '/me/films?country=FR')).json().items.map((w: { id: string }) => w.id), [two!.id]);
   assert.equal((await get(a!, '/me/films?country=fra')).statusCode, 400);
+});
+
+test('склейка: ход, чужой не видит, человек до трёх раз, подсказка, конец', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const base = Math.floor(Math.random() * 1e8) * 10;
+  // нечётные и чётные связаны одним режиссёром, у последнего общих нет
+  const tmdb = {
+    movie: async (id: number, lang: string) => ({ title: `${lang.slice(0, 2)}${id - base}`, release_date: '2001-01-01', poster_path: null, credits: { cast: [], crew: id - base === 9 ? [{ id: base + 2, name: 'Один', job: 'Director' }] : [{ id: base + 1, name: 'Режиссёр', job: 'Director' }] } }),
+    person: async () => ({ name: 'Режиссёр', movie_credits: { crew: [1, 5, 9].map((n) => ({ id: base + n, title: `ф${n}`, job: 'Director' })) } }),
+  } as unknown as TmdbClient;
+  const said: string[] = [];
+  const bot = { link: async (p: string) => `https://t.me/x?start=${p}`, people: async (_: number, __: string, kind: string) => void said.push(kind) } as never;
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb, books: {} as never, ai: {} as never, bot });
+  t.after(() => app.close());
+  const people = await db.insert(users).values([1, 2, 3].map((n) => ({ tgId: Date.now() + 50 + n, name: `Человек ${n}` }))).returning();
+  const call = async (who: number, method: 'GET' | 'POST', path: string, payload?: object) => {
+    const r = await app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(people[who]!.id, SECRET)}` }, ...(payload ? { payload } : {}) });
+    return { code: r.statusCode, body: r.json() };
+  };
+  const g = (await call(0, 'POST', '/splices', { film: base })).body;
+  assert.deepEqual([g.state, g.link], ['waiting', `https://t.me/x?start=splice_${g.code}`]);
+  assert.equal((await call(1, 'GET', `/splices/${g.code}`)).body.state, 'invited');
+  assert.equal((await call(1, 'POST', `/splices/${g.code}/moves`, { film: base + 1 })).code, 409); // ещё не согласился
+  assert.deepEqual([(await call(1, 'POST', `/splices/${g.code}/join`)).body.myTurn, said], [true, ['spliceJoined']]);
+  assert.equal((await call(2, 'GET', `/splices/${g.code}`)).code, 403);
+  assert.equal((await call(2, 'POST', `/splices/${g.code}/end`)).code, 403);
+  assert.deepEqual((await call(2, 'GET', '/splices')).body.items, []);
+  assert.equal((await call(0, 'POST', `/splices/${g.code}/moves`, { film: base + 1 })).body.error, 'not-turn');
+  assert.equal((await call(1, 'POST', `/splices/${g.code}/moves`, { film: base + 9 })).body.error, 'none');
+  assert.equal((await call(1, 'POST', `/splices/${g.code}/moves`, { film: base })).body.error, 'again');
+
+  assert.equal((await call(1, 'POST', `/splices/${g.code}/hint`)).body.error, 'no-hint'); // дневник пустой, подсказка цела
+  const [w] = await db.insert(works).values({ kind: 'film', originalTitle: 'x', tmdbId: base + 5 }).returning();
+  await db.insert(entries).values({ userId: people[1]!.id, workId: w!.id });
+  assert.deepEqual((await call(1, 'POST', `/splices/${g.code}/hint`)).body.hinted.map((f: { title: string }) => f.title), ['ru5']);
+  assert.equal((await call(0, 'GET', `/splices/${g.code}`)).body.hinted, null);
+
+  let v = (await call(1, 'POST', `/splices/${g.code}/moves`, { film: base + 5 })).body;
+  assert.deepEqual([v.myTurn, v.moves[1].via, v.moves[1].seen], [false, { name: 'Режиссёр', job: 'director', times: 1 }, true]);
+  await call(0, 'POST', `/splices/${g.code}/moves`, { film: base + 2 });
+  await call(1, 'POST', `/splices/${g.code}/moves`, { film: base + 3 });
+  assert.equal((await call(0, 'POST', `/splices/${g.code}/moves`, { film: base + 4 })).body.error, 'used');
+  assert.equal((await call(1, 'GET', '/splices')).body.items[0].turn, false);
+  await call(0, 'POST', `/splices/${g.code}/end`);
+  v = (await call(1, 'GET', `/splices/${g.code}`)).body;
+  assert.deepEqual([v.state, v.closed, v.moves.length], ['done', 'end', 4]);
+
+  // три дня тишины закрывают партию сами; позвать сразу можно только взаимного подписчика
+  const h = (await call(0, 'POST', '/splices', { film: base })).body.code;
+  await call(1, 'POST', `/splices/${h}/join`);
+  await db.execute(sql`update splices set moved_at = now() - interval '4 days' where code = ${h}`);
+  assert.equal((await call(1, 'GET', `/splices/${h}`)).body.closed, 'quiet');
+  assert.equal((await call(0, 'POST', '/splices', { film: base, handle: 'nobody1' })).code, 404);
+});
+
+test('показы и клубы: создают организаторы, кто идёт видно после своего «Иду», голос один', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const asked: { kind: string; id: string; at: Date }[] = [];
+  const said: string[] = [];
+  const bot = { ask: async (kind: string, id: string, at: Date) => void asked.push({ kind, id, at }), people: async (_: number, __: string, kind: string) => void said.push(kind) } as never;
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production', ADMIN_TG_ID: 1 } as Config, db, jobs: createJobs(db), tmdb: {} as never, books: {} as never, ai: {} as never, bot });
+  t.after(() => app.close());
+  const n = Date.now() + 100;
+  const p = await db.insert(users).values([1, 2, 3].map((i) => ({ tgId: n + i, name: `Имя${i}`, handle: `ev${(n + i).toString(36)}`, openedAt: i === 3 ? null : new Date() }))).returning();
+  const call = async (who: number, method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, payload?: object) => {
+    const r = await app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(p[who]!.id, SECRET)}` }, ...(payload ? { payload } : {}) });
+    return { code: r.statusCode, body: r.json() };
+  };
+  const films = await db.insert(works).values([1, 2, 3].map((i) => ({ kind: 'film' as const, originalTitle: `К${i}` }))).returning();
+  const show = { title: 'Показ', place: 'Ильхом', startsAt: new Date(Date.now() + 86_400_000).toISOString(), url: 'https://t.me/x', workId: films[0]!.id };
+  assert.equal((await call(0, 'POST', '/events', show)).code, 403);
+  assert.equal((await call(0, 'POST', '/clubs', { name: 'Клуб' })).code, 403);
+  assert.equal((await call(0, 'POST', '/me/organizer', { about: 'Провожу показы в Ильхоме' })).body.asked, 'pending');
+  assert.equal((await call(0, 'POST', '/me/organizer', { about: 'Провожу показы в Ильхоме' })).code, 409);
+  assert.equal((await decideEntry(db, 'org', p[0]!.id, 'старая', true, 1)).tell, null);
+  assert.equal((await decideEntry(db, 'org', p[0]!.id, stamp(asked[0]!.at), true, 1)).said, 'Пустили');
+
+  const club = (await call(0, 'POST', '/clubs', { name: 'Клуб', chatUrl: 'https://t.me/club' })).body.id;
+  assert.equal((await call(0, 'POST', '/clubs', { name: 'Клуб', chatUrl: 'https://evil.com' })).code, 400);
+  assert.equal((await call(0, 'POST', '/events', { ...show, url: 'javascript:alert(1)' })).code, 400);
+  const ev = (await call(0, 'POST', '/events', { ...show, clubId: club })).body;
+  assert.deepEqual([ev.mine, ev.club, ev.film], [true, 'Клуб', 'К1']);
+  assert.equal((await call(1, 'PUT', `/events/${ev.id}`, show)).code, 403);
+  assert.equal((await call(1, 'DELETE', `/events/${ev.id}`)).code, 403);
+
+  await call(0, 'PUT', `/events/${ev.id}/rsvp`, { status: 'going' });
+  await call(2, 'PUT', `/events/${ev.id}/rsvp`, { status: 'going' });
+  assert.deepEqual([(await call(1, 'GET', `/events/${ev.id}`)).body.people, (await call(1, 'GET', `/events/${ev.id}`)).body.going], [[], 2]);
+  await call(1, 'PUT', `/events/${ev.id}/rsvp`, { status: 'want' });
+  assert.deepEqual((await call(1, 'GET', `/events/${ev.id}`)).body.people, []);
+  await call(1, 'PUT', `/events/${ev.id}/rsvp`, { status: 'going' });
+  assert.deepEqual((await call(1, 'GET', `/events/${ev.id}`)).body.people.map((x: { name: string }) => x.name), ['Имя1']); // у третьего профиль закрыт
+  assert.equal((await call(1, 'PUT', `/events/${ev.id}/rsvp`, { status: 'attended' })).code, 409);
+
+  assert.equal((await call(1, 'POST', `/clubs/${club}/polls`, { works: films.map((f) => f.id), days: 3 })).code, 403);
+  await call(1, 'PUT', `/clubs/${club}/member`);
+  await call(0, 'POST', `/clubs/${club}/polls`, { works: films.map((f) => f.id), days: 3 });
+  const poll = (await call(1, 'GET', `/clubs/${club}`)).body.poll;
+  assert.deepEqual(poll.options.map((o: { n: number | null }) => o.n), [null, null, null]);
+  assert.equal((await call(2, 'PUT', `/polls/${poll.id}/vote`, { workId: films[1]!.id })).code, 403);
+  await call(1, 'PUT', `/polls/${poll.id}/vote`, { workId: films[1]!.id });
+  assert.deepEqual((await call(1, 'PUT', `/polls/${poll.id}/vote`, { workId: films[2]!.id })).body.options.map((o: { n: number }) => o.n), [0, 0, 1]);
+
+  await call(0, 'PUT', `/events/${ev.id}`, { ...show, clubId: club, place: 'Другое место' });
+  await call(0, 'DELETE', `/events/${ev.id}`);
+  assert.deepEqual(said, ['poll', 'eventMoved', 'eventMoved', 'eventCancelled', 'eventCancelled']);
+  assert.equal((await call(1, 'GET', '/events')).body.items.some((e: { id: string }) => e.id === ev.id), false);
+  await db.insert(blocks).values({ blockerId: p[0]!.id, blockedId: p[1]!.id });
+  assert.equal((await call(1, 'GET', `/clubs/${club}`)).code, 404);
+});
+
+test('знакомства: 18+, проверка автором, без имени до взаимности, открытое закрывается', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const asked = new Map<string, Date>();
+  const reported: string[] = [];
+  const bot = { ask: async (_: string, id: string, at: Date) => void asked.set(id, at), people: async () => {}, telegram: async () => 'real_name', report: async (id: string) => void reported.push(id) } as never;
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production', PEOPLE: 'on', ADMIN_TG_ID: 1 } as Config, db, jobs: createJobs(db), tmdb: {} as never, books: {} as never, ai: {} as never, bot });
+  t.after(() => app.close());
+  const n = Date.now() + 200;
+  const p = await db.insert(users).values([1, 2, 3].map((i) => ({ tgId: n + i, name: `Секрет${i} Фамилия`, photoUrl: `https://t.me/i/${i}.jpg` }))).returning();
+  const call = async (who: number, method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, payload?: object) => {
+    const r = await app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(p[who]!.id, SECRET)}` }, ...(payload ? { payload } : {}) });
+    return { code: r.statusCode, body: r.json(), text: r.body };
+  };
+  const form = { lookingFor: ['talk'], phrase: 'Люблю Тарковского', birthYear: 1995, district: 'Юнусабад', hideDistrict: true };
+  assert.equal((await call(0, 'PUT', '/dating/profile', form)).body.error, 'few-ratings');
+  const films = await db.insert(works).values(Array.from({ length: 30 }, (_, i) => ({ kind: 'film' as const, originalTitle: `Ф${i}` }))).returning();
+  await db.insert(entries).values(p.flatMap((u) => films.map((f, i) => ({ userId: u.id, workId: f.id, rating2: 1 + (i % 10) }))));
+  assert.equal((await call(0, 'PUT', '/dating/profile', { ...form, birthYear: new Date().getFullYear() - 18 })).body.error, 'age');
+  for (const i of [0, 1, 2]) assert.equal((await call(i, 'PUT', '/dating/profile', form)).code, 200);
+  assert.equal((await call(0, 'GET', '/dating')).body.status, 'pending');
+  assert.equal((await call(0, 'GET', '/dating/cards')).code, 403);
+  for (const i of [0, 1]) await decideEntry(db, 'date', p[i]!.id, stamp(asked.get(p[i]!.id)!), true, 1);
+
+  // непроверенного третьего нет; ни имени, ни фото, ни скрытого района, ни номера человека
+  const cards = await call(0, 'GET', '/dating/cards');
+  assert.equal(cards.body.items.length, 1);
+  for (const secret of ['Секрет', 'Фамилия', 'i/2.jpg', 'Юнусабад', p[1]!.id]) assert.equal(cards.text.includes(secret), false, secret);
+  assert.deepEqual([cards.body.items[0].common, cards.body.items[0].loved.length], [30, 6]);
+  const two = cards.body.items[0].id;
+  const one = (await call(1, 'GET', '/dating/cards')).body.items[0].id;
+
+  // первый интерес остаётся тайной
+  assert.equal((await call(0, 'PUT', `/dating/cards/${two}`, { interested: true })).body.mutual, false);
+  assert.equal((await call(0, 'PUT', `/dating/matches/${two}/share`, { photo: true })).body.error, 'not-mutual');
+  assert.deepEqual((await call(1, 'GET', '/dating/matches')).body.items, []);
+  await call(1, 'PUT', `/dating/cards/${one}`, { interested: false });
+  await call(1, 'DELETE', `/dating/cards/${one}`);
+  assert.equal((await call(1, 'PUT', `/dating/cards/${one}`, { interested: true })).body.mutual, true);
+  let m = (await call(0, 'GET', '/dating/matches')).body.items[0];
+  assert.deepEqual([m.name, m.photo, m.telegram, m.handle], ['Секрет2', null, null, null]);
+  await call(1, 'PUT', `/dating/matches/${one}/share`, { photo: true, telegram: true });
+  m = (await call(0, 'GET', '/dating/matches')).body.items[0];
+  assert.deepEqual([m.photo, m.telegram, m.gavePhoto], ['https://t.me/i/2.jpg', 'real_name', false]);
+  await call(1, 'PUT', `/dating/matches/${one}/share`, { telegram: false });
+  assert.equal((await call(0, 'GET', '/dating/matches')).body.items[0].telegram, null);
+
+  // правка текста снова идёт на проверку, и старая кнопка её не пускает
+  const old = stamp(asked.get(p[1]!.id)!);
+  await call(1, 'PUT', '/dating/profile', { ...form, phrase: 'Другой текст' });
+  assert.equal((await decideEntry(db, 'date', p[1]!.id, old, true, 1)).tell, null);
+  assert.deepEqual((await call(0, 'GET', '/dating/matches')).body.items, []);
+  await decideEntry(db, 'date', p[1]!.id, stamp(asked.get(p[1]!.id)!), true, 1);
+
+  // жалоба: оба исчезают друг для друга, автор убирает анкету
+  assert.equal((await call(0, 'POST', `/dating/cards/${two}/report`, { reason: 'rude' })).code, 200);
+  assert.deepEqual([(await call(0, 'GET', '/dating/matches')).body.items, (await call(1, 'GET', '/dating/matches')).body.items, (await call(1, 'GET', '/dating/cards')).body.items], [[], [], []]);
+  await decideReport(db, reported[0]!, 'remove', 1);
+  assert.equal((await call(1, 'GET', '/dating')).body.status, 'rejected');
+  await call(0, 'DELETE', '/dating/profile');
+  assert.equal((await call(0, 'GET', '/dating')).body.status, 'none');
 });

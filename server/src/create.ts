@@ -1,6 +1,6 @@
 import { webhookCallback, type Bot } from 'grammy';
 import { buildApp } from './app.ts';
-import { createAdminBot, createMainBot } from './bot/bots.ts';
+import { createMainBot } from './bot/bots.ts';
 import type { Config } from './config.ts';
 import { createDb } from './db/client.ts';
 import { aiCalls } from './db/schema.ts';
@@ -25,8 +25,7 @@ export async function createKinokubrik(config: Config) {
     if (config.ADMIN_TG_ID) await bot.bot.api.sendMessage(config.ADMIN_TG_ID, text);
   });
   const jobs = createJobs(db, fault);
-  const admin = config.ADMIN_BOT_TOKEN && config.ADMIN_TG_ID ? createAdminBot(config.ADMIN_BOT_TOKEN, config.ADMIN_TG_ID, db) : null;
-  registerHandlers({ db, jobs, tmdb, bot, admin });
+  registerHandlers({ db, jobs, tmdb, bot });
 
   const app = await buildApp({ config, db, ai, tmdb, books: createBooks(config.GOOGLE_BOOKS_KEY), wiki: createWiki(), jobs, fault, sendPicture: bot.sendPicture, bot: bot.voice });
   const hook = (path: string, b: Bot) => {
@@ -39,6 +38,5 @@ export async function createKinokubrik(config: Config) {
     });
   };
   hook('/tg/webhook', bot.bot);
-  if (admin) hook('/tg/admin-webhook', admin.bot);
   return { app, jobs, pool };
 }

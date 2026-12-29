@@ -4,8 +4,8 @@ import type { Db } from '../db/client.ts';
 import type { JobName, Jobs } from './queue.ts';
 import type { TmdbClient } from '../services/tmdb.ts';
 import { refreshOne, saveDetails, undetailedOf } from '../services/details.ts';
-import type { MainBot, AdminBot } from '../bot/bots.ts';
-import { datingProfiles, entries, events, importRows, imports, reports, reviews, users, userWorks, works } from '../db/schema.ts';
+import { plainName, type MainBot } from '../bot/bots.ts';
+import { entries, eventRsvps, events, importRows, imports, reviews, users, userWorks, works } from '../db/schema.ts';
 import { BOT_TEXTS as T } from '../bot/texts.ts';
 import { bestMatch } from '../import/matching.ts';
 import type { ImportedFilm } from '../import/letterboxd.ts';
@@ -24,7 +24,6 @@ interface Ctx {
   jobs: Jobs;
   tmdb: TmdbClient;
   bot: MainBot;
-  admin: AdminBot | null; // без админ-бота анкеты и жалобы ждут в базе
   passGapSec?: number;
 }
 
@@ -45,8 +44,7 @@ async function inParallel<T>(items: readonly T[], n: number, fn: (x: T) => Promi
 // Фильмы уже перенесены: из-за недошедшего сообщения переносить заново не нужно.
 const quiet = (e: unknown) => console.warn('Сообщение о переносе не ушло:', cleanMessage(e));
 
-export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }: Ctx) {
-  const tgIdOf = async (userId: string) => (await db.query.users.findFirst({ where: eq(users.id, userId) }))?.tgId;
+export function registerHandlers({ db, jobs, tmdb, bot, passGapSec = 30 }: Ctx) {
 
   // ── Импорт: сопоставление с TMDB и запись в дневник ──
   async function applyFilmRow(userId: string, workId: string, film: ImportedFilm) {
@@ -206,25 +204,29 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
     const t = ev.startsAt.getTime();
     for (const before of [24 * 3600_000, 2 * 3600_000]) {
       if (t - before > Date.now()) {
-        await jobs.send('events.remind', { eventId, userId }, { startAfter: new Date(t - before), singletonKey: `${eventId}:${userId}:${before}` });
+        await jobs.send('events.remind', { eventId, userId, at: t }, { startAfter: new Date(t - before), singletonKey: `${eventId}:${userId}:${t}:${before}` });
       }
     }
-    await jobs.send('events.after', { eventId, userId }, { startAfter: new Date(t + 3 * 3600_000), singletonKey: `${eventId}:${userId}:after` });
+    await jobs.send('events.after', { eventId, userId, at: t }, { startAfter: new Date(t + 3 * 3600_000), singletonKey: `${eventId}:${userId}:${t}:after` });
   });
 
-  jobs.work('events.remind', async ({ eventId, userId }) => {
+  // Напоминание могло задержаться, а планы поменяться: проверяем перед отправкой
+  const goingTo = async (eventId: unknown, userId: unknown) => {
     const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
-    const tg = await tgIdOf(str(userId));
-    if (ev && tg && ev.status === 'published') {
-      const time = ev.startsAt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
-      await bot.notify(tg, `${ev.title} · ${ev.place} · ${time}`, `event-${ev.id}`);
-    }
+    const u = await db.query.users.findFirst({ where: and(eq(users.id, str(userId)), isNull(users.deletedAt)) });
+    const going = await db.$count(eventRsvps, and(eq(eventRsvps.eventId, str(eventId)), eq(eventRsvps.userId, str(userId)), eq(eventRsvps.status, 'going')));
+    return ev && u && going && ev.status === 'published' && u.notificationGroups?.events !== false ? { ev, u, lang: langOf(u.lang) } : null;
+  };
+  jobs.work('events.remind', async ({ eventId, userId, at }) => {
+    const x = await goingTo(eventId, userId);
+    if (!x || x.ev.startsAt.getTime() < Date.now() || (at && Number(at) !== x.ev.startsAt.getTime())) return; // перенесли: на новое время своё напоминание
+    const time = x.ev.startsAt.toLocaleString(x.lang === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
+    await bot.notify(x.u.tgId, T.eventSoon[x.lang](`${plainName(x.ev.title)}, ${plainName(x.ev.place)}`, time), `event_${x.ev.id}`, x.lang);
   });
 
-  jobs.work('events.after', async ({ eventId, userId }) => {
-    const ev = await db.query.events.findFirst({ where: eq(events.id, str(eventId)) });
-    const tg = await tgIdOf(str(userId));
-    if (ev && tg) await bot.notify(tg, `Был на «${ev.title}»? Оцени — запись встанет в дневник с пометкой «в зале»`, `event-${ev.id}-after`);
+  jobs.work('events.after', async ({ eventId, userId, at }) => {
+    const x = await goingTo(eventId, userId);
+    if (x && (!at || Number(at) === x.ev.startsAt.getTime())) await bot.notify(x.u.tgId, T.eventAfter[x.lang](plainName(x.ev.title)), `event_${x.ev.id}`, x.lang);
   });
 
   // ── Сериалы: 60 дней без отметок — тихо на паузу ──
@@ -243,26 +245,6 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
 
   // Новые серии у тех сериалов, которые сейчас смотрят или ждут
   jobs.work('series.refresh', async (_, { until }) => crawl('series.refresh', {}, await staleSeries(db), until, (w) => refreshSeries(db, tmdb, w.id, w.tmdbId)));
-
-  // ── Модерация ──
-  jobs.work('moderation.dating-profile', async ({ userId }) => {
-    const p = await db.query.datingProfiles.findFirst({ where: eq(datingProfiles.userId, str(userId)) });
-    const u = await db.query.users.findFirst({ where: eq(users.id, str(userId)) });
-    if (admin && p && u) await admin.askDating(u.id, `${u.name}, ${p.birthYear ?? '?'}\n«${p.phrase ?? ''}»\nИщет: ${(p.lookingFor ?? []).join(', ')}`);
-  });
-
-  jobs.work('moderation.report', async ({ reportId }) => {
-    const r = await db.query.reports.findFirst({ where: eq(reports.id, str(reportId)) });
-    if (admin && r) await admin.askReport(r.id, `${r.targetType} ${r.targetId}\n${r.reason}`);
-  });
-
-  jobs.work('dating.mutual', async ({ a, b }) => {
-    for (const [me, other] of [[a, b], [b, a]] as const) {
-      const tg = await tgIdOf(str(me));
-      const o = await db.query.users.findFirst({ where: eq(users.id, str(other)) });
-      if (tg && o) await bot.notify(tg, `Взаимно: ${o.name}. Посмотрите, на какой показ вы оба хотите`, `match-${other}`);
-    }
-  });
 
   // ── Аккаунт ──
   jobs.work('account.purge', async ({ userId }) => {

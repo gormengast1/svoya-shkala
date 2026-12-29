@@ -67,6 +67,8 @@ export type Pair =
 // Фильм из TMDB и видел ли его ты
 export type Seen = TmdbFilm & { seen: boolean; rating: number | null };
 export type Facts = Omit<FilmFacts, 'similar' | 'collection'> & { similar: Seen[]; collection: { id: number; name: string; films: Seen[] } | null };
+export interface AdaptedBook { id: string | null; refs: BookRefs | null; title: string; author: string; year: number | null; poster: string | null; status: Shelf | null; rating: number | null }
+export interface Adapted { books: AdaptedBook[]; films: Seen[] }
 export type Star = Omit<PersonFacts, 'jobs'> & { jobs: { job: Job | 'cast'; films: (Seen & { role: string | null })[] }[] };
 
 // ── Люди ──
@@ -351,6 +353,7 @@ export interface Api {
   pair(code: string): Promise<Pair>;
   joinPair(code: string): Promise<Pair>;
   popular(): Promise<{ items: TmdbLite[] }>;
+  adapted(id: string): Promise<Adapted>;
   facts(id: string): Promise<{ facts: Facts | null }>;
   person(id: number): Promise<Star>;
   setReview(entryId: string, r: { body: string; spoiler: boolean }): Promise<void>;

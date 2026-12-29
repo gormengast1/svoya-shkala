@@ -22,6 +22,7 @@ import { profileRoutes } from './api/profile.ts';
 import { recapRoutes } from './api/recap.ts';
 import { storyRoutes } from './api/story.ts';
 import { bookRoutes } from './api/books.ts';
+import type { Wiki } from './services/wikidata.ts';
 import type { BotVoice } from './bot/bots.ts';
 import { peopleRoutes } from './api/people.ts';
 import { quizRoutes } from './api/quiz.ts';
@@ -39,6 +40,7 @@ export interface Deps {
   ai: Ai;
   tmdb: TmdbClient;
   books: BooksClient;
+  wiki?: Wiki; // без неё связи книг и фильмов просто нет
   jobs: Jobs;
   sendPicture?: (tgId: number, jpeg: Buffer, lang: Lang, kind: 'year' | 'review' | 'quiz') => Promise<boolean>; // false — бот у человека выключен
   bot?: BotVoice;

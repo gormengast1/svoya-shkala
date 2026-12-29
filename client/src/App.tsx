@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, type Me } from './api/index.ts';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { api, ApiError, type Me } from './api/index.ts';
+import { isPassing } from './api/outbox.ts';
 import { FallbackBottom, FallbackTop, useChrome } from './chrome.tsx';
 import { MeCtx, NavCtx, routeFromStart, useNav, type Nav, type Route, type Tab } from './nav.tsx';
 import { setScreen } from './report.ts';
-import { boot, inTelegram, startParam } from './tg.ts';
+import { keep, forgetKept, openKept } from './kept.ts';
+import { bump, restore, useLinked } from './store.ts';
+import { boot, inTelegram, startParam, tg } from './tg.ts';
 import { applyTheme } from './theme.ts';
 import { Icon } from './ui/Icon.tsx';
 import { ToastHost } from './ui/Toast.tsx';
@@ -43,7 +46,7 @@ import { Notices } from './people/Notices.tsx';
 import { OpenProfile } from './people/OpenProfile.tsx';
 import { Time } from './screens/Time.tsx';
 import { Settings } from './screens/Settings.tsx';
-import { keepLang, tr } from './i18n.ts';
+import { keepLang, lang, tr } from './i18n.ts';
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'home', label: tr('Кино'), icon: 'film' },
@@ -59,19 +62,48 @@ export function App() {
   const [stack, setStack] = useState<Route[]>([]);
   const [sheet, setSheet] = useState<{ id: string; kind: 'log' | 'page' } | null>(null);
 
-  const start = useCallback(() => {
+  const led = useRef(false);
+
+  const start = useCallback(async () => {
     setErr(null);
-    api.login().then(
+    // Показываем экран, а ссылку, по которой пришли, открываем один раз
+    const enter = (me: Me, sp: string | null) => {
+      if (me.opened) opened.tell();
+      setMe(me);
+      if (led.current) return;
+      led.current = true;
+      const r = routeFromStart(sp);
+      if (r.tab) setTabState(r.tab);
+      if (r.route) setStack([r.route]);
+    };
+    const uid = String(tg?.initDataUnsafe.user?.id ?? 0);
+    const entering = api.login();
+    let fresh = false;
+    // вход и память телефона идут разом: кто раньше, тот и открывает приложение
+    const old = api.demo ? Promise.resolve(false) : openKept(uid, lang).then((kept) => {
+      restore(kept);
+      if (fresh) return true;
+      const me = kept.get('me') as Me | undefined;
+      if (me) enter(me, startParam());
+      return !!me;
+    });
+    entering.then(
       ({ me, startParam: sp }) => {
+        fresh = true;
         // язык сменили на другом телефоне: открываемся заново уже на нём
         if (keepLang(me.lang)) return location.reload();
-        if (me.opened) opened.tell();
-        setMe(me);
-        const r = routeFromStart(sp ?? startParam());
-        if (r.tab) setTabState(r.tab);
-        if (r.route) setStack([r.route]);
+        enter(me, sp ?? startParam());
+        void old.then(() => keep('me', me));
       },
-      setErr,
+      async (e: unknown) => {
+        // нет связи, но есть что показать: остаёмся, полоса сверху об этом скажет
+        const shown = await old;
+        if (isPassing(e) && !(e instanceof ApiError && e.status === 401) && shown) return;
+        // сервер отказал по существу: сохранённое этому человеку больше не показываем
+        if (e instanceof ApiError && e.status === 403) await forgetKept(uid);
+        setMe(null);
+        setErr(e);
+      },
     );
   }, []);
 
@@ -79,7 +111,7 @@ export function App() {
     applyTheme();
     boot(applyTheme);
     if (!inTelegram) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-    start();
+    void start();
   }, [start]);
 
   const nav: Nav = useMemo(
@@ -106,7 +138,7 @@ export function App() {
       <div className="app">
         <main className="screen">
           <h1>{tr('Кинокубрик')}</h1>
-          <ErrorBox error={err} retry={start} />
+          <ErrorBox error={err} retry={() => void start()} />
         </main>
       </div>
     );
@@ -118,6 +150,7 @@ export function App() {
     <MeCtx.Provider value={me}>
     <NavCtx.Provider value={nav}>
       <div className={`app${!inTelegram && (top || sheet) ? ' has-fb-back' : ''}`}>
+        <NoLink />
         {/* «Сцена»: экраны, лист и тост. Свои нижние кнопки (вне Telegram) — под ней, лист их не закрывает */}
         <div className="stage">
           <ToastHost low={!!top}>
@@ -152,6 +185,32 @@ export function App() {
       </div>
     </NavCtx.Provider>
     </MeCtx.Provider>
+  );
+}
+
+// Связи нет: говорим, что видно сохранённое, и сами пробуем снова. Полоса не исчезает, пока связь не вернётся
+const RETRY = 15_000;
+function NoLink() {
+  const linked = useLinked();
+  useEffect(() => {
+    if (linked) return;
+    const again = () => void (document.hidden || bump());
+    const t = window.setInterval(again, RETRY);
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener('online', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [linked]);
+  if (linked) return null;
+  return (
+    <div className="nolink" role="status">
+      <Icon name="offline" size={20} />
+      <span className="grow">{tr('Нет связи. Данные могли устареть')}</span>
+      <button className="lk" onClick={bump}>{tr('Обновить')}</button>
+    </div>
   );
 }
 

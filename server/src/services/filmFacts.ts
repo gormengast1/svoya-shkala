@@ -11,9 +11,9 @@ const FRESH = 7 * 86_400_000; // сервисы и премьеры меняют
 const TMDB_LANG: Record<Lang, string> = { ru: 'ru-RU', uz: 'ru-RU', en: 'en-US' };
 
 // Спрашиваем раз в неделю. TMDB не ответил: показываем, что было
-async function kept<T>(db: Db, key: string, ask: () => Promise<T>): Promise<T> {
+export async function kept<T>(db: Db, key: string, ask: () => Promise<T>, fresh = FRESH): Promise<T> {
   const old = await db.query.tmdbKept.findFirst({ where: eq(tmdbKept.key, key) });
-  if (old && Date.now() - old.at.getTime() < FRESH) return old.data as T;
+  if (old && Date.now() - old.at.getTime() < fresh) return old.data as T;
   try {
     const data = await ask();
     await db.insert(tmdbKept).values({ key, data }).onConflictDoUpdate({ target: tmdbKept.key, set: { data, at: new Date() } });

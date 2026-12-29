@@ -12,13 +12,14 @@ import { readingOf, visibleTo } from './books.ts';
 import { shownText, shownTitle, translateOne, type Lang } from '../services/titles.ts';
 import { saveDetails } from '../services/details.ts';
 import { factsOf, marked, mineAmong, personOf } from '../services/filmFacts.ts';
+import { booksOfFilm, filmsOfBook } from '../services/adapted.ts';
 import { peersByStep } from '../domain/peers.ts';
 import { cleanMessage } from '../services/faults.ts';
 import { percentile, percentileLabel, scaleState } from '../domain/scale.ts';
 
 const TMDB_LANG: Record<Lang, string> = { ru: 'ru-RU', uz: 'ru-RU', en: 'en-US' }; // узбекских названий мало, ищем русские
 
-export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
+export async function workRoutes(app: FastifyInstance, { db, tmdb, books, wiki, fault }: Deps) {
   // Поиск: сначала наш каталог, потом TMDB (фильмы, которых у нас ещё нет).
   app.get('/search', async (req) => {
     const userId = requireUser(req);
@@ -191,6 +192,27 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb }: Deps) {
     if (!f) return { facts: null };
     const mine = await mineAmong(db, userId, [...f.similar, ...(f.collection?.films ?? [])].map((x) => x.tmdbId));
     return { facts: { ...f, similar: marked(f.similar, mine), collection: f.collection && { ...f.collection, films: marked(f.collection.films, mine) } } };
+  });
+
+  // Книга фильма и фильмы по книге. Отдельно от карточки: Wikidata бывает медленной, а связь есть не у всех
+  app.get('/works/:id/adapted', async (req) => {
+    const userId = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const work = await db.query.works.findFirst({ where: and(eq(works.id, id), visibleTo(userId)) });
+    if (!work) throw new ApiError(404, 'work', 'Не нашли этот фильм или книгу');
+    const none = { books: [], films: [] };
+    if (!wiki || work.addedBy) return none; // название своей книги наружу не отдаём
+    try {
+      if (work.kind === 'film' && work.tmdbId) return { ...none, books: await booksOfFilm({ db, wiki, books }, userId, work.tmdbId, req.lang) };
+      if (work.kind !== 'book') return none;
+      const films = await filmsOfBook({ db, wiki, tmdb }, work, req.lang);
+      return { ...none, films: marked(films, await mineAmong(db, userId, films.map((f) => f.tmdbId))) };
+    } catch (e) {
+      // карточка полная и без этого: человеку не говорим, автор увидит в /faults
+      req.log.warn(cleanMessage(e));
+      await fault?.({ side: 'source', where: 'adapted', error: e });
+      return none;
+    }
   });
 
   // Страница человека: все его фильмы и сколько из них ты видел

@@ -6,11 +6,11 @@ import { tr } from '../i18n.ts';
 import { Icon } from './Icon.tsx';
 
 // Выбор одного из списка. Не <select>: его окно рисует система, и в тёмном приложении оно белое.
-export function Pick({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
+export function Pick({ label, value, options, onChange, on = false }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; on?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="chip" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${options.find(([v]) => v === value)?.[1]}`} onClick={() => (haptic.select(), setOpen(true))}>
+      <button type="button" className={`chip${on ? ' on' : ''}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${options.find(([v]) => v === value)?.[1]}`} onClick={() => (haptic.select(), setOpen(true))}>
         <span>
           {options.find(([v]) => v === value)?.[1]}
           <span style={{ transform: 'rotate(90deg)' }}><Icon name="chevron" size={16} /></span>

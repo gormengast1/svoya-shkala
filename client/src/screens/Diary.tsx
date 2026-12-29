@@ -3,17 +3,19 @@ import { api, type DiaryItem } from '../api/index.ts';
 import { counted, daysBetween, fullDate, groupBy, longDate, MONTHS_NOM, rating as fmt, today, WEEK, weekday } from '../format.ts';
 import { cardOf, useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
-import { Chips, Sec, Seg } from '../ui/Bits.tsx';
+import { Chip, Chips, Sec, Seg } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
+import { Pick } from '../ui/Pick.tsx';
 import { authorOf, Poster, posterUrl } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
+import { fits, isOff, OFF, type DiaryFilter } from './diaryFilter.ts';
 import { YearRecap } from './Recap.tsx';
 import { tr } from '../i18n.ts';
 
 const VIEWS = [tr('Лента'), tr('Календарь'), tr('Итоги')] as const;
 // где остановился: вкладку закрывают и открывают, место должно остаться
-const at: { view: (typeof VIEWS)[number]; year: number | null; month: string | null } = { view: tr('Лента'), year: null, month: null };
+const at: { view: (typeof VIEWS)[number]; year: number | null; month: string | null; filter: DiaryFilter } = { view: tr('Лента'), year: null, month: null, filter: OFF };
 
 const avg = (r: string) => tr('в среднем {0}', r);
 
@@ -58,12 +60,48 @@ function useYear(year: number, waiting: DiaryItem[]) {
 const shade = (r: number | null) => `var(--k${r == null ? 4 : r >= 4.5 ? 1 : r >= 3.5 ? 2 : r >= 2.5 ? 3 : 4})`;
 
 function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
-  const nav = useNav();
-  const { items, error, reload } = useYear(year, waiting);
-  if (!items) return error ? <ErrorBox error={error} retry={reload} /> : <Skeleton rows={6} />;
+  const { items: whole, error, reload } = useYear(year, waiting);
+  // отбор остаётся и на другом годе, и после ухода с вкладки
+  const [filter, setFilter] = useState(at.filter);
+  const change = (f: DiaryFilter) => setFilter((at.filter = f));
+  if (!whole) return error ? <ErrorBox error={error} retry={reload} /> : <Skeleton rows={6} />;
 
+  const off = isOff(filter);
+  const items = off ? whole : whole.filter((e) => fits(e, filter));
+  return (
+    <>
+      <Filters value={filter} onChange={change} mixed={whole.some((e) => e.kind === 'book') && whole.some((e) => e.kind !== 'book')} />
+      {!off && (
+        <div className="row" role="status">
+          <span className="note grow">{items.length ? tr('Нашлось: {0}', counted(items)) : tr('За {0} год ничего не нашлось', year)}</span>
+          <button className="lk" onClick={() => change(OFF)}>{tr('Сбросить')}</button>
+        </div>
+      )}
+      <Months items={items} whole={off} />
+    </>
+  );
+}
+
+const RATES: [string, string][] = [['', tr('Любая оценка')], ...Array.from({ length: 10 }, (_, i) => 5 - i / 2).map((r): [string, string] => [String(r), tr('Оценка {0}', fmt(r))]), ['none', tr('Без оценки')]];
+const KINDS: [string, string][] = [['', tr('Фильмы и книги')], ['film', tr('Фильмы')], ['book', tr('Книги')]];
+
+function Filters({ value: f, onChange, mixed }: { value: DiaryFilter; onChange: (f: DiaryFilter) => void; mixed: boolean }) {
+  return (
+    <div className="chips" role="group" aria-label={tr('Отбор записей')}>
+      <Pick label={tr('Оценка')} value={f.rating} options={RATES} on={!!f.rating} onChange={(rating) => onChange({ ...f, rating })} />
+      <Chip on={f.liked} onClick={() => onChange({ ...f, liked: !f.liked })}>{f.liked && <Icon name="check" size={16} />}{tr('Нравится')}</Chip>
+      <Chip on={f.rewatch} onClick={() => onChange({ ...f, rewatch: !f.rewatch })}>{f.rewatch && <Icon name="check" size={16} />}{tr('Повтор')}</Chip>
+      <Chip on={f.review} onClick={() => onChange({ ...f, review: !f.review })}>{f.review && <Icon name="check" size={16} />}{tr('С рецензией')}</Chip>
+      {(mixed || f.kind) && <Pick label={tr('Что показать')} value={f.kind} options={KINDS} on={!!f.kind} onChange={(kind) => onChange({ ...f, kind })} />}
+    </div>
+  );
+}
+
+function Months({ items, whole }: { items: DiaryItem[]; whole: boolean }) {
+  const nav = useNav();
   const months = groupBy(items.map((e, i) => ({ e, i })), ({ e }) => e.watchedOn!.slice(0, 7));
-  const apart = (a: DiaryItem, b: DiaryItem) => daysBetween(b.watchedOn!, a.watchedOn!) > 7;
+  // при отборе между записями лежат скрытые: перерывом это не назовёшь
+  const apart = (a: DiaryItem, b: DiaryItem) => whole && daysBetween(b.watchedOn!, a.watchedOn!) > 7;
   return [...months].map(([key, rows]) => {
     const rated = rows.map((r) => r.e.rating).filter((r) => r != null);
     return (

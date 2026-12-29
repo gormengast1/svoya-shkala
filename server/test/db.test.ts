@@ -1123,3 +1123,54 @@ test('картинка для истории: по номеру без вход�
   await dropOldStories(db);
   assert.equal(await db.$count(storyPictures, eq(storyPictures.userId, u!.id)), 0);
 });
+
+test('книга и фильм по ней: своя оценка, одна карточка, сбой не ломает и не запоминается', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const books = createBooks('k', (async (u: URL) => (u.host.includes('google')
+    ? Response.json({ items: [{ id: 'gZeroK', volumeInfo: { title: 'Нулевая книга', authors: ['Пётр Нулёв'], imageLinks: { thumbnail: 'https://books.google.com/z' } } }] })
+    : Response.json(u.host.includes('fantlab') ? [] : { docs: [] }))) as typeof fetch);
+  let down = true;
+  const asked: string[] = [];
+  const wiki = {
+    booksOf: async (id: number) => {
+      asked.push(`film ${id}`);
+      if (down) throw new Error('Wikidata ответила 429');
+      return [{ ru: 'Нулевая книга', en: 'Zero book', authorsRu: ['Пётр Нулёв'], authorsEn: ['Peter Nulyov'], year: 1970, openlibrary: null }];
+    },
+    filmsOf: async () => (asked.push('book'), [880001, 880002]),
+  };
+  const tmdb = { movie: async (id: number) => ({ id, title: `Фильм ${id}`, release_date: id === 880001 ? '1980-01-01' : '2020-01-01', poster_path: '/p.jpg' }) };
+  const faults: string[] = [];
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: tmdb as never, books, wiki, ai: {} as never, fault: async (f) => void faults.push(f.where) });
+  t.after(() => app.close());
+  const [a, b] = await db.insert(users).values([{ tgId: 9771, name: 'А' }, { tgId: 9772, name: 'Б' }]).returning();
+  const call = async (who: string, method: 'GET' | 'POST', path: string, payload?: object) =>
+    (await app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(who, SECRET)}` }, payload })).json();
+  const [film] = await db.insert(works).values({ kind: 'film', originalTitle: 'Zero', tmdbId: 880001 }).returning();
+
+  assert.deepEqual(await call(a!.id, 'GET', `/works/${film!.id}/adapted`), { books: [], films: [] });
+  assert.deepEqual(faults, ['adapted']);
+  down = false;
+  // книги у нас ещё нет: показываем с обложкой и номером, по которому её завести
+  let r = await call(a!.id, 'GET', `/works/${film!.id}/adapted`);
+  assert.deepEqual([r.books[0].id, r.books[0].title, r.books[0].author, r.books[0].refs, r.books[0].poster], [null, 'Нулевая книга', 'Пётр Нулёв', { google: 'gZeroK' }, 'https://books.google.com/z']);
+
+  const [book] = await db.insert(works).values({ kind: 'book', originalTitle: 'Нулевая книга', directors: ['Пётр Нулёв'], googleBooksId: 'gZeroK' }).returning();
+  await call(a!.id, 'POST', '/entries', { workId: book!.id, rating: 4.5, watchedOn: null });
+  await call(a!.id, 'POST', '/entries', { workId: film!.id, rating: 3, watchedOn: null });
+  r = await call(a!.id, 'GET', `/works/${film!.id}/adapted`);
+  assert.deepEqual([r.books[0].id, r.books[0].rating, r.books[0].status], [book!.id, 4.5, 'done']);
+  assert.equal((await call(b!.id, 'GET', `/works/${film!.id}/adapted`)).books[0].rating, null); // чужой оценки не видно
+  r = await call(a!.id, 'GET', `/works/${book!.id}/adapted`);
+  assert.deepEqual(r.films.map((f: { tmdbId: number; seen: boolean; rating: number | null }) => [f.tmdbId, f.seen, f.rating]), [[880002, false, null], [880001, true, 3]]);
+  await call(a!.id, 'GET', `/works/${book!.id}/adapted`);
+  assert.deepEqual(asked, ['film 880001', 'film 880001', 'book']); // Wikidata спрашиваем один раз, неудачу не запоминаем
+
+  // свою книгу видит только хозяин, и её название наружу не уходит
+  const [own] = await db.insert(works).values({ kind: 'book', originalTitle: 'Дневник', addedBy: a!.id }).returning();
+  assert.deepEqual(await call(a!.id, 'GET', `/works/${own!.id}/adapted`), { books: [], films: [] });
+  assert.equal((await call(b!.id, 'GET', `/works/${own!.id}/adapted`)).error, 'work');
+  assert.equal(asked.length, 3);
+});

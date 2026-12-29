@@ -17,6 +17,7 @@ import { RatingCard } from '../ui/RatingCard.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { Around, FilmFacts, Watch } from './FilmFacts.tsx';
+import { BookOf } from './Adapted.tsx';
 import { FilmSheet } from './FilmSheet.tsx';
 import { ReviewSheet } from './ReviewSheet.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
@@ -33,6 +34,7 @@ export function Film({ id }: { id: string }) {
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
   const facts_ = useLoad(() => api.facts(id), [id]);
+  const adapted = useLoad(() => api.adapted(id), [id]);
   const [listing, setListing] = useState(false);
   const [review, setReview] = useState<{ h?: HistoryItem } | null>(null);
   useChrome({ back: nav.pop });
@@ -107,6 +109,8 @@ export function Film({ id }: { id: string }) {
             {c.overviewByAi && <p className="note">{tr('Пересказ ИИ')}</p>}
           </div>
         )}
+
+        {adapted.data && <BookOf books={adapted.data.books} film={value} />}
 
         {history.length > 0 && (
           <>

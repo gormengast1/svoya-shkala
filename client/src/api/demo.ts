@@ -321,6 +321,7 @@ export function createDemoApi(): Api {
     createPair: () => Promise.reject(new Error('Вдвоём выбирают в Telegram: в демо второго человека нет')),
     pair: () => Promise.reject(new Error('Вдвоём выбирают в Telegram: в демо второго человека нет')),
     joinPair: () => Promise.reject(new Error('Вдвоём выбирают в Telegram: в демо второго человека нет')),
+    adapted: () => wait({ books: [], films: [] }),
     facts: () => wait({ facts: null }),
     person: () => Promise.reject(new Error('Страницы людей кино есть в Telegram')),
     setReview(id, r) {

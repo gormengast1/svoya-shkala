@@ -18,6 +18,7 @@ import { useToast } from '../ui/Toast.tsx';
 import { NoteRow, NoteSheet } from './NoteSheet.tsx';
 import { BookSheet } from './BookSheet.tsx';
 import { FilmSkeleton } from './Film.tsx';
+import { FilmsOf } from './Adapted.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
 import { ReviewSheet } from './ReviewSheet.tsx';
 import { SHELVES } from './Library.tsx';
@@ -37,6 +38,7 @@ export function Book({ id }: { id: string }) {
   const [whole, setWhole] = useState(false);
   const [review, setReview] = useState<HistoryItem | null>(null);
   const notes = useLoad(() => (api.demo ? Promise.resolve({ items: [] }) : api.notes.of(id)), [id]);
+  const adapted = useLoad(() => api.adapted(id), [id]);
   const [note, setNote] = useState<BookNote | 'new' | null>(null);
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
@@ -131,6 +133,8 @@ export function Book({ id }: { id: string }) {
             {!whole && c.overview.length > 170 && <button className="link" onClick={() => setWhole(true)}>{tr('Полностью')}</button>}
           </div>
         )}
+
+        {adapted.data && <FilmsOf films={adapted.data.films} book={value} />}
 
         {!api.demo && (!!r.status || !!notes.data?.items.length) && (
           <>

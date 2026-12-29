@@ -79,6 +79,9 @@ b, .m { font-weight: 500; }
 /* Каркас */
 .app { height: var(--app-h); display: flex; flex-direction: column; overflow: hidden; }
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+/* Нет связи: полоса над экранами, чтобы ничего не закрывать */
+.nolink { flex: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 0 var(--pad); background: var(--soft); color: var(--ink); }
+.nolink .grow { flex: 1 1 7rem; padding: 4px 0; } /* при крупном тексте кнопка уходит на свою строку */
 /* Экран под верхним остаётся на месте, но не виден и не ловит фокус */
 .layer { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 .layer.away { visibility: hidden; }

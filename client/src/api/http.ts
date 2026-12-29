@@ -1,6 +1,8 @@
 import { ApiError, type Api, type EntryResult, type Me, type WorkLite } from './types.ts';
 import { createOutbox, isPassing } from './outbox.ts';
 import { today } from '../format.ts';
+import { forgetKept } from '../kept.ts';
+import { setLinked } from '../store.ts';
 import { report } from '../report.ts';
 import { tg } from '../tg.ts';
 import { lang, tr, trReady } from '../i18n.ts';
@@ -37,12 +39,15 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       const signal = AbortSignal.timeout(body instanceof FormData ? UPLOAD_TIMEOUT : TIMEOUT);
       res = await fetch(`${BASE}/v1${path}`, { method, headers, body: payload, signal });
     } catch {
+      setLinked(false);
       throw new Error(tr('Нет связи. Проверь интернет и попробуй ещё раз'));
     }
-    if (!res.ok) {
+    if (res.ok) setLinked(true);
+    else {
       const j = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       // ответил не наш сервер, а площадка (срок вышел, функция упала): сам сервер об этом не узнает
       if (!j.error) report(`Ответ ${res.status} без объяснения: ${method} ${path.split('?')[0]!.replace(/[\da-f-]{36}|\d+/g, ':id')}`);
+      setLinked(res.status < 500 || !!j.error); // отказ нашего сервера, даже из-за TMDB, — это не обрыв связи
       throw new ApiError(res.status, j.error ?? 'http', j.message ? trReady(j.message) : tr('Сервер не ответил, попробуй ещё раз'));
     }
     return (await res.json()) as T;
@@ -60,7 +65,9 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
   const login = () => (entering ??= enter().finally(() => (entering = null)));
 
   // Сессия живёт неделю, а приложение могут не закрывать дольше: входим заново и повторяем один раз.
+  // Экраны открываются из памяти телефона раньше, чем закончился вход: запрос его подождёт.
   async function call<T>(method: string, path: string, body?: unknown | FormData): Promise<T> {
+    if (!token) await login();
     try {
       return await request<T>(method, path, body);
     } catch (e) {
@@ -84,12 +91,20 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
   let timer: number | undefined;
   async function flush() {
     window.clearTimeout(timer);
-    if (!token) return;
+    if (!token) {
+      if (!outbox.waiting()) return;
+      // открылись без связи: входим, как только она появится
+      if (!(await login().then(() => true, () => false))) return again();
+    }
     await outbox.flush();
     if (!outbox.waiting()) {
       delay = 5_000;
       return;
     }
+    again();
+  }
+  function again() {
+    window.clearTimeout(timer);
     timer = window.setTimeout(() => void flush(), delay);
     delay = Math.min(delay * 2, 300_000);
   }
@@ -187,6 +202,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     pair: (code) => call('GET', `/pairs/${code}`),
     joinPair: (code) => call('POST', `/pairs/${code}/join`),
     popular: () => call('GET', '/popular'),
+    adapted: (id) => call('GET', `/works/${id}/adapted`),
     facts: (id) => call('GET', `/works/${id}/facts`),
     person: (id) => call('GET', `/persons/${id}`),
     setReview: async (id, r) => {
@@ -275,6 +291,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     },
     deleteMe: async () => {
       await call('DELETE', '/me');
+      await forgetKept(String(tg?.initDataUnsafe.user?.id ?? 0));
     },
     sendFault: async (f) => {
       await call('POST', '/faults', f);

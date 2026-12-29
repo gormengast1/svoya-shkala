@@ -566,3 +566,7 @@ header.top > .ib { margin-left: auto; }
 .log li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .bys { display: flex; flex-wrap: wrap; gap: 0 12px; margin: -12px 0; }
 .bys button { min-height: 44px; color: var(--ink2); text-align: left; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+.under { display: block; margin-top: 8px; }
+.sec.ruled { flex-wrap: wrap; } /* крупный текст: слово не рвём, кнопки уходят ниже */
+.sec.ruled h2 { flex: 1 0 min-content; min-width: min-content; max-width: 100%; }
+.list .t16 { hyphens: auto; }

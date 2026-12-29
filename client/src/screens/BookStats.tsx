@@ -11,6 +11,8 @@ import { Chips, Sec } from '../ui/Bits.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useShelf } from './Books.tsx';
 
+const TOLD = 3; // по одной книге о вкусе не судим
+
 // Строка с тонкой полосой: слово, объём
 function Share({ text, n, max }: { text: string; n: number; max: number }) {
   return (
@@ -61,7 +63,7 @@ export function BookStats() {
             </>
           )}
           {rated > 0 && (<><Sec title={tr('Оценки')} /><Bars counts={s.ratings} say={tr('Оценки книг')} /></>)}
-          {s.felt.length > 0 && (
+          {s.told >= TOLD && (
             <>
               <Sec title={tr('Какими были книги')} />
               <div className="shares">{s.felt.map(([x, n]) => <Share key={x} text={FELT_NAMES[x]} n={n} max={top} />)}</div>
@@ -69,7 +71,7 @@ export function BookStats() {
           )}
           {s.pages > 0 && (
             <>
-              <Sec title={tr('Сколько страниц')} />
+              <Sec title={tr('Книги по объёму')} />
               <div className="shares">{SIZE_NAMES.map((name, i) => s.sizes[i]! > 0 && <Share key={name} text={name} n={s.sizes[i]!} max={Math.max(...s.sizes)} />)}</div>
             </>
           )}

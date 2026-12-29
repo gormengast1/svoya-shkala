@@ -3,7 +3,7 @@ import { api, type MyBook } from '../api/index.ts';
 import { books } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
-import { LinkRow, SearchHead, Sec } from '../ui/Bits.tsx';
+import { LinkRow, SearchHead } from '../ui/Bits.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { tr } from '../i18n.ts';
 import { ListForm, ListRow } from '../lists/bits.tsx';
@@ -74,11 +74,8 @@ export function Books() {
       <BookMonth all={all} />
       {!api.demo && all.length > 0 && (
         <>
-          <Sec title={tr('Свои полки')} />
-          <div className="list">
-            {own.map((l) => <ListRow key={l.id} l={l} />)}
-            <LinkRow icon="plus" text={tr('Новая полка')} note={own.length ? undefined : tr('Например, «О кино», «На бумаге» или «Перечитать»')} onClick={() => setOpen('shelf')} />
-          </div>
+          <Head title={tr('Свои полки')} n={own.length} add={tr('Новая полка')} onAdd={() => setOpen('shelf')} />
+          {own.length > 0 ? <div className="list">{own.map((l) => <ListRow key={l.id} l={l} />)}</div> : <p className="note">{tr('Например, «О кино», «На бумаге» или «Перечитать»')}</p>}
         </>
       )}
       {all.length > 0 && (

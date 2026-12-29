@@ -174,6 +174,7 @@ function FindBook({ q, logMode, into }: { q: string; logMode: boolean; into?: In
     const want = into === 'want' ? [] : (shelf.data?.items.filter((b) => b.status === 'want').slice(0, 12) ?? []);
     return (
       <>
+        {into && !want.length && <p className="note">{into === 'want' ? tr('Выбери книгу, и она встанет на полку «Дальше»') : tr('Выбери книгу и отмечай, сколько прочитал')}</p>}
         {now.length > 0 && !into && (
           <>
             <Sec title={logMode ? tr('Отметить страницу') : tr('Читаю сейчас')} />

@@ -13,6 +13,7 @@ export interface Stats {
   bars: { key: string; n: number }[]; // месяцы года или годы
   ratings: number[]; // от 0,5 до 5
   felt: [Felt, number][];
+  told: number; // о скольких книгах сказал слово
   sizes: number[];
   authors: [string, number][];
   days: number | null; // за сколько дней обычно дочитываешь
@@ -55,6 +56,7 @@ export function statsOf(all: MyBook[], year: string): Stats {
     bars,
     ratings,
     felt: tally(list.flatMap((b) => b.felt ?? [])),
+    told: list.filter((b) => b.felt?.length).length,
     sizes: SIZES.map((_, i) => list.filter((b) => sizeOf(b.pages) === i).length),
     authors: tally(list.flatMap((b) => b.directors ?? [])).filter(([, n]) => n > 1).slice(0, 5),
     days: spans.length >= DAYS_FROM ? median(spans) : null,
@@ -70,8 +72,8 @@ const surname = (b: MyBook) => b.directors?.[0]?.trim().split(/\s+/).at(-1) ?? '
 export function pickBooks(all: MyBook[], q: string, felt: string, sort: Sort): MyBook[] {
   const words = wordsOf(q);
   const list = all.filter((b) => {
-    const text = wordsOf([b.title, ...(b.directors ?? [])].join(' ')).join(' ');
-    return words.every((w) => text.includes(w)) && (!felt || b.felt?.includes(felt as Felt));
+    const text = wordsOf([b.title, ...(b.directors ?? [])].join(' '));
+    return words.every((w) => text.some((t) => t.startsWith(w))) && (!felt || b.felt?.includes(felt as Felt));
   });
   if (sort === 'new') return list;
   const last = (x: string, y: string) => (!x ? 1 : 0) - (!y ? 1 : 0); // без автора — в конец

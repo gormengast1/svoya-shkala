@@ -96,7 +96,7 @@ export function PageSheet({ workId, onClose, onFinish }: { workId: string; onClo
               {inPercent
                 ? <input className="big" inputMode="numeric" value={percent} onFocus={(e) => e.target.select()} onChange={(e) => type(e.target.value)} />
                 : <input className="big" inputMode="numeric" value={page} onFocus={(e) => e.target.select()} onChange={(e) => setPage(digits(e.target.value))} />}
-              {all > 0 && <span className="note">{inPercent ? tr('с. {0} из {1}', num(at), num(all)) : `${share(at, all)}%`}</span>}
+              {all > 0 && <span className="note under">{inPercent ? tr('с. {0} из {1}', num(at), num(all)) : `${share(at, all)}%`}</span>}
             </label>
             {all > 0 && (
               <input

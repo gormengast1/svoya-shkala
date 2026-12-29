@@ -1147,4 +1147,7 @@ export const TEXTS: Record<string, readonly [string, string]> = {
   'Засечь время': ['Start timer', 'Vaqtni oʻlchash'],
   'Время сброшено': ['Timer reset', 'Vaqt nolga tushirildi'],
   'Сбросить время': ['Reset timer', 'Vaqtni nolga tushirish'],
+  'Книги по объёму': ['Books by length', 'Kitoblar hajmi boʻyicha'],
+  'Выбери книгу, и она встанет на полку «Дальше»': ['Choose a book and it will stand on the Up next shelf', 'Kitobni tanlang, u “Keyingisi” javoniga qoʻyiladi'],
+  'Выбери книгу и отмечай, сколько прочитал': ['Choose a book and track how far you are', 'Kitobni tanlang va qancha oʻqiganingizni belgilab boring'],
 };

@@ -40,7 +40,7 @@ export function SearchHead({ title, kind }: { title: string; kind: Kind }) {
     <>
       <h1 className="sr">{title}</h1>
       <button type="button" className="fld find" onClick={() => nav.push({ name: 'search', kind })}>
-        <Icon name="search" size={20} />{kind === 'book' ? tr('Найти книгу') : tr('Найти фильм')}
+        <Icon name="search" size={20} />{kind === 'book' ? tr('Найти книгу') : kind === 'series' ? tr('Найти сериал') : tr('Найти фильм')}
       </button>
     </>
   );

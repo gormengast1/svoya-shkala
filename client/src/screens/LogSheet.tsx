@@ -34,6 +34,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
   const c = d.data;
   const peers = useLoad(() => api.peers(workId), [workId]);
   const book = !!c?.reading;
+  const series = c?.work.kind === 'series';
   const seen = (c?.my.history.length ?? 0) > 0;
 
   const words = useDraft(workId);
@@ -66,7 +67,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
           review: review.trim() ? { body: review.trim(), spoiler } : undefined,
           clientId,
         },
-        { title: c.title, poster: c.work.posterPath, kind: book ? 'book' : 'film' },
+        { title: c.title, poster: c.work.posterPath, kind: book ? 'book' : series ? 'series' : 'film' },
       );
       haptic.ok();
       // записал — из «Хочу» убираем
@@ -153,11 +154,11 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
             <div className="chips wrap" role="group" aria-label={tr('Отметки')}>
               {flag(liked, (v) => put({ liked: v }), 'like', tr('Нравится'))}
               {flag(isRewatch, (v) => put({ rewatch: v }), 'rewatch', tr('Повтор'))}
-              {!book && flag(inCinema, (v) => put({ inCinema: v }), 'ticket', tr('В зале'))}
+              {!book && !series && flag(inCinema, (v) => put({ inCinema: v }), 'ticket', tr('В зале'))}
               {!api.demo && flag(hidden, (v) => put({ hidden: v }), 'lock', tr('Только я'))}
             </div>
 
-            <textarea className="fld" placeholder={book ? tr('Пара слов о книге') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={review} maxLength={20000} onChange={(e) => words.set(e.target.value)} />
+            <textarea className="fld" placeholder={book ? tr('Пара слов о книге') : series ? tr('Пара слов о сериале') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={review} maxLength={20000} onChange={(e) => words.set(e.target.value)} />
             {review.trim() && (
               <div className="chips wrap"><Chip on={spoiler} onClick={() => put({ spoiler: !spoiler })}>{tr('Есть спойлеры')}</Chip></div>
             )}

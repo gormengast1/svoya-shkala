@@ -516,3 +516,29 @@ button.bm-d:active { opacity: 0.6; }
 .wide.has-fb-back .root .screen { padding-top: 12px; }
 .wide .fb-bar { padding-left: calc(96px + clamp(360px, 34vw, 440px) + 20px); }
 .wide .toast { left: calc(var(--rail) + var(--side) + 20px); }
+
+/* Сериалы */
+.ib.check { border: 0; }
+.ib.check::before { content: ''; position: absolute; inset: 6px; border: 1px solid var(--line2); border-radius: 50%; }
+.ib.check[aria-pressed='true'] { color: var(--on); }
+.ib.check[aria-pressed='true']::before { background: var(--accent); border-color: var(--accent); }
+.ib.check svg { position: relative; }
+.list > * > .ib.check { margin-right: -8px; }
+.seasons > .season { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
+.season > .row { padding: 12px 16px; min-height: 56px; text-align: left; width: 100%; }
+.season > .row:active { background: var(--dis); }
+.turn { display: grid; transition: transform 150ms ease-out; }
+.turn.on { transform: rotate(90deg); }
+.eps { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 16px; }
+.eps ul { list-style: none; margin: 0; padding: 0; }
+.eps li { gap: 4px; }
+.eps li > .row { min-height: 56px; padding: 8px 0; text-align: left; min-width: 0; }
+.eps li .grow { min-width: 0; overflow-wrap: anywhere; }
+.eps li .ib { margin-right: -8px; }
+.eps .n { min-width: 1.75em; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.srate { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.epg { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.epg > div { display: flex; align-items: stretch; gap: 4px; height: 96px; overflow-x: auto; }
+.epg span { flex: 1 0 16px; max-width: 40px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+.epg span > i { display: block; background: var(--accent); border-radius: 4px 4px 0 0; }
+.epg span > b { font-size: 0.75rem; line-height: 1rem; text-align: center; color: var(--ink2); font-variant-numeric: tabular-nums; }

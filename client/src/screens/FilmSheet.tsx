@@ -27,6 +27,7 @@ export function FilmSheet({ id, c, value, onRate, onClose }: {
   const mine = useLoad(() => api.profile(), [], 'profile');
   useChrome({ back: onClose });
 
+  const series = c.work.kind === 'series'; // у него полка на самой карточке, а «Любимые» — только фильмы
   const history = c.my.history;
   const seen = history.length > 0 || value != null;
   const favorites = mine.data?.favorites.map((f) => f.id) ?? [];
@@ -49,7 +50,7 @@ export function FilmSheet({ id, c, value, onRate, onClose }: {
 
   function watched() {
     if (!seen) return void act(() => mark(id, c, null, false), tr('Отметили, что смотрел'));
-    if (history.some((h) => h.watchedOn || h.review)) return toast({ bad: true, text: tr('Фильм есть в дневнике. Удали просмотр на карточке') });
+    if (history.some((h) => h.watchedOn || h.review)) return toast({ bad: true, text: tr('Это есть в дневнике. Удали просмотр на карточке') });
     void act(() => Promise.all(history.map((h) => api.deleteEntry(h.id))), tr('Больше не «Смотрел»'));
   }
 
@@ -69,10 +70,10 @@ export function FilmSheet({ id, c, value, onRate, onClose }: {
     <Sheet label={c.title} onClose={onClose}>
         <SheetHead title={c.title} onClose={onClose} />
         <div className="list">
-          {item('diary', seen ? tr('Записать ещё раз') : tr('Записать просмотр'), () => (onClose(), nav.log(id)))}
-          {item('watched', seen ? tr('Убрать отметку «Смотрел»') : tr('Смотрел, не помню когда'), watched)}
-          {item('want', c.want ? tr('Убрать из «Хочу посмотреть»') : tr('Хочу посмотреть'), () => void act(() => api.setWant(id, !c.want), c.want ? tr('Убрали из «Хочу посмотреть»') : tr('Добавили в «Хочу посмотреть»')), false, c.want)}
-          {item('star', favorite ? tr('Убрать из любимых') : tr('В любимые'), toggleFavorite, !seen || !mine.data, favorite)}
+          {item('diary', series ? tr('Записать весь сериал') : seen ? tr('Записать ещё раз') : tr('Записать просмотр'), () => (onClose(), nav.log(id)))}
+          {item('watched', seen ? tr('Убрать отметку «Смотрел»') : series ? tr('Смотрел весь, не помню когда') : tr('Смотрел, не помню когда'), watched)}
+          {!series && item('want', c.want ? tr('Убрать из «Хочу посмотреть»') : tr('Хочу посмотреть'), () => void act(() => api.setWant(id, !c.want), c.want ? tr('Убрали из «Хочу посмотреть»') : tr('Добавили в «Хочу посмотреть»')), false, c.want)}
+          {!series && item('star', favorite ? tr('Убрать из любимых') : tr('В любимые'), toggleFavorite, !seen || !mine.data, favorite)}
           {item('minus', tr('Убрать оценку'), () => (onRate(null), onClose()), value == null)}
         </div>
     </Sheet>

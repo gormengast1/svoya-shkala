@@ -7,8 +7,8 @@ import type { Route, Tab } from './nav.tsx';
 export type Bag = Record<string, string>; // отборы одного экрана
 export interface Spot { key: number; route: Route; bag: Bag }
 
-const TABS: readonly Tab[] = ['home', 'diary', 'books', 'profile'];
-export const tabBags: Record<Tab, Bag> = { home: {}, diary: {}, books: {}, profile: {} };
+const TABS: readonly Tab[] = ['home', 'books', 'people', 'profile'];
+export const tabBags: Record<Tab, Bag> = { home: {}, books: {}, people: {}, profile: {} };
 
 let last = 0;
 export const spot = (route: Route, bag: Bag = {}): Spot => ({ key: ++last, route, bag });
@@ -21,11 +21,12 @@ const TEXT = /^[^\0]{0,200}$/;
 const NUM = /^\d{1,9}$/;
 const FLAG = /^true$/;
 const RATE = /^[0-5](\.5)?$/;
-const KIND = /^(film|book)$/;
+const KIND = /^(film|series|book)$/;
 const SHELF = /^(want|in_progress|paused|dropped|done)$/;
+const SHOWS = /^(want|waiting|in_progress|paused|dropped|done)$/;
 type Shape = Record<string, RegExp | [RegExp]>; // [ ] — можно без него
 const SHAPES: Partial<Record<Route['name'], Shape>> = {
-  film: { id: ID }, book: { id: ID }, library: { shelf: [SHELF] }, own: { title: TEXT }, search: { kind: KIND }, want: { short: [FLAG] }, time: {}, quiz: {}, notes: {},
+  film: { id: ID }, diary: { view: [/^days$/] }, shows: { status: SHOWS }, book: { id: ID }, library: { shelf: [SHELF] }, own: { title: TEXT }, search: { kind: KIND }, want: { short: [FLAG] }, time: {}, quiz: {}, notes: {},
   size: { size: NUM }, shelfAdd: { id: ID, title: TEXT }, pair: { code: [ID] }, star: { id: NUM }, feed: {}, people: {}, person: { handle: HANDLE },
   personFilms: { handle: HANDLE, who: TEXT }, personReviews: { handle: HANDLE, who: TEXT }, follows: { handle: HANDLE, side: /^(followers|following)$/ },
   lists: { handle: [HANDLE], who: [TEXT] }, list: { id: ID }, listAdd: { id: ID, title: TEXT }, review: { id: ID }, notices: {}, open: {}, settings: {}, trash: {},
@@ -65,7 +66,8 @@ export function toSearch(tab: Tab, bag: Bag, stack: readonly Spot[], old = '', s
 
 export function fromSearch(search: string): { tab: Tab; bag: Bag; stack: Spot[]; sheet: Lifted | null } | null {
   const q = new URLSearchParams(search);
-  const tab = q.get('tab') as Tab | null;
+  const was = q.get('tab') === 'diary'; // до 29 декабря дневник был вкладкой, теперь он в профиле
+  const tab = was ? 'profile' : (q.get('tab') as Tab | null);
   if (!tab || !TABS.includes(tab)) return null;
   const json = (k: string): unknown => {
     try {
@@ -81,8 +83,9 @@ export function fromSearch(search: string): { tab: Tab; bag: Bag; stack: Spot[];
     if (!Array.isArray(x) || !fits(x[0])) break;
     stack.push(spot(x[0], isBag(x[1]) ? x[1] : {}));
   }
+  if (was) stack.unshift(spot({ name: 'diary' }, isBag(bag) ? bag : {}));
   const [, kind, id] = /^(log|page)\.([\w-]{1,40})$/.exec(q.get('sheet') ?? '') ?? [];
-  return { tab, bag: isBag(bag) ? bag : {}, stack, sheet: id ? { kind: kind as Lifted['kind'], id } : null };
+  return { tab, bag: isBag(bag) && !was ? bag : {}, stack, sheet: id ? { kind: kind as Lifted['kind'], id } : null };
 }
 
 let now: { tab: Tab; stack: readonly Spot[]; sheet: Lifted | null } | null = null;

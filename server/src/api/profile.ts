@@ -23,13 +23,14 @@ const SORTS = {
 export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
   app.get('/me/profile', async (req) => {
     const userId = requireUser(req);
-    const r = await db.execute<{ films: number; books: number; diary: number; liked: number; reviews: number; want: number }>(sql`
+    const r = await db.execute<{ films: number; books: number; diary: number; liked: number; reviews: number; want: number; series: number }>(sql`
       select count(distinct e.work_id) filter (where w.kind = 'film')::int as films,
              (select count(*)::int from user_works u join works k on k.id = u.work_id where u.user_id = ${userId} and u.status = 'done' and k.kind = 'book') as books,
              count(*) filter (where e.watched_on is not null)::int as diary,
              count(distinct e.work_id) filter (where e.liked and w.kind = 'film')::int as liked,
              count(r.id)::int as reviews,
-             (select count(*)::int from user_works u join works k on k.id = u.work_id where u.user_id = ${userId} and u.status = 'want' and k.kind = 'film') as want
+             (select count(*)::int from user_works u join works k on k.id = u.work_id where u.user_id = ${userId} and u.status = 'want' and k.kind = 'film') as want,
+             (select count(*)::int from user_works u join works k on k.id = u.work_id where u.user_id = ${userId} and k.kind = 'series') as series
       from entries e join works w on w.id = e.work_id left join reviews r on r.entry_id = e.id
       where e.user_id = ${userId}`);
     // Фильмы года считаем как в итогах (domain/recap.ts): каждый один раз, недосмотренные не в счёт

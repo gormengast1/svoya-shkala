@@ -1,6 +1,8 @@
 import { useState, type CSSProperties } from 'react';
-import { api, type DiaryItem } from '../api/index.ts';
+import { api, type DiaryItem, type SeriesDay } from '../api/index.ts';
 import { counted, daysBetween, fullDate, groupBy, longDate, MONTHS_NOM, rating as fmt, today, WEEK, weekday } from '../format.ts';
+import { useChrome } from '../chrome.tsx';
+import { ofEpisodes } from '../series/bits.tsx';
 import { cardOf, useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { Chip, Chips, Sec, Seg } from '../ui/Bits.tsx';
@@ -19,10 +21,12 @@ const VIEW_IDS = ['feed', 'days', 'sum'] as const; // в адресе: назв�
 
 const avg = (r: string) => tr('в среднем {0}', r);
 
-export function Diary() {
+// Живёт в «Профиле»: открывается поверх, с кнопкой «Назад»
+export function Diary({ view: first = 'feed' }: { view?: 'days' | 'feed' }) {
   const nav = useNav();
+  useChrome({ back: nav.pop });
   // где остановился: вкладку закрывают и открывают, место должно остаться
-  const [id, setView] = useParam<(typeof VIEW_IDS)[number]>('view', 'feed', VIEW_IDS);
+  const [id, setView] = useParam<(typeof VIEW_IDS)[number]>('view', first, VIEW_IDS);
   const view = VIEWS[VIEW_IDS.indexOf(id)]!;
   const [picked_, setPicked] = useParam<string>('year', '');
   const picked = Number(picked_);
@@ -33,7 +37,7 @@ export function Diary() {
 
   return (
     <main className="screen">
-      <h1 className="sr">{tr('Дневник')}</h1>
+      <h1>{tr('Дневник')}</h1>
       <Seg label={tr('Вид дневника')} value={view} options={VIEWS} onChange={(v) => setView(VIEW_IDS[VIEWS.indexOf(v)]!)} />
       {waiting.filter((e) => e.refused).map((e) => <Refused key={e.id} e={e} />)}
       {!p.data && (p.error ? <ErrorBox error={p.error} retry={p.reload} /> : <Skeleton rows={6} />)}
@@ -53,11 +57,18 @@ export function Diary() {
   );
 }
 
+// Отметки серий за день одной строкой
+const ofDay = (x: SeriesDay): DiaryItem => ({
+  id: `${x.on}.${x.workId}`, workId: x.workId, kind: 'series', title: x.title, year: x.year, poster: x.poster, watchedOn: x.on, rating: null,
+  rewatch: false, liked: false, inCinema: false, hasReview: false, createdAt: x.on, episodes: ofEpisodes(x),
+});
+
 // Год целиком: в месяце сразу верные число и средняя
 function useYear(year: number, waiting: DiaryItem[]) {
   const d = useLoad(() => api.diary({ year, limit: 1000 }), [year], `diary.${year}`);
+  const s = useLoad(() => api.series.days(year), [year], `days.${year}`); // не пришло: дневник показываем без серий
   const mine = waiting.filter((e) => e.watchedOn?.startsWith(`${year}-`));
-  return { ...d, items: d.data && [...mine, ...d.data.items].sort((a, b) => b.watchedOn!.localeCompare(a.watchedOn!)) };
+  return { ...d, items: d.data && [...mine, ...d.data.items, ...(s.data?.items ?? []).map(ofDay)].sort((a, b) => b.watchedOn!.localeCompare(a.watchedOn!)) };
 }
 
 const shade = (r: number | null) => `var(--k${r == null ? 4 : r >= 4.5 ? 1 : r >= 3.5 ? 2 : r >= 2.5 ? 3 : 4})`;
@@ -74,7 +85,7 @@ function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
   const items = off ? whole : whole.filter((e) => fits(e, filter));
   return (
     <>
-      <Filters value={filter} onChange={change} mixed={whole.some((e) => e.kind === 'book') && whole.some((e) => e.kind !== 'book')} />
+      <Filters value={filter} onChange={change} mixed={new Set(whole.map((e) => e.kind ?? 'film')).size > 1} />
       {!off && (
         <div className="row" role="status">
           <span className="note grow">{items.length ? tr('Нашлось: {0}', counted(items)) : tr('За {0} год ничего не нашлось', year)}</span>
@@ -87,7 +98,7 @@ function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
 }
 
 const RATES: [string, string][] = [['', tr('Любая оценка')], ...Array.from({ length: 10 }, (_, i) => 5 - i / 2).map((r): [string, string] => [String(r), tr('Оценка {0}', fmt(r))]), ['none', tr('Без оценки')]];
-const KINDS: [string, string][] = [['', tr('Фильмы и книги')], ['film', tr('Фильмы')], ['book', tr('Книги')]];
+const KINDS: [string, string][] = [['', tr('Всё подряд')], ['film', tr('Фильмы')], ['series', tr('Сериалы')], ['book', tr('Книги')]];
 
 function Filters({ value: f, onChange, mixed }: { value: DiaryFilter; onChange: (f: DiaryFilter) => void; mixed: boolean }) {
   return (
@@ -140,7 +151,7 @@ function Months({ items, whole }: { items: DiaryItem[]; whole: boolean }) {
                 <span className="tx">
                   <span className="grow">
                     <span className="meta">
-                      {e.rating == null ? tr('Без оценки') : null}
+                      {e.episodes ?? (e.rating == null ? tr('Без оценки') : null)}
                       <Marks rating={e.rating} liked={e.liked} review={e.hasReview} inCinema={e.inCinema} />
                       <span className="grow" />
                       {e.pending ? <><Icon name="offline" size={16} />{e.refused ? tr('не принято') : tr('ждёт')}</> : e.rewatch && <><Icon name="rewatch" size={16} />{tr('Повтор')}</>}
@@ -215,7 +226,7 @@ function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] })
                 <Poster title={e.title} path={e.poster} author={authorOf(e)} w={40} />
                 <span className="grow">
                   <b className="t16" style={{ display: 'block' }}>{e.title}</b>
-                  <span className="note">{longDate(e.watchedOn!)}</span>
+                  <span className="note">{[longDate(e.watchedOn!), e.episodes].filter(Boolean).join(' · ')}</span>
                 </span>
                 <Marks rating={e.rating} />
               </button>

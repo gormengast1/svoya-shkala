@@ -218,7 +218,7 @@ export function createDemoApi(): Api {
     },
 
     search(q, kind) {
-      if (kind === 'book') return wait({ local: [], external: [] });
+      if (kind !== 'film') return wait({ local: [], external: [] });
       const s = q.trim().toLowerCase();
       const local = CATALOG.filter((f) => f.title.toLowerCase().includes(s) || f.original.toLowerCase().includes(s))
         .slice(0, 20)
@@ -236,6 +236,13 @@ export function createDemoApi(): Api {
     setCover: () => Promise.reject(new Error('Книги работают только в Telegram')),
     dropCover: () => Promise.reject(new Error('Книги работают только в Telegram')),
 
+    // серий выдумывать не будем: в демо сериалов нет, как и книг
+    series: {
+      popular: () => wait({ items: [] }), mine: () => wait({ items: [] }), days: () => wait({ items: [] }),
+      of: () => Promise.reject(new Error('Сериалы работают только в Telegram')), mark: () => Promise.reject(new Error('Сериалы работают только в Telegram')),
+      status: () => Promise.reject(new Error('Сериалы работают только в Telegram')), rate: () => Promise.reject(new Error('Сериалы работают только в Telegram')),
+      rateSeason: () => Promise.reject(new Error('Сериалы работают только в Telegram')),
+    },
     addTmdb: () => Promise.reject(new Error('В демо каталог ограничен')),
 
     work(id) {

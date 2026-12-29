@@ -140,7 +140,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     dropCover: async (id) => {
       await call('DELETE', `/me/books/${id}/cover`);
     },
-    addTmdb: (id) => call('POST', `/works/tmdb/${id}`),
+    addTmdb: (id, kind) => call('POST', kind === 'series' ? `/series/tmdb/${id}` : `/works/tmdb/${id}`),
     work: (id) => call('GET', `/works/${id}`),
 
     peers: async (id) => (await call<{ steps: WorkLite[][] }>('GET', `/works/${id}/peers`)).steps,
@@ -218,6 +218,16 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       of: (work) => call('GET', `/me/notes?work=${work}`),
       put: (id, n) => call('PUT', `/me/notes/${id}`, n),
       remove: (id) => call('DELETE', `/me/notes/${id}`),
+    },
+    series: {
+      popular: () => call('GET', '/series/popular'),
+      mine: () => call('GET', '/me/series'),
+      of: (id) => call('GET', `/works/${id}/episodes`),
+      mark: (id, m) => call('PUT', `/works/${id}/episodes`, m),
+      status: (id, status) => call('PUT', `/works/${id}/watching`, { status }),
+      rate: (id, e, rating) => call('PUT', `/works/${id}/episodes/${e}/rating`, { rating }),
+      rateSeason: (id, n, rating) => call('PUT', `/works/${id}/seasons/${n}/rating`, { rating }),
+      days: (year) => call('GET', `/me/series/days?year=${year}`),
     },
     quiz: {
       get: () => call('GET', '/quiz'),

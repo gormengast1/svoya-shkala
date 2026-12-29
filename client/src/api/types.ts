@@ -1,4 +1,5 @@
 import type { Goal } from '@domain/goal.ts';
+import type { SeriesStatus } from '@domain/series.ts';
 import type { FilmFacts, Job, PersonFacts, TmdbFilm } from '@domain/filmFacts.ts';
 import type { BookYear } from '@domain/bookYear.ts';
 import type { Recap as FilmYear } from '@domain/recap.ts';
@@ -20,7 +21,33 @@ export interface Me {
   reader?: boolean; // читалка включена для этого человека, решает сервер
 }
 
+// ── Сериалы ──
+export type SeriesShelf = SeriesStatus;
+export type { SeriesStatus };
+export interface EpisodeLite { id: string; season: number; number: number; title: string | null; airDate: string | null }
+export interface MySeries extends WorkLite {
+  status: SeriesStatus; rating: number | null; at: string;
+  next: EpisodeLite | null; soon: EpisodeLite | null; // что смотреть и что выйдет
+  seen: number; aired: number; left: { episodes: number; minutes: number | null };
+}
+export interface EpisodeRow { id: string; number: number; title: string | null; airDate: string | null; runtime: number | null; aired: boolean; seen: boolean; on: string | null; rating: number | null }
+export interface Season { number: number; rating: number | null; episodes: EpisodeRow[] }
+export interface Episodes { status: SeriesStatus | null; ended: boolean; next: string | null; soon: string | null; left: { episodes: number; minutes: number | null }; seasons: Season[] }
+export interface MarkEpisodes { mark?: { id: string; on: string | null; rating?: number | null }[]; clear?: string[]; status?: SeriesStatus | null }
+export interface SeriesDay { on: string; workId: string; title: string; year: number | null; poster: string | null; n: number; first: [number, number]; last: [number, number] }
+export interface SeriesApi {
+  popular(): Promise<{ items: TmdbLite[] }>;
+  mine(): Promise<{ items: MySeries[] }>;
+  of(id: string): Promise<Episodes>;
+  mark(id: string, m: MarkEpisodes): Promise<{ undo: MarkEpisodes; series: Episodes }>;
+  status(id: string, s: SeriesStatus | null): Promise<Episodes>;
+  rate(id: string, episode: string, rating: number | null): Promise<void>;
+  rateSeason(id: string, season: number, rating: number | null): Promise<void>;
+  days(year: number): Promise<{ items: SeriesDay[] }>;
+}
+
 export interface DiaryItem {
+  episodes?: string; // серии за день: «1 сезон, серии 2–5». Это не запись, а отметки
   id: string;
   workId: string;
   kind?: string; // нет — фильм
@@ -237,7 +264,7 @@ export interface MyReview extends MyFilm {
 
 export interface MyProfile {
   favorites: WorkLite[];
-  counts: { films: number; books: number; diary: number; liked: number; reviews: number; want: number };
+  counts: { series?: number; films: number; books: number; diary: number; liked: number; reviews: number; want: number };
   years: { year: number; n: number; books: number }[]; // по годам, новые сверху: разные фильмы (как в итогах) и прочитанные книги
 }
 
@@ -259,6 +286,7 @@ export type EntryPatch = Partial<Pick<HistoryItem, 'watchedOn' | 'rating' | 'lik
 export interface WorkCard {
   work: {
     id: string;
+    kind?: string; // нет — фильм
     originalTitle: string;
     year: number | null;
     runtimeMin: number | null;
@@ -337,7 +365,7 @@ export interface Api {
   readonly demo: boolean;
   login(): Promise<{ me: Me; startParam: string | null }>;
   diary(q: { year?: number; limit: number }): Promise<Diary>;
-  search(q: string, kind: 'film' | 'book'): Promise<SearchResult>;
+  search(q: string, kind: 'film' | 'series' | 'book'): Promise<SearchResult>;
   bookSearch(q: string): Promise<{ items: BookHit[]; partial: boolean }>; // в чужих базах
   addBook(refs: BookRefs): Promise<{ id: string }>;
   addOwnBook(b: { title: string; author: string; pages: number | null }): Promise<{ id: string }>;
@@ -347,7 +375,7 @@ export interface Api {
   removeBook(id: string): Promise<Gone>;
   setCover(id: string, photo: Blob): Promise<void>;
   dropCover(id: string): Promise<void>;
-  addTmdb(tmdbId: number): Promise<{ id: string }>;
+  addTmdb(tmdbId: number, kind?: 'film' | 'series'): Promise<{ id: string }>;
   work(id: string): Promise<WorkCard>;
   peers(id: string): Promise<WorkLite[][]>; // «Наравне с…»: ряд на каждый шаг шкалы
   patchEntry(id: string, p: EntryPatch): Promise<void>;
@@ -371,6 +399,7 @@ export interface Api {
   people: PeopleApi;
   lists: ListsApi;
   quiz: QuizApi;
+  series: SeriesApi;
   notes: NotesApi;
   profile(): Promise<MyProfile>;
   setFavorites(ids: string[]): Promise<void>;

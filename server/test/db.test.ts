@@ -1212,3 +1212,78 @@ test('книга и фильм по ней: своя оценка, одна ка
   assert.equal((await call(b!.id, 'GET', `/works/${own!.id}/adapted`)).error, 'work');
   assert.equal(asked.length, 3);
 });
+
+test('сериалы: полка, отметки, «Вернуть», чужого не видно', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const day = (shift: number) => new Date(Date.now() + 5 * 3_600_000 + shift * 86_400_000).toISOString().slice(0, 10);
+  const tvId = Math.floor(Math.random() * 1e9);
+  let status = 'Returning Series';
+  const tmdb = {
+    tv: async () => ({ name: 'Сериал', original_name: 'Show', first_air_date: '2020-01-01', status, seasons: [{ season_number: 0 }, { season_number: 1 }, { season_number: 2 }], created_by: [{ name: 'Автор' }] }),
+    seasons: async (_: number, n: number[], lang = 'ru') => n.map((s) => ({ season_number: s, episodes: [1, 2, 3].map((e) => ({ episode_number: e, name: `${lang.startsWith('en') ? 'Episode' : 'Серия'} ${s}.${e}`, air_date: s === 2 && e === 3 ? day(7) : '2020-01-01', runtime: 40 })) })),
+    searchTv: async () => [{ id: '77', title: 'Другой', originalTitle: 'Other', year: 2021, posterPath: null }],
+    searchMovie: async () => assert.fail('в сериалах фильмы не ищем'),
+  } as unknown as TmdbClient;
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/app/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const [me, other] = await db.insert(users).values([{ tgId: Date.now() + 40, name: 'Я' }, { tgId: Date.now() + 41, name: 'Другой' }]).returning();
+  const call = async (method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, payload?: object, who = me!.id, lang = 'ru') => {
+    const r = await app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(who, SECRET)}`, 'x-lang': lang }, ...(payload ? { payload } : {}) });
+    return { code: r.statusCode, body: r.json() };
+  };
+  const { id } = (await call('POST', `/series/tmdb/${tvId}`)).body;
+  assert.equal((await call('POST', `/series/tmdb/${tvId}`)).body.id, id);
+  assert.equal((await call('GET', '/search?q=другой&kind=series')).body.external[0].title, 'Другой');
+
+  let s = (await call('GET', `/works/${id}/episodes`)).body;
+  assert.deepEqual(s.seasons.map((x: { number: number; episodes: unknown[] }) => [x.number, x.episodes.length]), [[1, 3], [2, 3]]); // нулевого сезона нет
+  assert.deepEqual([s.status, s.left], [null, { episodes: 5, minutes: 200 }]);
+  assert.equal((await call('GET', `/works/${id}/episodes`, undefined, me!.id, 'en')).body.seasons[0].episodes[0].title, 'Episode 1.1');
+  const ids = s.seasons.flatMap((x: { episodes: { id: string }[] }) => x.episodes.map((e) => e.id)) as string[];
+
+  await call('PUT', `/me/want/${id}`);
+  let r = (await call('PUT', `/works/${id}/episodes`, { mark: [{ id: ids[0], on: day(0) }] })).body;
+  assert.deepEqual([r.series.status, r.series.next, r.undo], ['in_progress', ids[1], { mark: [], clear: [ids[0]], status: 'want' }]);
+  r = (await call('PUT', `/works/${id}/episodes`, r.undo)).body;
+  assert.deepEqual([r.series.status, r.series.next], ['want', ids[0]]);
+
+  await call('PUT', `/works/${id}/episodes`, { mark: [{ id: ids[0], on: day(0) }, { id: ids[1], on: day(0) }] });
+  assert.equal((await call('PUT', `/works/${id}/episodes/${ids[0]}/rating`, { rating: 4.5 })).code, 200);
+  assert.equal((await call('PUT', `/works/${id}/episodes/${ids[4]}/rating`, { rating: 4.5 })).code, 404);
+  assert.equal((await call('PUT', `/works/${id}/seasons/1/rating`, { rating: 5 })).code, 200);
+  assert.equal((await call('PUT', `/works/${id}/seasons/9/rating`, { rating: 5 })).code, 404);
+  // оценку сериала ставят и посреди сезона: из «Дальше смотреть» он не уходит
+  const rated = (await call('POST', '/entries', { workId: id, watchedOn: null, rating: 4 })).body;
+  assert.equal((await call('GET', '/me/series')).body.items[0].status, 'in_progress');
+  await call('DELETE', `/entries/${rated.id}`);
+  assert.equal((await call('GET', '/me/series')).body.items[0].status, 'in_progress');
+
+  // снял оценённую: «Вернуть» приносит и день, и оценку
+  r = (await call('PUT', `/works/${id}/episodes`, { clear: [ids[0]] })).body;
+  assert.deepEqual(r.undo.mark, [{ id: ids[0], on: day(0), rating: 4.5 }]);
+  s = (await call('PUT', `/works/${id}/episodes`, r.undo)).body.series;
+  assert.deepEqual([s.seasons[0].episodes[0].rating, s.seasons[0].episodes[0].on, s.seasons[0].rating], [4.5, day(0), 5]);
+
+  // всё вышедшее разом: невышедшая не отмечается, в дневник пачка не идёт
+  s = (await call('PUT', `/works/${id}/episodes`, { mark: ids.map((x) => ({ id: x })) })).body.series;
+  assert.deepEqual([s.status, s.next, s.soon, s.left.episodes], ['waiting', null, ids[5], 0]);
+  const days = (await call('GET', `/me/series/days?year=${day(0).slice(0, 4)}`)).body.items;
+  assert.deepEqual(days.map((d: { n: number; first: number[]; last: number[] }) => [d.n, d.first, d.last]), [[2, [1, 1], [1, 2]]]);
+  const shelf = (await call('GET', '/me/series')).body.items;
+  assert.deepEqual([shelf[0].soon.airDate, shelf[0].seen, shelf[0].aired], [day(7), 5, 5]);
+
+  // другой человек: своя чистая полка, фильмом сериал не считается
+  assert.deepEqual((await call('GET', '/me/series', undefined, other!.id)).body.items, []);
+  assert.equal((await call('GET', `/works/${id}/episodes`, undefined, other!.id)).body.seasons[0].episodes[0].seen, false);
+  assert.deepEqual((await call('GET', `/me/series/days?year=${day(0).slice(0, 4)}`, undefined, other!.id)).body.items, []);
+  assert.equal((await call('GET', '/me/profile')).body.counts.films, 0);
+
+  // записал целиком, не отмечая серий: досмотрел; удалил запись: снова «Хочу»
+  const e = (await call('POST', '/entries', { workId: id, rating: 5 }, other!.id)).body;
+  assert.equal((await call('GET', '/me/series', undefined, other!.id)).body.items[0].status, 'done');
+  await call('DELETE', `/entries/${e.id}`, undefined, other!.id);
+  assert.equal((await call('GET', '/me/series', undefined, other!.id)).body.items[0].status, 'want');
+  assert.equal((await call('PUT', `/works/${id}/watching`, { status: 'paused' })).body.status, 'paused');
+});

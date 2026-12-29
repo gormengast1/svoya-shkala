@@ -3,7 +3,7 @@ import { api, type TmdbLite } from '../api/index.ts';
 import { films, num, span } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
-import { LinkRow, SearchHead, Sec } from '../ui/Bits.tsx';
+import { LinkRow, SearchHead, Sec, Seg } from '../ui/Bits.tsx';
 import { Rail } from '../ui/Grid.tsx';
 import { Marks } from '../ui/Marks.tsx';
 import { freeTime, Ruler } from '../ui/Ruler.tsx';
@@ -11,11 +11,26 @@ import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { TmdbFilms } from '../ui/TmdbRail.tsx';
 import { ListForm, MyLists } from '../lists/bits.tsx';
 import { OpenedCard } from '../people/Opened.tsx';
-import { Friends } from '../people/Feed.tsx';
-import { QuizCard } from './Quiz.tsx';
+import { useParam } from '../place.ts';
+import { SeriesHome } from '../series/Home.tsx';
 import { tr } from '../i18n.ts';
 
+const KINDS = [tr('Фильмы'), tr('Сериалы')] as const;
+
+// Фильмы и сериалы: что выбрал, помнится и после ухода с вкладки, и в «Записать»
 export function Home() {
+  const [kind, setKind] = useParam<'film' | 'series'>('kind', 'film', ['film', 'series']);
+  const series = kind === 'series';
+  return (
+    <main className="screen">
+      <SearchHead title={tr('Кино')} kind={kind} />
+      <Seg label={tr('Что показать')} value={KINDS[series ? 1 : 0]} options={KINDS} onChange={(k) => setKind(k === KINDS[1] ? 'series' : 'film')} />
+      {series ? <SeriesHome /> : <FilmHome />}
+    </main>
+  );
+}
+
+function FilmHome() {
   const nav = useNav();
   const [listing, setListing] = useState(false);
   const d = useLoad(async () => {
@@ -29,23 +44,16 @@ export function Home() {
   }, [], 'home');
 
   if (!d.data) {
-    return (
-      <main className="screen">
-        <h1 className="sr">{tr('Кино')}</h1>
-        {d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={6} />}
-      </main>
-    );
+    return d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={6} />;
   }
   const { diary, want, popular, fives, rated } = d.data;
   // один фильм один раз: пересмотр не должен стоять рядом с собой
-  const recent = [...new Map([...api.pendingDiary(), ...diary].filter((e) => e.kind !== 'book').reverse().map((e) => [e.workId, { ...e, id: e.workId }])).values()].reverse();
+  const recent = [...new Map([...api.pendingDiary(), ...diary].filter((e) => (e.kind ?? 'film') === 'film').reverse().map((e) => [e.workId, { ...e, id: e.workId }])).values()].reverse();
   const minutes = freeTime.get();
   const fit = want.filter((w) => w.runtime && w.runtime <= minutes).length;
 
   return (
     <>
-    <main className="screen">
-      <SearchHead title={tr('Кино')} kind="film" />
       <OpenedCard />
       {recent.length === 0 && want.length === 0 && rated === 0 && <Welcome />}
       {want.length > 0 && (
@@ -62,17 +70,15 @@ export function Home() {
           </button>
         </>
       )}
-      {!api.demo && <QuizCard />}
       {recent.length > 0 && (
         <>
-          <Sec title={tr('Недавно смотрел')} link={tr('Дневник')} onClick={() => nav.setTab('diary')} />
+          <Sec title={tr('Недавно смотрел')} link={tr('Дневник')} onClick={() => nav.push({ name: 'diary' })} />
           <Rail
             items={recent.slice(0, 12)}
             note={(e) => (e.pending ? <span className="note">{e.refused ? tr('не принято') : tr('ждёт отправки')}</span> : <Marks rating={e.rating} size={12} />)}
           />
         </>
       )}
-      {!api.demo && <Friends />}
       {popular.length > 0 && <Popular items={popular} />}
       {(!api.demo || rated > 0 || want.length > 0) && (
         <>
@@ -85,8 +91,7 @@ export function Home() {
           </div>
         </>
       )}
-    </main>
-    {listing && <ListForm onClose={() => setListing(false)} onDone={(id) => nav.push({ name: 'list', id })} />}
+      {listing && <ListForm onClose={() => setListing(false)} onDone={(id) => nav.push({ name: 'list', id })} />}
     </>
   );
 }

@@ -49,7 +49,7 @@ export function ReviewSheet({ id, c, h, onClose }: { id: string; c: WorkCard; h?
   async function save() {
     const r = { body: text.trim(), spoiler };
     if (!h) {
-      await api.createEntry({ workId: id, watchedOn: null, rating: null, rewatch: false, liked: false, inCinema: false, hidden, review: r, clientId: crypto.randomUUID() }, { title: c.title, poster: c.work.posterPath, kind: c.reading ? 'book' : 'film' });
+      await api.createEntry({ workId: id, watchedOn: null, rating: null, rewatch: false, liked: false, inCinema: false, hidden, review: r, clientId: crypto.randomUUID() }, { title: c.title, poster: c.work.posterPath, kind: c.reading ? 'book' : c.work.kind === 'series' ? 'series' : 'film' });
       if (c.want) await api.setWant(id, false);
       return;
     }
@@ -63,7 +63,7 @@ export function ReviewSheet({ id, c, h, onClose }: { id: string; c: WorkCard; h?
     <Sheet label={tr('Рецензия')} onClose={onClose}>
         <SheetHead title={tr('Рецензия')} note={c.title} onClose={onClose} />
         <Restored on={!!old && d.restored} onReset={d.reset} />
-        <textarea className="fld" rows={7} autoFocus placeholder={c.reading ? tr('Пара слов о книге') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={text} maxLength={20000} onChange={(e) => (form.ok(), d.set(e.target.value))} {...form.bind('text')} />
+        <textarea className="fld" rows={7} autoFocus placeholder={c.reading ? tr('Пара слов о книге') : c.work.kind === 'series' ? tr('Пара слов о сериале') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={text} maxLength={20000} onChange={(e) => (form.ok(), d.set(e.target.value))} {...form.bind('text')} />
         <Miss of={form} at="text" />
         <div className="chips wrap" role="group" aria-label={tr('Отметки')}>
           <Chip on={spoiler} onClick={() => setSpoiler(!spoiler)}>{tr('Есть спойлеры')}</Chip>

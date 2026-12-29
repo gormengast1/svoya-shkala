@@ -11,17 +11,17 @@ import { useToast } from './Toast.tsx';
 type Item = TmdbLite & { seen?: boolean; rating?: number | null; role?: string | null };
 
 // Фильмы, которых у нас может ещё не быть: заводим при первом открытии
-export function TmdbFilms({ items, grid = false }: { items: Item[]; grid?: boolean }) {
+export function TmdbFilms({ items, grid = false, kind = 'film' }: { items: Item[]; grid?: boolean; kind?: 'film' | 'series' }) {
   const nav = useNav();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   async function open(tmdbId: number) {
     setBusy(true);
     try {
-      nav.push({ name: 'film', id: (await api.addTmdb(tmdbId)).id });
+      nav.push({ name: 'film', id: (await api.addTmdb(tmdbId, kind)).id });
     } catch (e) {
       haptic.fail();
-      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось открыть фильм') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось открыть') });
     } finally {
       setBusy(false);
     }

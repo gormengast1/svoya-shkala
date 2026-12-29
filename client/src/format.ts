@@ -69,13 +69,22 @@ export const genre = (g: string) => tr(`g:${g.toLowerCase()}`).replace(/^g:/, ''
 export const films = (n: number) => `${num(n)} ${plural(n, 'фильм', 'фильма', 'фильмов')}`;
 
 export const books = (n: number) => `${num(n)} ${plural(n, 'книга', 'книги', 'книг')}`;
+export const shows = (n: number) => `${num(n)} ${plural(n, 'сериал', 'сериала', 'сериалов')}`;
+export const seasons = (n: number) => `${num(n)} ${plural(n, 'сезон', 'сезона', 'сезонов')}`;
+export const eps = (n: number) => `${num(n)} ${plural(n, 'серия', 'серии', 'серий')}`;
+// «1 фильм, 2 сериала и 3 книги»
+const all = (xs: (string | false)[]) => {
+  const list = xs.filter(Boolean);
+  return list.length < 3 ? and(list) : and([list.slice(0, -1).join(', '), list.at(-1)!]);
+};
 export const pages = (n: number) => `${num(n)} ${plural(n, 'страница', 'страницы', 'страниц')}`;
 export const and = (xs: (string | false)[]) => xs.filter(Boolean).join(tr(' и '));
 // «3 фильма и 1 книга»: в дневнике они вместе. Повтор второй раз не считаем, как в итогах
 export function counted(list: { kind?: string; workId: string }[]): string {
   const b = new Set(list.filter((x) => x.kind === 'book').map((x) => x.workId)).size;
-  const f = new Set(list.filter((x) => x.kind !== 'book').map((x) => x.workId)).size;
-  return and([f > 0 && films(f), b > 0 && books(b)]);
+  const s = new Set(list.filter((x) => x.kind === 'series').map((x) => x.workId)).size;
+  const f = new Set(list.filter((x) => (x.kind ?? 'film') === 'film').map((x) => x.workId)).size;
+  return all([f > 0 && films(f), s > 0 && shows(s), b > 0 && books(b)]);
 }
 
 // «2 ч», «45 мин», «1 ч 40 мин»

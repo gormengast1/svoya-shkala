@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { api, type HistoryItem, type WorkCard } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { country, endAt, genre, num, rating as fmt, runtime } from '../format.ts';
+import { country, endAt, genre, num, rating as fmt, runtime, seasons } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { haptic, openLink } from '../tg.ts';
+import { NextUp, Seasons, StatusPick } from '../series/Episodes.tsx';
 import { AddToList } from '../lists/bits.tsx';
 import { WorkPeople } from '../people/WorkPeople.tsx';
 import { Bars } from '../ui/Bars.tsx';
@@ -24,6 +25,7 @@ import { say, toggleLike, useHistory, Visit } from './history.tsx';
 import { useRating } from './useRating.ts';
 import { lang, titleLang, tr, trReady } from '../i18n.ts';
 
+// Карточка фильма и сериала. У сериала главное действие не «Записать», а «Отметить серию»
 export function Film({ id }: { id: string }) {
   const nav = useNav();
   const toast = useToast();
@@ -34,7 +36,9 @@ export function Film({ id }: { id: string }) {
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
   const facts_ = useLoad(() => api.facts(id), [id]);
-  const adapted = useLoad(() => api.adapted(id), [id]);
+  const series = c?.work.kind === 'series';
+  const adapted = useLoad(() => (!c || series ? Promise.resolve(null) : api.adapted(id)), [id, !c, series]);
+  const ep = useLoad(() => (series ? api.series.of(id) : Promise.resolve(null)), [id, series]);
   const [listing, setListing] = useState(false);
   const [review, setReview] = useState<{ h?: HistoryItem } | null>(null);
   useChrome({ back: nav.pop });
@@ -48,7 +52,7 @@ export function Film({ id }: { id: string }) {
   const seen = history.length > 0 || value != null;
   const written = history.find((h) => h.review);
   const f = facts_.data?.facts;
-  const facts = [w.year, runtime(w.runtimeMin), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
+  const facts = [w.year, series && ep.data ? seasons(ep.data.seasons.length) : null, runtime(w.runtimeMin) && (series ? tr('серия {0}', runtime(w.runtimeMin)!) : runtime(w.runtimeMin)), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
 
   // по нескольким голосам средняя случайна; у TMDB шкала до 10, у нас до 5
   const others = w.vote && (w.votes ?? 0) >= 10 ? tr('Средняя в TMDB {0} из 5, оценок: {1}', fmt(Math.round(w.vote * 5) / 10), num(w.votes!)) : undefined;
@@ -79,8 +83,9 @@ export function Film({ id }: { id: string }) {
             {!!w.directors?.length && <p className="note">{w.directors.join(', ')}</p>}
             <p className="note">{facts}</p>
             {!!w.genres?.length && <p className="note">{w.genres.slice(0, 3).map(genre).join(', ')}</p>}
-            {!seen && w.runtimeMin != null && <p className="note">{tr('Если начать сейчас, до {0}', endAt(w.runtimeMin))}</p>}
-            {!seen && (
+            {!series && !seen && w.runtimeMin != null && <p className="note">{tr('Если начать сейчас, до {0}', endAt(w.runtimeMin))}</p>}
+            {series && ep.data && <StatusPick id={id} s={ep.data} />}
+            {!series && !seen && (
               <Chip on={c.want} onClick={() => void quiet(() => api.setWant(id, !c.want), c.want ? tr('Убрали из «Хочу посмотреть»') : tr('Добавили в «Хочу посмотреть»'))}>
                 <Icon name={c.want ? 'check' : 'plus'} size={16} />{tr('Хочу посмотреть')}
               </Chip>
@@ -89,10 +94,12 @@ export function Film({ id }: { id: string }) {
           <button className="ib edge" aria-label={tr('Ещё')} aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="more" /></button>
         </header>
 
+        {series && (ep.data ? <NextUp id={id} title={c.title} s={ep.data} /> : ep.error ? <ErrorBox error={ep.error} retry={ep.reload} /> : <div className="skel" style={{ height: 160, borderRadius: 20 }} />)}
+
         <RatingCard value={value} onChange={set} counts={c.my.scale} peers={peers.data} liked={c.my.liked} onLike={() => void like()} empty={seen ? tr('Смотрел, без оценки') : undefined} others={others} />
 
         <div className="btns">
-          <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? tr('Записать ещё раз') : tr('Записать просмотр')}</button>
+          {!series && <button className="btn btn-main" onClick={() => nav.log(id)}>{seen ? tr('Записать ещё раз') : tr('Записать просмотр')}</button>}
           <button className="btn" onClick={() => setReview({ h: written ?? history[0] })}>{written ? tr('Изменить рецензию') : tr('Рецензия')}</button>
         </div>
         {(f?.trailer || !api.demo) && <div className="btns">
@@ -111,6 +118,8 @@ export function Film({ id }: { id: string }) {
         )}
 
         {adapted.data && <BookOf books={adapted.data.books} film={value} />}
+
+        {series && ep.data && <Seasons key={id} id={id} title={c.title} s={ep.data} />}
 
         {history.length > 0 && (
           <>
@@ -145,7 +154,7 @@ export function Film({ id }: { id: string }) {
             <span className="note">{tr('Смотрели: {0}, нравится: {1}', num(c.community.seen ?? c.community.watchers), num(c.community.likes ?? 0))}</span>
           </section>
         )}
-        {f && <Around f={f} tmdbId={w.tmdbId} />}
+        {f && <Around f={f} tmdbId={w.tmdbId} kind={series ? 'series' : 'film'} />}
         {c.attribution && <p className="note">{trReady(c.attribution)}</p>}
       </main>
       {listing && <AddToList workId={id} title={c.title} onClose={() => setListing(false)} />}
@@ -159,7 +168,7 @@ export function Film({ id }: { id: string }) {
 export async function mark(id: string, c: WorkCard, rating: number | null, liked: boolean) {
   await api.createEntry(
     { workId: id, watchedOn: null, rating, rewatch: false, liked, inCinema: false, clientId: crypto.randomUUID() },
-    { title: c.title, poster: c.work.posterPath },
+    { title: c.title, poster: c.work.posterPath, kind: c.work.kind === 'series' ? 'series' : 'film' },
   );
   if (c.want) await api.setWant(id, false);
 }

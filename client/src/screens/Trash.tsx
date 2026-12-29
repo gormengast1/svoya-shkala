@@ -36,7 +36,7 @@ export function Trash() {
       {d.items?.length === 0 && (
         <Empty title={tr('Здесь пусто')}>
           <p className="note">{tr('Удалишь запись, рецензию, цитату, книгу или список, и их можно будет вернуть отсюда')}</p>
-          <button className="btn" onClick={() => nav.setTab('diary')}>{tr('Открыть дневник')}</button>
+          <button className="btn" onClick={() => nav.push({ name: 'diary' })}>{tr('Открыть дневник')}</button>
         </Empty>
       )}
       {!!d.items?.length && (

@@ -118,7 +118,7 @@ export async function blockPicture(b: Block): Promise<Blob> {
   const tall = rows.some((r) => r.lead ?? r.side);
   // До трёх строк с постерами: имя сверху, постеры под ним во всю ширину
   const strip = rows.length <= 3 && rows.every((r) => r.side?.length);
-  const least = strip ? 300 : tall ? 150 : 92;
+  const least = strip ? 300 : tall ? 128 : 92;
   const room = Math.max(1, Math.floor((END - y - heads * HEAD) / least));
   let left = room;
   const shown = rows.filter((r) => r.head || left-- > 0);

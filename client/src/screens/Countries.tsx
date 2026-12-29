@@ -48,8 +48,7 @@ export function Countries() {
           <div className="list">
             {items.map((c) => (
               <button key={c.code} type="button" onClick={() => open(c.code)}>
-                <span className="grow t16">{country(c.code)}</span>
-                <span className="m">{films(c.n)}</span>
+                <span className="grow"><span className="t16" style={{ display: 'block' }}>{country(c.code)}</span><span className="note">{films(c.n)}</span></span>
                 <Icon name="chevron" size={16} />
               </button>
             ))}

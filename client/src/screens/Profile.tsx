@@ -30,7 +30,7 @@ export function Profile({ me }: { me: Me }) {
 
   return (
     <main className="screen">
-      <div className="row" style={{ gap: 16 }}>
+      <div className="row roomy" style={{ gap: 16 }}>
         <Face who={{ name: s?.name ?? me.name, photo: s?.open && s.showPhoto ? s.photo : null }} size={80} />
         <div className="grow">
           <h1 className="t24">{s?.name ?? me.name}</h1>

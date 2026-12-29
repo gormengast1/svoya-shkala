@@ -30,7 +30,8 @@ function begun(workId: string): Filled | null {
 // Главная кнопка — MainButton Telegram «Записать».
 export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const d = useLoad(() => api.work(workId), [workId]);
+  // карточка уже в памяти: записать можно и без связи
+  const d = useLoad(() => api.work(workId), [workId], `work.${workId}`);
   const c = d.data;
   const peers = useLoad(() => api.peers(workId), [workId]);
   const book = !!c?.reading;

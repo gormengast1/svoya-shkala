@@ -30,7 +30,7 @@ export function GoalCard({ g, onEdit }: { g: Goal | null; onEdit: () => void }) 
       <span className="pb" aria-hidden="true"><i style={{ width: `${Math.min(100, (g.done / g.books) * 100)}%` }} /></span>
       <span className="note">
         {head}
-        {'left' in p && <>{'. '}{tr('Осталось {0}, по одной раз в {1}', books(p.left), `${p.everyDays} ${plural(p.everyDays, 'день', 'дня', 'дней')}`)}</>}
+        {'left' in p && <>{'. '}{p.everyDays === 1 ? tr('Осталось {0}, по одной в день', books(p.left)) : tr('Осталось {0}, по одной раз в {1}', books(p.left), `${p.everyDays} ${plural(p.everyDays, 'день', 'дня', 'дней')}`)}</>}
       </span>
     </button>
   );

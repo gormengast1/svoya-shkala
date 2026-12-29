@@ -699,6 +699,7 @@ export const TEXTS: Record<string, readonly [string, string]> = {
   'Идёшь по плану': ['Right on track', 'Reja boʻyicha ketyapsiz'],
   'Опережаешь план: {0}': ['Ahead of plan: {0}', 'Rejadan oldindasiz: {0}'],
   'Отстаёшь от плана: {0}': ['Behind plan: {0}', 'Rejadan ortdasiz: {0}'],
+  'Осталось {0}, по одной в день': ['{0} to go, one a day', '{0} qoldi, har kuni bittadan'],
   'Осталось {0}, по одной раз в {1}': ['{0} to go, one every {1}', '{0} qoldi, har {1}da bittadan'],
   'Цель на {0} год': ['Goal for {0}', '{0}-yil maqsadi'],
   'Цель сохранена': ['Goal saved', 'Maqsad saqlandi'],

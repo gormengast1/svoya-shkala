@@ -10,7 +10,9 @@ export type Route =
   | { name: 'reader'; id: string; file?: File } // file — только что выбранный
   | { name: 'library'; shelf?: Shelf }
   | { name: 'own'; title: string } // добавить книгу, которой нигде нет
-  | { name: 'search'; kind: Kind }
+  | { name: 'search'; kind: Kind; into?: 'want' | 'in_progress' } // into — сразу на полку
+  | { name: 'author'; who: string } // книги автора
+  | { name: 'bookStats' }
   | { name: 'want'; short?: boolean }
   | { name: 'time' }
   | { name: 'chance'; films: TimedFilm[]; blind: boolean } // случайный из отобранных

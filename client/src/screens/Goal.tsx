@@ -22,9 +22,9 @@ export function GoalCard({ g, onEdit }: { g: Goal | null; onEdit: () => void }) 
   const by = 'by' in p ? books(p.by) : '';
   const head = p.kind === 'reached' ? tr('Цель выполнена') : p.kind === 'soon' ? tr('Начнётся 1 января') : p.kind === 'even' ? tr('Идёшь по плану') : p.kind === 'ahead' ? tr('Опережаешь план: {0}', by) : tr('Отстаёшь от плана: {0}', by);
   return (
-    <button className="card" onClick={onEdit}>
+    <button className="aim" onClick={onEdit}>
       <span className="row" style={{ alignItems: 'baseline' }}>
-        <span className="serif t20 grow">{tr('Цель на {0} год', g.year)}</span>
+        <span className="m grow">{tr('Цель на {0} год', g.year)}</span>
         <span className="m">{tr('{0} из {1}', num(g.done), num(g.books))}</span>
       </span>
       <span className="pb" aria-hidden="true"><i style={{ width: `${Math.min(100, (g.done / g.books) * 100)}%` }} /></span>

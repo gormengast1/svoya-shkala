@@ -61,6 +61,7 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
         <SheetHead title={c.title} onClose={onClose} />
         <div className="list">
           {!api.demo && item('list', tr('На полку'), () => setListing(true))}
+          {r.status === 'want' && item('up', r.next ? tr('Снять с первого места') : tr('Поставить первой'), () => void act(() => api.markBook(id, { next: !r.next }), r.next ? tr('Книга снова в общем порядке') : tr('Эта книга следующая')))}
           {r.status === 'done' && item('rewatch', tr('Перечитать'), () => void act(() => api.setBook(id, { status: 'in_progress', page: 0 }), tr('Читаешь заново')))}
           {open && item('book', r.pages ? tr('Страница и число страниц') : tr('Указать число страниц'), () => (onClose(), nav.page(id)))}
           {r.status === 'in_progress' && item('clock', tr('Отложить на время'), move('paused', tr('Отложили')))}

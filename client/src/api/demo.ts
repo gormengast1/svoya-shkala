@@ -232,6 +232,7 @@ export function createDemoApi(): Api {
     addOwnBook: () => Promise.reject(new Error('Книги работают только в Telegram')),
     books: () => wait({ items: [] }),
     setBook: () => Promise.reject(new Error('Книги работают только в Telegram')),
+    markBook: () => Promise.reject(new Error('Книги работают только в Telegram')),
     removeBook: () => Promise.reject(new Error('Книги работают только в Telegram')),
     setCover: () => Promise.reject(new Error('Книги работают только в Telegram')),
     dropCover: () => Promise.reject(new Error('Книги работают только в Telegram')),

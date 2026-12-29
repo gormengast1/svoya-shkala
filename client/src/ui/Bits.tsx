@@ -17,10 +17,10 @@ export function Sec({ title, link, onClick }: { title: string; link?: string; on
 }
 
 // Заголовок со стрелками: год или месяц
-export function Turn({ title, prev, next, onPrev, onNext }: { title: string; prev: string; next: string; onPrev: (() => void) | null; onNext: (() => void) | null }) {
+export function Turn({ title, prev, next, onPrev, onNext, ruled = false }: { title: string; ruled?: boolean; prev: string; next: string; onPrev: (() => void) | null; onNext: (() => void) | null }) {
   const step = (go: () => void) => () => (haptic.select(), go());
   return (
-    <div className="sec">
+    <div className={`sec${ruled ? ' ruled' : ''}`}>
       <h2 aria-live="polite">{title}</h2>
       {(onPrev || onNext) && (
         <>

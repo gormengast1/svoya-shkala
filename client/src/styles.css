@@ -450,11 +450,6 @@ img.avatar { object-fit: cover; background: var(--dis); }
 .pick:focus-within { outline: 2px solid var(--line2); outline-offset: 2px; }
 
 /* Подбор книги по объёму */
-.sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); gap: 8px; }
-.sizes button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 64px; border: 1px solid var(--line); border-radius: 12px; }
-.sizes .note { white-space: nowrap; }
-.sizes button:active { background: var(--dis); }
-.sizes button:disabled { opacity: 0.5; }
 
 /* Корешки: цвета из обложки, толщина по числу страниц. Стоят или лежат на одной линии */
 .spine { position: relative; flex: none; background: linear-gradient(var(--dir, 90deg), #0001, #fff1 20%, #0000 45%, #0000 80%, #0002), var(--band, none), var(--s1); color: var(--si); border-radius: 2px; box-shadow: inset 0 0 0 1px var(--edge); font-size: 0.75rem; line-height: 1rem; font-weight: 500; overflow: hidden; transition: transform 0.2s var(--ease); }
@@ -500,7 +495,6 @@ button.bm-d:active { opacity: 0.6; }
 .bm-w > i { grid-row: 1; align-self: start; height: 4px; margin-top: calc(24px + var(--lane) * 8px); margin-bottom: 4px; box-shadow: inset 0 0 0 1px var(--edge); }
 .bm-w > i[data-from] { margin-left: 25%; margin-left: calc(50% / 7); border-radius: 3px 0 0 3px; }
 .bm-w > i[data-to] { margin-right: 4px; border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
-.quote .text { display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Ошибка у поля: знак, слова и рамка */
 .miss { display: flex; align-items: flex-start; gap: 6px; padding-top: 4px; font-weight: 500; text-align: left; }
@@ -548,3 +542,27 @@ header.top > .ib { margin-left: auto; }
 .wide.has-fb-back .root .screen { padding-top: 12px; }
 .wide .fb-bar { padding-left: calc(96px + clamp(360px, 34vw, 440px) + 20px); }
 .wide .toast { left: calc(var(--rail) + var(--side) + 20px); }
+
+/* Книги: разделы на тонких чёрных линиях, без рамок вокруг */
+.sec.ruled { margin: 16px 0 0; border-bottom: 1px solid var(--ink); gap: 4px; }
+.sec.ruled .ib:last-child { margin-right: -12px; }
+.aim { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 44px; text-align: left; }
+.aim .pb { height: 4px; }
+.now { display: flex; flex-direction: column; gap: 16px; }
+.now .btns { gap: 8px; }
+.now .btns .ib { margin-right: -12px; }
+.tick { font-variant-numeric: tabular-nums; }
+.picked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 60px; }
+.picked > .row { flex: 1 1 10rem; min-width: 0; min-height: 60px; text-align: left; }
+.chip > span > b { color: var(--ink); }
+.quote { align-items: flex-start; }
+.quote > .col { gap: 8px; text-align: left; }
+.quote .serif { white-space: pre-line; text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; }
+.quote > .ib { margin: -8px -12px 0 0; }
+.shares { display: flex; flex-direction: column; gap: 12px; }
+.share { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; }
+.share .pb { grid-column: 1 / -1; }
+.log { list-style: none; padding: 0; }
+.log li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.bys { display: flex; flex-wrap: wrap; gap: 0 12px; margin: -12px 0; }
+.bys button { min-height: 44px; color: var(--ink2); text-align: left; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }

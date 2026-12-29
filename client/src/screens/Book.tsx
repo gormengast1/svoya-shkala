@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { daysLeft } from '@domain/books.ts';
 import { api, type BookNote, type HistoryItem, type Shelf } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { isoDate, longDate, pages, WEEK, weekday } from '../format.ts';
+import { dayLabel, isoDate, longDate, pages, span, WEEK, weekday } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { haptic } from '../tg.ts';
@@ -20,6 +20,8 @@ import { NoteRow, NoteSheet } from './NoteSheet.tsx';
 import { BookSheet } from './BookSheet.tsx';
 import { FilmSkeleton } from './Film.tsx';
 import { FilmsOf } from './Adapted.tsx';
+import { FeltSheet, feltText } from '../shelf/Felt.tsx';
+import { ReadButtons } from '../shelf/ReadButtons.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
 import { ReviewSheet } from './ReviewSheet.tsx';
 import { SHELVES } from './Library.tsx';
@@ -36,6 +38,7 @@ export function Book({ id }: { id: string }) {
   const d = useLoad(() => api.work(id), [id], `work.${id}`);
   const c = d.data;
   const [sheet, setSheet] = useState(false);
+  const [feeling, setFeeling] = useState(false);
   const [whole, setWhole] = useState(false);
   const [review, setReview] = useState<HistoryItem | null>(null);
   const notes = useLoad(() => (api.demo ? Promise.resolve({ items: [] }) : api.notes.of(id)), [id]);
@@ -76,7 +79,7 @@ export function Book({ id }: { id: string }) {
           <Poster title={c.title} path={w.posterPath} author={author} big w={112} />
           <div className="col grow" style={{ gap: 8 }}>
             <h1 className="t24" lang={titleLang}>{c.title}</h1>
-            {author && <p className="note">{author}</p>}
+            {author && (c.own ? <p className="note">{author}</p> : <p className="bys">{w.directors!.map((a) => <button key={a} onClick={() => nav.push({ name: 'author', who: a })}>{a}</button>)}</p>)}
             <p className="note">{[w.year, r.pages && pages(r.pages)].filter(Boolean).join(' · ')}</p>
             {(!r.status || r.status === 'want') && (
               <Chip on={r.status === 'want'} onClick={() => void run(() => (r.status ? api.removeBook(id) : api.setBook(id, { status: 'want' })), r.status ? tr('Убрали из «Хочу прочитать»') : tr('Добавили в «Хочу прочитать»'))}>
@@ -93,13 +96,11 @@ export function Book({ id }: { id: string }) {
         {(reading || r.status === 'paused' || r.status === 'dropped') && (
           <section className="card" aria-label={tr('Сколько прочитано')}>
             <Progress b={r} />
-            <PageLine b={r} time />
-            <div className="btns">
-              {reading
-                ? <button className="btn btn-main" onClick={() => nav.page(id)}>{tr('Отметить')}</button>
-                : <button className="btn btn-main" onClick={() => void move('in_progress', tr('Теперь ты читаешь эту книгу'))}>{tr('Читать дальше')}</button>}
-              {reading && <button className="btn" onClick={() => nav.log(id)}>{tr('Дочитал')}</button>}
-            </div>
+            <PageLine b={r} time speed={r.speed} />
+            {reading
+              ? <ReadButtons id={id} />
+              : <button className="btn btn-main" onClick={() => void move('in_progress', tr('Теперь ты читаешь эту книгу'))}>{tr('Читать дальше')}</button>}
+            {reading && <button className="link" onClick={() => nav.log(id)}>{tr('Дочитал')}</button>}
           </section>
         )}
         {reading && read > 0 && (
@@ -129,6 +130,16 @@ export function Book({ id }: { id: string }) {
           />
         )}
 
+        {(r.status === 'done' || r.status === 'dropped') && !api.demo && (
+          <div className="list">
+            <button aria-haspopup="dialog" onClick={() => setFeeling(true)}>
+              <Icon name="pencil" />
+              <span className="col grow" style={{ gap: 0 }}><span className="t16">{tr('Какой она была?')}</span><span className="note">{r.felt?.length ? feltText(r.felt) : tr('Настроение и темп, пара слов')}</span></span>
+            </button>
+          </div>
+        )}
+        {!!r.said?.length && <p className="note">{tr('Читатели чаще говорят: {0}', feltText(r.said).toLowerCase())}</p>}
+
         {c.overview && (
           <div>
             <p className={`text about${whole ? '' : ' cut'}`}>{c.overview}</p>
@@ -137,6 +148,8 @@ export function Book({ id }: { id: string }) {
         )}
 
         {adapted.data && <FilmsOf films={adapted.data.films} book={value} />}
+
+        {!!r.days?.length && <Journal days={r.days} />}
 
         {!api.demo && (!!r.status || !!notes.data?.items.length) && (
           <>
@@ -174,7 +187,23 @@ export function Book({ id }: { id: string }) {
       </main>
       {review && <ReviewSheet id={id} c={c} h={review} onClose={() => setReview(null)} />}
       {note && <NoteSheet book={{ id, title: c.title, page: reading ? r.page : 0 }} old={note === 'new' ? undefined : note} onClose={() => setNote(null)} />}
+      {feeling && <FeltSheet id={id} title={c.title} now={r.felt ?? []} onClose={() => setFeeling(false)} />}
       {sheet && <BookSheet id={id} c={c} onClose={() => setSheet(false)} />}
+    </>
+  );
+}
+
+const FEW = 5;
+// Журнал: сколько страниц и минут в какой день
+function Journal({ days }: { days: { day: string; pages: number; minutes: number | null }[] }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <Sec title={tr('Журнал чтения')} />
+      <ul className="log">
+        {(all ? days : days.slice(0, FEW)).map((d) => <li key={d.day}><span>{dayLabel(d.day)}</span><span className="note">{[pages(d.pages), d.minutes && span(d.minutes)].filter(Boolean).join(' · ')}</span></li>)}
+      </ul>
+      {!all && days.length > FEW && <button className="link" onClick={() => setAll(true)}>{tr('Показать все дни')}</button>}
     </>
   );
 }

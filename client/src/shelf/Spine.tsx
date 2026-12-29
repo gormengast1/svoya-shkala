@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { MyBook } from '../api/index.ts';
 import { titleLang, tr } from '../i18n.ts';
 import { useNav } from '../nav.tsx';
@@ -25,9 +25,8 @@ function Spine({ b, on, text = true, style, onPick }: { b: MyBook; on: boolean; 
 function Picked({ b, note, children }: { b: MyBook; note?: string; children?: ReactNode }) {
   const nav = useNav();
   return (
-    <div className="list" aria-live="polite">
-      <div>
-        <button className="row grow" onClick={() => nav.push({ name: 'book', id: b.id })}>
+    <div className="picked" aria-live="polite">
+        <button className="row" onClick={() => nav.push({ name: 'book', id: b.id })}>
           <Poster title={b.title} path={b.poster} author={by(b)} w={40} />
           <span className="col grow" style={{ gap: 0 }}>
             <b className="t16 two" lang={titleLang}>{b.title}</b>
@@ -37,7 +36,6 @@ function Picked({ b, note, children }: { b: MyBook; note?: string; children?: Re
           {!children && <Icon name="chevron" size={16} />}
         </button>
         {children}
-      </div>
     </div>
   );
 }
@@ -46,9 +44,14 @@ function Picked({ b, note, children }: { b: MyBook; note?: string; children?: Re
 export function Standing({ books, note, action }: { books: MyBook[]; note: (b: MyBook) => string; action?: (b: MyBook) => ReactNode }) {
   const [id, setId] = useState<string | null>(null);
   const on = books.find((b) => b.id === id) ?? books[0]!;
+  const row = useRef<HTMLDivElement>(null);
+  const first = books[0]!.id;
+  useEffect(() => {
+    row.current!.scrollLeft = 0; // первой встала другая книга: показываем её
+  }, [first]);
   return (
     <>
-      <div className="stand" role="group" aria-label={tr('Корешки')}>
+      <div ref={row} className="stand" role="group" aria-label={tr('Корешки')}>
         {books.map((b) => <Spine key={b.id} b={b} on={b === on} onPick={() => setId(b.id)} style={{ width: standing(b.pages), height: 140 + (hash(b.title) % 5) * 7 + (b === on ? 12 : 0) }} />)}
       </div>
       <Picked b={on} note={note(on)}>{action?.(on)}</Picked>

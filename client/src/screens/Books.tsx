@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type MyBook } from '../api/index.ts';
-import { books, num, pages } from '../format.ts';
+import { books } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
 import { LinkRow, SearchHead, Sec } from '../ui/Bits.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { tr } from '../i18n.ts';
 import { ListForm, ListRow } from '../lists/bits.tsx';
-import { useAct } from '../people/bits.tsx';
+import { FeltAsk } from '../shelf/Felt.tsx';
+import { Head } from '../shelf/Head.tsx';
+import { Next } from '../shelf/Next.tsx';
 import { BookMonth } from '../shelf/BookMonth.tsx';
 import { QuoteCard } from '../shelf/QuoteCard.tsx';
 import { Reading } from '../shelf/Reading.tsx';
-import { Standing } from '../shelf/Spine.tsx';
 import { YearPile } from '../shelf/YearPile.tsx';
 import { GoalCard, GoalSheet } from './Goal.tsx';
 import { NoteSheet } from './NoteSheet.tsx';
-import { SizeCard } from './Size.tsx';
 
 export const useShelf = () => useLoad(() => api.books(), [], 'books');
 
@@ -26,7 +26,6 @@ export function Books() {
   const shelves = useLoad(() => (api.demo ? Promise.resolve({ items: [] }) : api.lists.mine()), [], 'lists');
   const [open, setOpen] = useState<'goal' | 'shelf' | null>(null);
   const [quoting, setQuoting] = useState<MyBook | null>(null);
-  const { busy, act } = useAct();
   const close = () => setOpen(null);
   // Цвета корешков сервер считает после ответа: заглядываем, пока их число тает
   const left = useRef(Infinity);
@@ -49,35 +48,28 @@ export function Books() {
   const on = (s: MyBook['status']) => all.filter((b) => b.status === s);
   const now = on('in_progress');
   const want = on('want');
+  const begin = () => nav.push({ name: 'search', kind: 'book', into: 'in_progress' });
   const own = shelves.data?.items.filter((l) => l.shelf) ?? [];
 
   return (
     <>
     <main className="screen">
       <SearchHead title={tr('Книги')} kind="book" />
-      {now.length > 0 && <Sec title={tr('Читаю сейчас')} />}
-      {now.length > 0 && <Reading books={now} onNote={setQuoting} />}
+      {!api.demo && d.data.goal && <GoalCard g={d.data.goal} onEdit={() => setOpen('goal')} />}
+      <Head title={tr('Читаю сейчас')} n={now.length} add={tr('Выбрать, что читаешь')} onAdd={now.length ? begin : undefined} />
+      {now.length > 0 && <Reading books={now} speed={d.data.speed ?? null} onNote={setQuoting} />}
       {!now.length && (
-        <div className="card">
-          <h2>{all.length ? tr('Сейчас книги нет') : tr('Что читаешь?')}</h2>
-          <p className="note">{want.length ? tr('Возьми одну из списка ниже и нажми «Начать читать»') : tr('Найди книгу и отмечай страницы: видно, сколько осталось и когда дочитаешь')}</p>
-        </div>
-      )}
-      {want.length > 0 && (
         <>
-          <Sec title={tr('Дальше')} link={tr('Все {0}', num(want.length))} onClick={() => nav.push({ name: 'library', shelf: 'want' })} />
-          <Standing
-            books={want.slice(0, 40)}
-            note={(b) => (b.pages ? pages(b.pages) : '')}
-            action={(b) => <button className="btn small" disabled={busy} onClick={() => void act(() => api.setBook(b.id, { status: 'in_progress' }), tr('Теперь ты читаешь эту книгу'))}>{tr('Читать')}</button>}
-          />
+          <p className="note">{want.length ? tr('Возьми книгу с полки ниже или найди другую') : tr('Отмечай страницы и время: видно, сколько осталось и когда дочитаешь')}</p>
+          <button className={`btn${want.length ? '' : ' btn-main'}`} onClick={begin}>{tr('Выбрать книгу')}</button>
         </>
       )}
-      <SizeCard want={want} />
+      <FeltAsk all={all} />
+      {all.length > 0 && <Next want={want} />}
+      {!!d.data.notes && <QuoteCard total={d.data.notes} all={all} onNote={setQuoting} />}
       <YearPile all={all} />
-      {!api.demo && <GoalCard g={d.data.goal ?? null} onEdit={() => setOpen('goal')} />}
+      {!api.demo && !d.data.goal && <GoalCard g={null} onEdit={() => setOpen('goal')} />}
       <BookMonth all={all} />
-      {!!d.data.notes && <QuoteCard total={d.data.notes} />}
       {!api.demo && all.length > 0 && (
         <>
           <Sec title={tr('Свои полки')} />
@@ -90,6 +82,7 @@ export function Books() {
       {all.length > 0 && (
         <div className="list">
           <LinkRow icon="book" text={tr('Вся библиотека')} note={books(all.length)} onClick={() => nav.push({ name: 'library' })} />
+          {all.some((b) => b.status === 'done') && <LinkRow icon="chart" text={tr('Статистика')} note={tr('Сколько, какие книги и как быстро')} onClick={() => nav.push({ name: 'bookStats' })} />}
         </div>
       )}
     </main>

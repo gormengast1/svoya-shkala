@@ -16,6 +16,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { Felt } from '../domain/felt.ts';
 import type { PrivacySettings } from '../domain/privacy.ts';
 import type { Question } from '../domain/quiz.ts';
 import type { ImportedList } from '../import/letterboxd.ts';
@@ -319,6 +320,8 @@ export const userWorks = pgTable(
     progressUnit: text('progress_unit'), // pages | percent | episodes
     pages: smallint('pages'), // страниц в своём издании, если не как в каталоге
     customPoster: text('custom_poster'),
+    nextAt: timestamp('next_at', { withTimezone: true }), // поставил книгу первой на полке «Дальше»
+    felt: text('felt').array().$type<Felt[]>(), // какой была книга (domain/felt.ts)
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.workId] }), index('user_works_status').on(t.userId, t.status)],
@@ -351,6 +354,7 @@ export const progressEvents = pgTable(
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     workId: uuid('work_id').notNull().references(() => works.id),
     amount: integer('amount').notNull(),
+    minutes: smallint('minutes'), // сколько читал, если засекал время
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('progress_user_work').on(t.userId, t.workId, t.at)],

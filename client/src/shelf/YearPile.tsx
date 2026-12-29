@@ -22,7 +22,7 @@ export function YearPile({ all }: { all: MyBook[] }) {
   const note = (b: MyBook) => [year && longDate(day(b)!), b.rating && tr('оценка {0}', dec(b.rating))].filter(Boolean).join(' · ');
   return (
     <>
-      <Turn title={year || tr('Без даты')} onPrev={i > 0 ? () => go(-1) : null} onNext={i < keys.length - 1 ? () => go(1) : null} prev={tr('Предыдущий год')} next={tr('Следующий год')} />
+      <Turn ruled title={year || tr('Без даты')} onPrev={i > 0 ? () => go(-1) : null} onNext={i < keys.length - 1 ? () => go(1) : null} prev={tr('Предыдущий год')} next={tr('Следующий год')} />
       {list.length > 10 && <div className="row note"><span className="grow">{books(list.length)}</span>{total > 0 && pages(total)}</div>}
       <Lying
         key={year}

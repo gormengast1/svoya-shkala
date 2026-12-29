@@ -131,6 +131,9 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     setBook: async (id, p) => {
       await call('PUT', `/me/books/${id}`, p);
     },
+    markBook: async (id, p) => {
+      await call('PATCH', `/me/books/${id}`, p);
+    },
     removeBook: (id) => call('DELETE', `/me/books/${id}`),
     async setCover(id, photo) {
       const fd = new FormData();

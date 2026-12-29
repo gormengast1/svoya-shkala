@@ -14,12 +14,12 @@ export function Progress({ b }: { b: Place }) {
 }
 
 // «с. 120 из 440 · 27% · ещё около 10 ч 40 мин»
-export function PageLine({ b, time = false }: { b: Place; time?: boolean }) {
+export function PageLine({ b, time = false, speed }: { b: Place; time?: boolean; speed?: number | null }) {
   if (!b.pages) return <span className="note">{b.page ? tr('с. {0}', num(b.page)) : tr('Ещё не начал')}</span>;
   return (
     <span className="note">
       {tr('с. {0} из {1} · {2}%', num(b.page), num(b.pages), Math.round((b.page / b.pages) * 100))}
-      {time && b.page < b.pages && <>{' '}{tr('· ещё около {0}', span(minutesLeft(b.page, b.pages)))}</>}
+      {time && b.page < b.pages && <>{' '}{tr('· ещё около {0}', span(minutesLeft(b.page, b.pages, speed)))}</>}
     </span>
   );
 }

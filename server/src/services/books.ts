@@ -1,4 +1,4 @@
-import { sameBook, wordsOf } from '../domain/books.ts';
+import { isbnOf, sameBook, wordsOf } from '../domain/books.ts';
 
 // Книги ищем сразу в трёх местах: Google Books, Open Library, FantLab. Одну и ту же книгу
 // складываем в одну строку: обложку берём у первого, у кого она есть, год у того, кто знает
@@ -139,7 +139,7 @@ export function merge(a: FoundBook, b: FoundBook): FoundBook {
 // Чем выше книга у каждого источника и чем больше источников её знают, тем она выше у нас.
 export function combine(lists: FoundBook[][], q: string): FoundBook[] {
   const out: { b: FoundBook; score: number }[] = [];
-  const asked = wordsOf(q);
+  const asked = isbnOf(q) ? [] : wordsOf(q); // номера в названии нет, сверять не с чем
   for (const list of lists) {
     list.forEach((b, i) => {
       if (!b.title) return;
@@ -172,16 +172,17 @@ export function createBooks(googleKey: string | undefined, fetchImpl: typeof fet
 
   const find: Record<Source, (q: string) => Promise<FoundBook[]>> = {
     async google(q) {
-      const r = await get<{ items?: GoogleVolume[] }>('Google Books', 'https://www.googleapis.com/books/v1/volumes', { q, maxResults: '20', printType: 'books', ...key });
+      const r = await get<{ items?: GoogleVolume[] }>('Google Books', 'https://www.googleapis.com/books/v1/volumes', { q: isbnOf(q) ? `isbn:${isbnOf(q)}` : q, maxResults: '20', printType: 'books', ...key });
       return (r?.items ?? []).map(fromGoogle);
     },
     async openlibrary(q) {
       const r = await get<{ docs?: OpenLibraryDoc[] }>('Open Library', 'https://openlibrary.org/search.json', {
-        q, limit: '15', lang: 'ru', fields: 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median',
+        q: isbnOf(q) ? `isbn:${isbnOf(q)}` : q, limit: '15', lang: 'ru', fields: 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median',
       });
       return (r?.docs ?? []).map(fromOpenLibrary);
     },
     async fantlab(q) {
+      if (isbnOf(q)) return []; // по номеру издания не ищет
       const r = await get<FantlabMatch[] | { matches?: FantlabMatch[] }>('FantLab', 'https://api.fantlab.ru/search-works', { q, page: '1', onlymatches: '1' });
       const all = Array.isArray(r) ? r : (r?.matches ?? []);
       return all.filter((m) => !NOT_BOOKS.test(m.name_show_im ?? '')).slice(0, 10).map(fromFantlab);

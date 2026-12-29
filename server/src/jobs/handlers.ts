@@ -297,8 +297,8 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
       const file = ['List,Position,Name,Year,Note'].concat(own.rows.map((r) => `${q(r.list)},${r.place},${q(r.title)},${r.year ?? ''},${q(r.note)}`)).join('\n');
       await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(file, 'utf8'), 'kinokubrik-lists.csv'), { caption: T.exportLists[langOf(u.lang)] });
     }
-    const shelf = await db.execute<{ id: string; title: string; author: string | null; year: number | null; status: string; page: number | null; pages: number | null }>(sql`
-      select w.id, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, u.status, u.progress as page, coalesce(u.pages, w.pages) as pages
+    const shelf = await db.execute<{ id: string; title: string; author: string | null; year: number | null; status: string; page: number | null; pages: number | null; felt: string | null }>(sql`
+      select w.id, w.original_title as title, array_to_string(w.directors, ', ') as author, w.year, u.status, u.progress as page, coalesce(u.pages, w.pages) as pages, array_to_string(u.felt, ' ') as felt
       from user_works u join works w on w.id = u.work_id where u.user_id = ${u.id} and w.kind = 'book' order by u.updated_at desc`);
     const notes = await db.execute<{ title: string; author: string | null; quote: boolean; page: number | null; body: string; on: string }>(sql`
       select w.original_title as title, array_to_string(w.directors, ', ') as author, n.quote, n.page, n.body, to_char(n.created_at at time zone 'Asia/Tashkent', 'YYYY-MM-DD') as "on"
@@ -310,11 +310,11 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
     if (!shelf.rows.length) return;
     const SHELF: Record<string, string> = { want: 'хочу прочитать', in_progress: 'читаю', paused: 'отложил', dropped: 'бросил', done: 'прочитал' };
     const read = rows.rows.filter((r) => r.kind === 'book');
-    const books = ['Title,Author,Year,Shelf,Page,Pages,Date Read,My Rating,Review']
+    const books = ['Title,Author,Year,Shelf,Page,Pages,Date Read,My Rating,Review,Moods']
       .concat(shelf.rows.flatMap((b) => {
         const mine = read.filter((r) => r.title === b.title && r.author === b.author);
         return (mine.length ? mine : [null]).map((r) =>
-          [q(b.title), q(b.author), b.year ?? '', q(SHELF[b.status] ?? b.status), b.page ?? '', b.pages ?? '', r?.watched_on ?? '', r?.rating2 == null ? '' : r.rating2 / 2, q(r?.review)].join(','));
+          [q(b.title), q(b.author), b.year ?? '', q(SHELF[b.status] ?? b.status), b.page ?? '', b.pages ?? '', r?.watched_on ?? '', r?.rating2 == null ? '' : r.rating2 / 2, q(r?.review), b.felt ?? ''].join(','));
       }))
       .join('\n');
     await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(books, 'utf8'), 'kinokubrik-books.csv'), { caption: T.exportBooks[langOf(u.lang)] });

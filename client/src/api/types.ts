@@ -1,6 +1,7 @@
 import type { Goal } from '@domain/goal.ts';
 import type { FilmFacts, Job, PersonFacts, TmdbFilm } from '@domain/filmFacts.ts';
 import type { BookYear } from '@domain/bookYear.ts';
+import type { Felt } from '@domain/felt.ts';
 import type { Recap as FilmYear } from '@domain/recap.ts';
 // Ответы сервера (server/src/api). Демо-режим отдаёт то же самое.
 
@@ -200,6 +201,8 @@ export interface MyBook extends WorkLite {
   dones?: string[]; // дни, когда дочитывал
   began?: string | null; // с какого дня отмечает страницы в этом чтении
   spine?: [string, string] | null; // цвета корешка из обложки
+  felt?: Felt[] | null; // какой она была
+  next?: boolean; // поставлена первой в «Дальше»
 }
 export interface Reading {
   status: Shelf | null;
@@ -207,6 +210,11 @@ export interface Reading {
   pages: number | null;
   ownCover: boolean;
   week: number[]; // страниц за каждый из последних семи дней, сегодня последний
+  days?: { day: string; pages: number; minutes: number | null }[]; // журнал, новые сверху
+  felt?: Felt[] | null;
+  said?: Felt[]; // что чаще говорят другие, от пяти человек
+  next?: boolean;
+  speed?: number | null; // минут на страницу, если засекал время
 }
 
 export interface MyFilm extends WorkLite {
@@ -343,9 +351,10 @@ export interface Api {
   bookSearch(q: string): Promise<{ items: BookHit[]; partial: boolean }>; // в чужих базах
   addBook(refs: BookRefs): Promise<{ id: string }>;
   addOwnBook(b: { title: string; author: string; pages: number | null }): Promise<{ id: string }>;
-  books(): Promise<{ items: MyBook[]; goal?: Goal | null; notes?: number; painting?: number }>; // painting — у скольких обложек цвета ещё считаются
+  books(): Promise<{ items: MyBook[]; goal?: Goal | null; notes?: number; speed?: number | null; painting?: number }>; // painting — у скольких обложек цвета ещё считаются
   setGoal(year: number, books: number | null): Promise<void>;
-  setBook(id: string, p: { status?: Shelf; page?: number; pages?: number }): Promise<void>;
+  setBook(id: string, p: { status?: Shelf; page?: number; pages?: number; minutes?: number }): Promise<void>;
+  markBook(id: string, p: { felt?: Felt[]; next?: boolean }): Promise<void>;
   removeBook(id: string): Promise<Gone>;
   setCover(id: string, photo: Blob): Promise<void>;
   dropCover(id: string): Promise<void>;

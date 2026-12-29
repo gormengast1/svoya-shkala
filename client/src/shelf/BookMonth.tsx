@@ -40,7 +40,7 @@ export function BookMonth({ all }: { all: MyBook[] }) {
 
   return (
     <>
-      <Turn title={`${MONTHS_NOM[m - 1]} ${y}`} onPrev={month > known[0]! ? () => go(-1) : null} onNext={month < now.slice(0, 7) ? () => go(1) : null} prev={tr('Предыдущий месяц')} next={tr('Следующий месяц')} />
+      <Turn ruled title={`${MONTHS_NOM[m - 1]} ${y}`} onPrev={month > known[0]! ? () => go(-1) : null} onNext={month < now.slice(0, 7) ? () => go(1) : null} prev={tr('Предыдущий месяц')} next={tr('Следующий месяц')} />
       <div className="bm">
         <div className="bm-w">{WEEK.map((w) => <small key={w}>{w}</small>)}</div>
         {Array.from({ length: Math.ceil((lead + last) / 7) }, (_, w) => {

@@ -8,13 +8,15 @@ import { ApiError, requireUser } from '../app.ts';
 import type { Db } from '../db/client.ts';
 import { bookNotes, covers, progressEvents, userWorks, works, workTexts } from '../db/schema.ts';
 import { goalOf } from './bookNotes.ts';
-import { sameBook } from '../domain/books.ts';
+import { perPage, sameBook } from '../domain/books.ts';
+import { FELT, FELT_PEOPLE, feltOk } from '../domain/felt.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
 
 const STATUS = ['want', 'in_progress', 'paused', 'dropped', 'done'] as const;
 const MAX_PAGES = 10_000;
 const START_JUMP = 100;
 const OWN_PER_DAY = 100;
+const MAX_MINUTES = 720;
 const COVERS_PER_DAY = 50;
 const COVER_BYTES = 400_000;
 
@@ -115,7 +117,7 @@ export async function bookRoutes(app: FastifyInstance, { db, books, jobs, fault 
     const r = await db.execute<{ rating2: number | null; poster: string | null; painted: boolean }>(sql`
       select w.id, ${shownTitle(req.lang, 'w')} as title, w.year, w.directors, coalesce(u.custom_poster, w.poster_path) as poster,
         u.status, coalesce(u.progress, 0) as page, coalesce(u.pages, w.pages) as pages, l.rating2, coalesce(l.liked, false) as liked,
-        f.dones, g.began, s.colours as spine, s.poster is not null as painted
+        f.dones, g.began, u.felt, u.next_at is not null and u.status = 'want' as next, s.colours as spine, s.poster is not null as painted
       from user_works u
       join works w on w.id = u.work_id and w.kind = 'book'
       left join lateral (
@@ -133,12 +135,12 @@ export async function bookRoutes(app: FastifyInstance, { db, books, jobs, fault 
       ) g on true
       left join cover_spines s on s.poster = coalesce(u.custom_poster, w.poster_path)
       where u.user_id = ${userId}
-      order by u.updated_at desc, w.id
+      order by (case when u.status = 'want' then u.next_at end) desc nulls last, u.updated_at desc, w.id
       limit 3000`);
-    const [goal, notes] = await Promise.all([goalOf(db, userId), db.$count(bookNotes, eq(bookNotes.userId, userId))]);
+    const [goal, notes, speed] = await Promise.all([goalOf(db, userId), db.$count(bookNotes, eq(bookNotes.userId, userId)), speedOf(db, userId)]);
     const painting = r.rows.filter((b) => b.poster && !b.painted).length;
     if (painting) await jobs.send('catalog.spines', { userId }, { singletonKey: userId });
-    return { items: r.rows.map(({ rating2, painted: _, ...b }) => ({ ...b, rating: fromRating2(rating2) })), goal, notes, painting };
+    return { items: r.rows.map(({ rating2, painted: _, ...b }) => ({ ...b, rating: fromRating2(rating2) })), goal, notes, speed, painting };
   });
 
   // Полка, страница и число страниц в своём издании. Меняем только то, что прислали.
@@ -146,7 +148,8 @@ export async function bookRoutes(app: FastifyInstance, { db, books, jobs, fault 
     const userId = requireUser(req);
     const id = idParam(req);
     const b = z
-      .object({ status: z.enum(STATUS).optional(), page: z.number().int().min(0).max(MAX_PAGES).optional(), pages: z.number().int().min(1).max(MAX_PAGES).optional() })
+      .object({ status: z.enum(STATUS).optional(), page: z.number().int().min(0).max(MAX_PAGES).optional(), pages: z.number().int().min(1).max(MAX_PAGES).optional(),
+        minutes: z.number().int().min(1).max(MAX_MINUTES).optional() })
       .parse(req.body);
     const work = await bookOf(db, userId, id);
     return db.transaction(async (tx) => {
@@ -155,12 +158,12 @@ export async function bookRoutes(app: FastifyInstance, { db, books, jobs, fault 
       const was = now?.progress ?? 0;
       const page = Math.min(b.page ?? was, pages ?? MAX_PAGES);
       const status = b.status ?? (b.page != null ? 'in_progress' : (now?.status ?? 'want'));
-      const set = { status, progress: page, progressUnit: 'pages', pages: b.pages ?? now?.pages ?? null, updatedAt: new Date() };
+      const set = { status, progress: page, progressUnit: 'pages', pages: b.pages ?? now?.pages ?? null, updatedAt: new Date(), ...(status !== 'want' && { nextAt: null }) };
       await tx.insert(userWorks).values({ userId, workId: id, ...set }).onConflictDoUpdate({ target: [userWorks.userId, userWorks.workId], set });
       // Большой скачок с нуля значит, что книгу начали до приложения: это место, где человек
       // сейчас, а не темп. Перечитывание с начала тоже не темп.
       if (b.page != null && page > was && !(was === 0 && page > START_JUMP)) {
-        await tx.insert(progressEvents).values({ userId, workId: id, amount: page - was });
+        await tx.insert(progressEvents).values({ userId, workId: id, amount: page - was, minutes: b.minutes ?? null });
       }
       // Назад — это отмена или опечатка: вычитаем не больше, чем засчитали сегодня.
       if (b.page != null && page < was && now?.status !== 'done') {
@@ -169,10 +172,26 @@ export async function bookRoutes(app: FastifyInstance, { db, books, jobs, fault 
           where user_id = ${userId} and work_id = ${id}
             and (at at time zone 'Asia/Tashkent')::date = (now() at time zone 'Asia/Tashkent')::date`);
         const back = Math.min(was - page, r.rows[0]?.n ?? 0);
-        if (back > 0) await tx.insert(progressEvents).values({ userId, workId: id, amount: -back });
+        // отменили последнюю отметку целиком: убираем и её, вместе с засечённым временем
+        const same = back > 0 && (await tx.execute(sql`
+          delete from progress_events where id = (select id from progress_events where user_id = ${userId} and work_id = ${id} order by at desc, id limit 1)
+            and amount = ${back} and (at at time zone 'Asia/Tashkent')::date = (now() at time zone 'Asia/Tashkent')::date returning id`)).rows.length;
+        if (back > 0 && !same) await tx.insert(progressEvents).values({ userId, workId: id, amount: -back });
       }
       return { status, page, pages };
     });
+  });
+
+  // Какой была книга и стоит ли она первой на полке «Дальше». Порядок по времени от этого не меняется
+  app.patch('/me/books/:id', async (req) => {
+    const userId = requireUser(req);
+    const id = idParam(req);
+    const b = z.object({ felt: z.array(z.enum(FELT)).refine(feltOk).optional(), next: z.boolean().optional() }).parse(req.body);
+    const set = { ...(b.felt && { felt: b.felt.length ? b.felt : null }), ...(b.next != null && { nextAt: b.next ? new Date() : null }) };
+    if (!Object.keys(set).length) return { ok: true };
+    const r = await db.update(userWorks).set(set).where(and(eq(userWorks.userId, userId), eq(userWorks.workId, id), sql`exists (select 1 from works w where w.id = user_works.work_id and w.kind = 'book')`)).returning({ id: userWorks.workId });
+    if (!r.length) throw new ApiError(404, 'work', 'Не нашли эту книгу');
+    return { ok: true };
   });
 
   app.delete('/me/books/:id', async (req) => {
@@ -229,13 +248,39 @@ export async function bookRoutes(app: FastifyInstance, { db, books, jobs, fault 
   });
 }
 
-// Что карточка показывает о чтении: полка, страница, страницы за последние семь дней по Ташкенту
+// Своя скорость за полгода: только отметки, где человек засекал время
+async function speedOf(db: Db, userId: string) {
+  const r = await db.execute<{ pages: number; minutes: number }>(sql`
+    select coalesce(sum(amount), 0)::int as pages, coalesce(sum(minutes), 0)::int as minutes from progress_events
+    where user_id = ${userId} and minutes is not null and amount > 0 and at > now() - interval '180 days'`);
+  return perPage(r.rows[0]!.pages, r.rows[0]!.minutes);
+}
+
+const JOURNAL = 60;
+// Что карточка показывает о чтении: полка, страница, страницы за последние семь дней по Ташкенту,
+// журнал по дням и какими словами книгу назвали другие
 export async function readingOf(db: Db, userId: string, workId: string) {
-  const u = await db.query.userWorks.findFirst({ where: and(eq(userWorks.userId, userId), eq(userWorks.workId, workId)) });
-  const r = await db.execute<{ n: number }>(sql`
-    select greatest(0, coalesce(sum(p.amount), 0))::int as n
-    from generate_series((now() at time zone 'Asia/Tashkent')::date - 6, (now() at time zone 'Asia/Tashkent')::date, interval '1 day') d
-    left join progress_events p on p.user_id = ${userId} and p.work_id = ${workId} and (p.at at time zone 'Asia/Tashkent')::date = d::date
-    group by d order by d`);
-  return { status: u?.status ?? null, page: u?.progress ?? 0, pages: u?.pages ?? null, cover: u?.customPoster ?? null, week: r.rows.map((x) => x.n) };
+  const [u, week, days, felt, speed] = await Promise.all([
+    db.query.userWorks.findFirst({ where: and(eq(userWorks.userId, userId), eq(userWorks.workId, workId)) }),
+    db.execute<{ n: number }>(sql`
+      select greatest(0, coalesce(sum(p.amount), 0))::int as n
+      from generate_series((now() at time zone 'Asia/Tashkent')::date - 6, (now() at time zone 'Asia/Tashkent')::date, interval '1 day') d
+      left join progress_events p on p.user_id = ${userId} and p.work_id = ${workId} and (p.at at time zone 'Asia/Tashkent')::date = d::date
+      group by d order by d`),
+    db.execute<{ day: string; pages: number; minutes: number | null }>(sql`
+      select to_char((at at time zone 'Asia/Tashkent')::date, 'YYYY-MM-DD') as day, sum(amount)::int as pages, sum(minutes)::int as minutes
+      from progress_events where user_id = ${userId} and work_id = ${workId}
+      group by 1 having sum(amount) > 0 order by 1 desc limit ${JOURNAL}`),
+    db.execute<{ people: number; top: string[] | null }>(sql`
+      with f as (select x.word, u.user_id from user_works u join users p on p.id = u.user_id and p.deleted_at is null, unnest(u.felt) x(word) where u.work_id = ${workId}
+        and not exists (select 1 from entries e where e.user_id = u.user_id and e.work_id = u.work_id and e.hidden))
+      select (select count(distinct user_id) from f)::int as people,
+        (select array_agg(word order by n desc, word) from (select word, count(*) as n from f group by word having count(*) > 1 order by n desc, word limit 3) t) as top`),
+    speedOf(db, userId),
+  ]);
+  const said = felt.rows[0]!;
+  return {
+    status: u?.status ?? null, page: u?.progress ?? 0, pages: u?.pages ?? null, cover: u?.customPoster ?? null, week: week.rows.map((x) => x.n),
+    days: days.rows, felt: u?.felt ?? [], next: u?.status === 'want' && !!u.nextAt, speed, said: said.people >= FELT_PEOPLE ? (said.top ?? []) : [],
+  };
 }

@@ -152,7 +152,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb, books, wiki, 
     return {
       work: { ...work, posterPath: reading?.cover ?? work.posterPath, addedBy: undefined },
       own: work.addedBy === userId,
-      reading: reading && { status: reading.status, page: reading.page, pages: reading.pages ?? work.pages, ownCover: !!reading.cover, week: reading.week },
+      reading: reading && { status: reading.status, page: reading.page, pages: reading.pages ?? work.pages, ownCover: !!reading.cover, week: reading.week, days: reading.days, felt: reading.felt, next: reading.next, speed: reading.speed, said: reading.said },
       sources: bookSources(work),
       want: status?.status === 'want',
       title: text.title,

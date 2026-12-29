@@ -34,6 +34,8 @@ import { Picture } from './screens/Picture.tsx';
 import { Books } from './screens/Books.tsx';
 import { Book } from './screens/Book.tsx';
 import { Library } from './screens/Library.tsx';
+import { Author } from './screens/Author.tsx';
+import { BookStats } from './screens/BookStats.tsx';
 import { Reader } from './screens/Reader.tsx';
 import { OwnBook } from './screens/OwnBook.tsx';
 import { PageSheet } from './screens/PageSheet.tsx';
@@ -280,7 +282,11 @@ function Screen({ route }: { route: Route }) {
     case 'own':
       return <OwnBook title={route.title} />;
     case 'search':
-      return <Search logMode={false} kind={route.kind} />;
+      return <Search logMode={false} kind={route.kind} into={route.into} />;
+    case 'author':
+      return <Author who={route.who} />;
+    case 'bookStats':
+      return <BookStats />;
     case 'films':
       return <Films rating={route.rating} liked={route.liked} again={route.again} country={route.country} />;
     case 'countries':

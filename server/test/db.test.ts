@@ -501,7 +501,7 @@ test('книги: полка, страницы, дочитал и отменил
   const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: {} as never, books, ai: {} as never });
   t.after(() => app.close());
   const [a, b] = await db.insert(users).values([{ tgId: 9001, name: 'А' }, { tgId: 9002, name: 'Б' }]).returning();
-  const call = (who: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, payload?: object) =>
+  const call = (who: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, payload?: object) =>
     app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(who, SECRET)}` }, payload });
   const card = async (id: string, who = a!.id) => (await call(who, 'GET', `/works/${id}`)).json();
 
@@ -553,6 +553,26 @@ test('книги: полка, страницы, дочитал и отменил
   assert.deepEqual((await card(id)).reading, whole);
   assert.deepEqual((await call(a!.id, 'GET', '/me/trash')).json().items, []);
   assert.deepEqual([(await shelf()).items[0].dones, (await shelf()).items[0].began], [[], tashkent()]);
+
+  // секундомер, журнал по дням и своя скорость; отменил отметку — ушло и время
+  await call(a!.id, 'PUT', `/me/books/${id}`, { page: 70, minutes: 60 });
+  await call(a!.id, 'PUT', `/me/books/${id}`, { page: 90, minutes: 500 });
+  await call(a!.id, 'PUT', `/me/books/${id}`, { page: 70 });
+  c = await card(id);
+  assert.deepEqual([c.reading.days, c.reading.speed, (await shelf()).speed], [[{ day: tashkent(), pages: 70, minutes: 60 }], 1.5, 1.5]);
+  // слова о книге: своё сразу, чужое от пяти человек и только общее; спрятанное «Только я» не считается
+  const felt = (who: string, l: string[]) => call(who, 'PATCH', `/me/books/${id}`, { felt: l });
+  assert.equal((await felt(a!.id, ['sad', 'slow'])).statusCode, 200);
+  assert.equal((await felt(b!.id, ['sad'])).statusCode, 404); // книги нет на полке
+  assert.equal((await felt(a!.id, ['fast', 'slow'])).statusCode, 400);
+  const crowd = await db.insert(users).values(Array.from({ length: 4 }, (_, i) => ({ tgId: 9180 + i, name: 'Ч' }))).returning();
+  for (const [i, u] of crowd.entries()) {
+    await call(u.id, 'POST', '/entries', { workId: id, rating: null, watchedOn: null, hidden: i === 3 });
+    await felt(u.id, i ? ['sad', 'dark'] : ['funny']);
+  }
+  assert.deepEqual([(await card(id)).reading.felt, (await card(id)).reading.said], [['sad', 'slow'], []]);
+  await db.update(entries).set({ hidden: false }).where(eq(entries.userId, crowd[3]!.id));
+  assert.deepEqual((await card(id)).reading.said, ['sad', 'dark']);
 
   // своя книга и фото чужим не видны
   const own = (await call(a!.id, 'POST', '/books/own', { title: "O'tkan kunlar", author: 'Abdulla Qodiriy', pages: 400 })).json().id;

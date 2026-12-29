@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daysLeft, minutesLeft, sameBook } from '../src/domain/books.ts';
+import { byAuthor, daysLeft, isbnOf, minutesLeft, perPage, sameBook } from '../src/domain/books.ts';
+import { feltOk, toggleFelt, type Felt } from '../src/domain/felt.ts';
 import { createBooks, plainText } from '../src/services/books.ts';
 
 const G = { items: [
@@ -60,4 +61,31 @@ test('сколько ещё читать', () => {
   assert.equal(minutesLeft(300, 440), 280);
   assert.equal(daysLeft(300, 440, [0, 0, 20, 10, 0, 30, 10]), 14);
   assert.equal(daysLeft(300, 440, [0, 0, 0, 0, 0, 0, 0]), null);
+});
+
+test('ISBN: с чертой и без, с ошибкой в цифре не принимаем', async () => {
+  assert.deepEqual(['978-5-17-090831-8', 'ISBN 9785170908318', '5-17-090831-8', '080442957X', '9785170908317', 'мастер', '1984'].map(isbnOf), ['9785170908318', '9785170908318', '5170908318', '080442957X', null, null, null]);
+  const seen: string[] = [];
+  const r = await createBooks('k', net(seen)).search('978-5-17-090831-8');
+  assert.equal(r.items[0]!.title, 'Мастер и Маргарита');
+  assert.equal(seen.length, 2); // FantLab по номеру не ищет
+  assert.ok(seen.every((u) => u.includes('isbn%3A9785170908318')), seen.join());
+});
+
+test('книги автора: порядок и инициалы не мешают, однофамильцы не попадают', () => {
+  for (const [a, b] of [['Лев Толстой', 'Толстой Лев Николаевич'], ['Лев Толстой', 'Л. Н. Толстой'], ['Гомер', 'Гомер'], ["O'tkir Hoshimov", 'Oʻtkir Hoshimov']] as const) assert.ok(byAuthor(a, [b]) && byAuthor(b, [a]), `${a} / ${b}`);
+  for (const [a, b] of [['Лев Толстой', 'Алексей Толстой'], ['Лев Толстой', 'А. Н. Толстой'], ['Лев Толстой', 'Толстой'], ['Лев Толстой', '']] as const) assert.ok(!byAuthor(a, [b]), `${a} / ${b}`);
+});
+
+test('своя скорость: по пяти минутам не судим, забытый секундомер не считаем', () => {
+  assert.deepEqual([perPage(5, 10), perPage(40, 60), perPage(2, 300), perPage(0, 60)], [null, 1.5, null, null]);
+  assert.equal(minutesLeft(100, 200, 1.5), 150);
+});
+
+test('какой была книга: до трёх слов и один темп', () => {
+  let l: Felt[] = [];
+  for (const x of ['sad', 'fast', 'clever', 'dark', 'slow', 'funny'] as const) l = toggleFelt(l, x);
+  assert.deepEqual(l, ['clever', 'dark', 'funny', 'slow']);
+  assert.deepEqual(toggleFelt(l, 'dark'), ['clever', 'funny', 'slow']);
+  assert.deepEqual([feltOk(l), feltOk(['fast', 'slow']), feltOk(['sad', 'sad']), feltOk(['sad', 'dark', 'funny', 'tense'])], [true, false, false, false]);
 });

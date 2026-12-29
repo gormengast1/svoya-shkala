@@ -5,8 +5,9 @@ import { Icon } from './Icon.tsx';
 
 // Лист снизу. Пока он открыт, всё под ним не нажать и не прочесть диктором, фокус внутри,
 // а после закрытия возвращается туда, откуда лист открыли. Escape — это «Назад» (chrome.tsx).
+// clear — без затемнения: под листом видно, что меняется.
 // Рисуется прямо в «сцене»: внутри прокрутки экрана он ломается.
-export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ label, onClose, clear = false, children }: { label: string; clear?: boolean; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   const [from] = useState(() => document.activeElement as HTMLElement | null);
   useLayoutEffect(() => {
@@ -22,7 +23,7 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: ()
   }, [from]);
   return createPortal(
     <>
-      <div className="sheet-back" onClick={onClose} />
+      <div className={`sheet-back${clear ? ' clear' : ''}`} onClick={onClose} />
       <section ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>{children}</section>
     </>,
     document.querySelector('.stage')!,

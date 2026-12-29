@@ -252,9 +252,13 @@ class View {
     }
     async load(src, afterLoad, beforeRender) {
         if (typeof src !== 'string') throw new Error(`${src} is not string`)
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            // Кинокубрик: после сворачивания адрес главы бывает мёртвым, и ответа можно не дождаться
+            const late = setTimeout(() => reject(new Error('section did not load')), 15000)
             this.#iframe.addEventListener('load', () => {
+                clearTimeout(late)
                 const doc = this.document
+                if (!doc?.body || doc.URL === 'about:blank') return reject(new Error('section is gone'))
                 afterLoad?.(doc)
 
                 // it needs to be visible for Firefox to get computed style
@@ -361,6 +365,7 @@ class View {
     }
     expand() {
         if (!this.document?.documentElement) return // Кинокубрик: главу уже закрыли
+        if (this.#column && !(this.#size > 0)) return // Кинокубрик: окно без размера
         const { documentElement } = this.document
         if (this.#column) {
             const side = this.#vertical ? 'height' : 'width'
@@ -569,10 +574,12 @@ export class Paginator extends HTMLElement {
         this.addEventListener('touchstart', this.#onTouchStart.bind(this), opts)
         this.addEventListener('touchmove', this.#onTouchMove.bind(this), opts)
         this.addEventListener('touchend', this.#onTouchEnd.bind(this))
+        this.addEventListener('touchcancel', this.#onTouchCancel.bind(this))
         this.addEventListener('load', ({ detail: { doc } }) => {
             doc.addEventListener('touchstart', this.#onTouchStart.bind(this), opts)
             doc.addEventListener('touchmove', this.#onTouchMove.bind(this), opts)
             doc.addEventListener('touchend', this.#onTouchEnd.bind(this))
+            doc.addEventListener('touchcancel', this.#onTouchCancel.bind(this))
         })
 
         this.addEventListener('relocate', ({ detail }) => {
@@ -754,11 +761,21 @@ export class Paginator extends HTMLElement {
     }
     render() {
         if (!this.#view?.document?.body) return // Кинокубрик: экран уже убран со страницы
+        if (this.#flat) return // Кинокубрик: свёрнутому окну бывает дают нулевой размер, ждём настоящий
         this.#view.render(this.#beforeRender({
             vertical: this.#vertical,
             rtl: this.#rtl,
         }))
         this.#scrollToAnchor(this.#anchor)
+    }
+    get #flat() {
+        const { width, height } = this.#container.getBoundingClientRect()
+        return !(width > 0 && height > 0)
+    }
+    // Кинокубрик: вернулись из фона. Жест мог оборваться посередине, а размер окна смениться
+    settle() {
+        this.#touchScrolled = false
+        this.render()
     }
     get scrolled() {
         return this.getAttribute('flow') === 'scrolled'
@@ -795,6 +812,7 @@ export class Paginator extends HTMLElement {
         const delta = this.#vertical ? dy : dx
         const element = this.#container
         const { scrollProp } = this
+        if (!this.#scrollBounds) return
         const [offset, a, b] = this.#scrollBounds
         const rtl = this.#rtl
         const min = rtl ? offset - b : offset - a
@@ -804,6 +822,9 @@ export class Paginator extends HTMLElement {
     }
     snap(vx, vy) {
         const velocity = this.#vertical ? vy : vx
+        if (!this.#scrollBounds || this.#flat) return
+        // Кинокубрик: смахнули дальше последней страницы
+        if ((this.#rtl ? -vx : vx) > 0.2 && this.atEnd) this.dispatchEvent(new Event('end'))
         const [offset, a, b] = this.#scrollBounds
         const { start, end, pages, size } = this
         const min = Math.abs(offset) - a
@@ -815,8 +836,10 @@ export class Paginator extends HTMLElement {
 
         this.#scrollToPage(page, 'snap').then(() => {
             const dir = page <= 0 ? -1 : page >= pages - 1 ? 1 : null
+            const index = dir && this.#adjacentIndex(dir)
+            if (dir && index == null) return // Кинокубрик: край книги
             if (dir) return this.#goTo({
-                index: this.#adjacentIndex(dir),
+                index,
                 anchor: dir < 0 ? () => 1 : () => 0,
                 turned: true, // Кинокубрик: перелистнули в соседнюю главу
             })
@@ -832,7 +855,7 @@ export class Paginator extends HTMLElement {
     }
     #onTouchMove(e) {
         const state = this.#touchState
-        if (state.pinched) return
+        if (!state || state.pinched) return
         state.pinched = globalThis.visualViewport.scale > 1
         if (this.scrolled || state.pinched) return
         if (e.touches.length > 1) {
@@ -851,6 +874,12 @@ export class Paginator extends HTMLElement {
         state.vy = dy / dt
         this.#touchScrolled = true
         this.scrollBy(dx, dy)
+    }
+    // Кинокубрик: жест забрала система (свернули приложение): возвращаем страницу на место
+    #onTouchCancel() {
+        if (!this.#touchScrolled) return
+        this.#touchScrolled = false
+        if (!this.scrolled) this.#scrollToAnchor(this.#anchor)
     }
     #onTouchEnd() {
         this.#touchScrolled = false
@@ -922,6 +951,7 @@ export class Paginator extends HTMLElement {
     }
     async #scrollToAnchor(anchor, reason = 'anchor') {
         this.#anchor = anchor
+        if (this.#flat) return // Кинокубрик: без размера страницу не посчитать, вернёмся сюда из render()
         const rects = uncollapse(anchor)?.getClientRects?.()
         // if anchor is an element or a range
         if (rects) {
@@ -1009,18 +1039,23 @@ export class Paginator extends HTMLElement {
         if (index === this.#index) await this.#display({ index, anchor, select, turned })
         else {
             const oldIndex = this.#index
+            // Кинокубрик: глава не прочиталась. Старая страница остаётся, экран узнаёт об этом
+            let src
+            try {
+                src = await this.sections[index].load()
+            } catch {
+                return void this.dispatchEvent(new Event('broken'))
+            }
             const onLoad = detail => {
                 this.sections[oldIndex]?.unload?.()
                 this.setStyles(this.#styles)
                 this.dispatchEvent(new CustomEvent('load', { detail }))
             }
-            await this.#display(Promise.resolve(this.sections[index].load())
-                .then(src => ({ index, src, anchor, onLoad, select, turned }))
-                .catch(e => {
-                    console.warn(e)
-                    console.warn(new Error(`Failed to load section ${index}`))
-                    return {}
-                }))
+            try {
+                await this.#display({ index, src, anchor, onLoad, select, turned })
+            } catch {
+                this.dispatchEvent(new Event('broken'))
+            }
         }
     }
     async goTo(target) {
@@ -1063,7 +1098,16 @@ export class Paginator extends HTMLElement {
     }
     async #turnPage(dir, distance) {
         if (this.#locked) return
+        if (dir === 1 && this.atEnd) return void this.dispatchEvent(new Event('end')) // Кинокубрик
+        if (this.#flat) return
         this.#locked = true
+        try {
+            await this.#turn(dir, distance)
+        } finally {
+            this.#locked = false // Кинокубрик: сбой в одной главе не должен запирать всю книгу
+        }
+    }
+    async #turn(dir, distance) {
         const prev = dir === -1
         const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
         if (shouldGo) await this.#goTo({
@@ -1072,7 +1116,6 @@ export class Paginator extends HTMLElement {
             turned: this.#index >= 0,
         })
         if (shouldGo || !this.hasAttribute('animated')) await wait(100)
-        this.#locked = false
     }
     prev(distance) {
         return this.#turnPage(-1, distance)

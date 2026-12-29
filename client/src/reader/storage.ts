@@ -46,6 +46,8 @@ async function run<T>(store: Store, mode: IDBTransactionMode, act: (s: IDBObject
       const r = act(tx.objectStore(store));
       tx.oncomplete = () => resolve(r.result);
       tx.onerror = tx.onabort = () => reject(tx.error ?? r.error);
+      // после сворачивания хранилище иногда молчит. Большой файл пишется дольше
+      setTimeout(() => reject(new Error('storage timeout')), store === 'files' && mode === 'readwrite' ? 60_000 : WAIT);
     });
   } catch (e) {
     // iPhone рвёт соединение после сворачивания и не сообщает об этом

@@ -5,6 +5,15 @@ import { BlobReader, BlobWriter, configure, TextWriter, ZipReader, type Entry } 
 import { unzlibSync } from './foliate/vendor/fflate.js';
 import { harden } from './harden.ts';
 import { BookError, type Format } from './types.ts';
+import { EDGES, LINES, type Prefs } from './look.ts';
+import loraC from '../fonts/lora-cyrillic.woff2?url';
+import loraX from '../fonts/lora-cyrillic-ext.woff2?url';
+import loraL from '../fonts/lora-latin.woff2?url';
+import loraCi from '../fonts/lora-cyrillic-italic.woff2?url';
+import loraLi from '../fonts/lora-latin-italic.woff2?url';
+import interC from '../fonts/inter-cyrillic.woff2?url';
+import interX from '../fonts/inter-cyrillic-ext.woff2?url';
+import interL from '../fonts/inter-latin.woff2?url';
 
 // Движок целиком в этом файле и папке foliate: он грузится, только когда открывают книгу.
 
@@ -74,6 +83,9 @@ async function isProtected(zip: Awaited<ReturnType<typeof openZip>>, book: Folia
   return book.sections.some((s) => locked.has(String(s.id)));
 }
 
+const scalable = (css: string) =>
+  css.replace(/(font-size\s*:\s*)(\d*\.?\d+)(px|pt)\b/gi, (_, a: string, n: string, unit: string) => `${a}${+(Number(n) / (unit.toLowerCase() === 'px' ? 16 : 12)).toFixed(3)}rem`);
+
 async function openEpub(file: Blob, zip: Awaited<ReturnType<typeof openZip>>) {
   if (file.size > MAX.epub) throw new BookError('large');
   const book = await new EPUB(zip).init();
@@ -82,12 +94,14 @@ async function openEpub(file: Blob, zip: Awaited<ReturnType<typeof openZip>>) {
   book.transformTarget?.addEventListener('data', (e) => {
     const { detail } = e as CustomEvent<{ data: string | Promise<string>; type: string; readonly name: string }>;
     const { type, name } = detail;
+    // размер в точках не слушался бы «А+»: переводим в доли от выбранного
+    if (type === 'text/css') return void (detail.data = Promise.resolve(detail.data).then(scalable));
     if (!/^(application\/xhtml\+xml|text\/html|image\/svg\+xml)$/.test(type)) return;
     if (type === 'image/svg+xml') {
       if (!spine.has(name)) return; // обычная картинка: внутри <img> ни скриптов, ни сети
       detail.type = 'application/xhtml+xml';
     }
-    detail.data = Promise.resolve(detail.data).then((text) => harden(text, type));
+    detail.data = Promise.resolve(detail.data).then((text) => scalable(harden(text, type)));
   });
   return book;
 }
@@ -140,19 +154,47 @@ export async function aboutBook(file: File): Promise<{ title: string; authors: s
   return { title, authors };
 }
 
-export interface Look {
+export const titleOf = (book: FoliateBook) => plain(book.metadata?.title as Name);
+
+export interface Chapter { label: string; href: string; depth: number }
+export function chapters(book: FoliateBook): Chapter[] {
+  const out: Chapter[] = [];
+  const walk = (items: FoliateBook['toc'], depth: number) => {
+    for (const x of items ?? []) {
+      const label = x.label?.replace(/\s+/g, ' ').trim();
+      if (label && x.href) out.push({ label, href: x.href, depth });
+      walk(x.subitems, Math.min(3, depth + 1));
+    }
+  };
+  walk(book.toc, 0);
+  return out;
+}
+
+export interface Look extends Omit<Prefs, 'paper'> {
   bg: string;
   ink: string;
   dark: boolean;
 }
 
-const styles = ({ bg, ink, dark }: Look, size: number): [string, string] => [
+const CYR = 'U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116';
+const EXT = 'U+460-48F, U+492-4AF, U+4B2-52F';
+const LAT = 'U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2212';
+const face = (family: string, url: string, range: string, style = 'normal') =>
+  `@font-face { font-family: ${family}; src: url('${new URL(url, location.href).href}') format('woff2'); font-weight: 400 700; font-style: ${style}; font-display: swap; unicode-range: ${range}; }`;
+const FONTS = {
+  lora: { css: () => [face('KkLora', loraC, CYR), face('KkLora', loraX, EXT), face('KkLora', loraL, LAT), face('KkLora', loraCi, CYR, 'italic'), face('KkLora', loraLi, LAT, 'italic')].join(''), name: 'KkLora, Georgia, serif' },
+  inter: { css: () => [face('KkInter', interC, CYR), face('KkInter', interX, EXT), face('KkInter', interL, LAT)].join(''), name: 'KkInter, system-ui, sans-serif' },
+};
+
+const styles = ({ bg, ink, dark, size, font, lines }: Look): [string, string] => [
   // Свои стили книги важнее этих
-  `html { font-family: Georgia, serif; line-height: 1.5; } p { hyphens: auto; -webkit-hyphens: auto; }`,
+  `html { font-family: Georgia, serif; line-height: ${LINES[lines]}; } p { hyphens: auto; -webkit-hyphens: auto; }`,
   // А эти важнее книги. cursor нужен iPhone: без него он не сообщает о нажатии на простой текст
   `@namespace epub "http://www.idpf.org/2007/ops";
+  ${font === 'book' ? '' : `${FONTS[font].css()} body, body :not(pre, code, kbd, samp, pre *, code *) { font-family: ${FONTS[font].name} !important; }`}
   html { font-size: ${size}px !important; background: ${bg} !important; color: ${ink}; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { background: transparent !important; color: inherit; }
+  p, div, li, blockquote, dd, td { line-height: ${LINES[lines]} !important; }
   a:any-link { color: inherit; }
   ${dark ? 'body, body * { color: inherit !important; background-color: transparent !important; border-color: currentColor !important; }' : ''}`,
 ];
@@ -161,16 +203,24 @@ export function createView(box: HTMLElement) {
   const view = new View();
   view.style.cssText = 'display:block;width:100%;height:100%';
   box.append(view);
+  const paint = (look: Look) => {
+    view.renderer.setAttribute('gap', EDGES[look.edges]);
+    view.renderer.setStyles(styles(look));
+  };
   return {
     view,
-    async show(book: FoliateBook, look: Look, size: number) {
+    // Меняем вид на ходу: человек остаётся у того же абзаца
+    look(look: Look) {
+      paint(look);
+      view.renderer.settle();
+    },
+    async show(book: FoliateBook, look: Look) {
       await view.open(book);
       const r = view.renderer;
       r.setAttribute('margin', '16px');
-      r.setAttribute('gap', '10%');
       r.setAttribute('max-column-count', '1');
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) r.setAttribute('animated', '');
-      r.setStyles(styles(look, size));
+      paint(look);
     },
     close() {
       view.close();

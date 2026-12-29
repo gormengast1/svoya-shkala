@@ -52,7 +52,7 @@ export function Film({ id }: { id: string }) {
   const seen = history.length > 0 || value != null;
   const written = history.find((h) => h.review);
   const f = facts_.data?.facts;
-  const facts = [w.year, series && ep.data ? seasons(ep.data.seasons.length) : null, runtime(w.runtimeMin) && (series ? tr('серия {0}', runtime(w.runtimeMin)!) : runtime(w.runtimeMin)), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
+  const facts = [w.year, series && ep.data ? seasons(ep.data.seasons.length) : null, runtime(w.runtimeMin) && (series ? tr('серия {0}', runtime(w.runtimeMin)!).replaceAll(' ', '\u00a0') : runtime(w.runtimeMin)), w.countries?.slice(0, 2).map(country).join(', ')].filter(Boolean).join(' · ');
 
   // по нескольким голосам средняя случайна; у TMDB шкала до 10, у нас до 5
   const others = w.vote && (w.votes ?? 0) >= 10 ? tr('Средняя в TMDB {0} из 5, оценок: {1}', fmt(Math.round(w.vote * 5) / 10), num(w.votes!)) : undefined;

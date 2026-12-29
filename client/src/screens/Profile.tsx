@@ -52,13 +52,6 @@ export function Profile({ me }: { me: Me }) {
 
           <MyDiary year={year} />
 
-          {s && !s.open && (
-            <div className="card">
-              <h2>{tr('Смотри вместе с другими')}</h2>
-              <p className="note">{tr('Подписки, лента, лайки и ответы на рецензии. Сейчас тебя не видит никто, решаешь ты.')}</p>
-              <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'open' })}>{tr('Открыть профиль')}</button></div>
-            </div>
-          )}
           {s?.open && (
             <div className="list">
               <LinkRow icon="profile" text={tr('Как меня видят')} note={`${num(s.followers)} ${plural(s.followers, 'подписчик', 'подписчика', 'подписчиков')}, ${num(s.following)} ${plural(s.following, 'подписка', 'подписки', 'подписок')}`} onClick={() => nav.push({ name: 'person', handle: s.handle! })} />

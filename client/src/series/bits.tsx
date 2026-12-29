@@ -20,7 +20,7 @@ const named = (e: Pick<Ep, 'number' | 'title'>) => (e.title && !/^(серия|э
 export const epTitle = (e: Pick<Ep, 'number' | 'title'>) => named(e) ?? tr('Серия {0}', e.number);
 export const epName = (e: Ep) => [epCode(e), named(e)].filter(Boolean).join(' · ');
 
-export const leftText = (l: { episodes: number; minutes: number | null }) => (l.episodes ? [tr('осталось: {0}', eps(l.episodes)), l.minutes && span(l.minutes)].filter(Boolean).join(', ') : '');
+export const leftText = (l: { episodes: number; minutes: number | null }) => (l.episodes ? [tr('осталось: {0}', eps(l.episodes)), l.minutes && span(l.minutes > 300 ? Math.round(l.minutes / 60) * 60 : l.minutes)].filter(Boolean).join(', ') : '');
 
 // Одна серия, несколько подряд в одном сезоне или через сезоны
 export function ofEpisodes({ n, first: [s, a], last: [t, b] }: Pick<SeriesDay, 'n' | 'first' | 'last'>) {

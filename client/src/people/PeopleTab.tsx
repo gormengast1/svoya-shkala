@@ -50,7 +50,7 @@ function News({ closed }: { closed: boolean }) {
         </div>
       )}
       {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={6} />)}
-      {d.items?.length === 0 && <NoNews />}
+      {d.items?.length === 0 && <NoNews main={!closed} />}
       {d.items?.map((c) => <CardItem key={c.id} c={c} />)}
       {d.tail}
     </>
@@ -58,7 +58,7 @@ function News({ closed }: { closed: boolean }) {
 }
 
 // Лента пустая: сразу показываем, на кого подписаться
-function NoNews() {
+function NoNews({ main }: { main: boolean }) {
   const nav = useNav();
   const { invite } = useInvite();
   const near = useLoad(async () => (await api.people.find('')).items.filter((p) => !p.mine).slice(0, 5), []);
@@ -67,7 +67,7 @@ function NoNews() {
     <>
       <Empty title={tr('Пока тихо')}>
         <p className="note">{tr('Здесь будут записи тех, на кого ты подпишешься')}</p>
-        <button className={`btn${some ? '' : ' btn-main'}`} onClick={invite}>{tr('Позвать друга')}</button>
+        <button className={`btn${some || !main ? '' : ' btn-main'}`} onClick={invite}>{tr('Позвать друга')}</button>
       </Empty>
       {some && (
         <>

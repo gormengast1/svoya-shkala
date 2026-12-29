@@ -1,4 +1,4 @@
-import { Bot, GrammyError, InlineKeyboard, InputFile, type Context, type Middleware } from 'grammy';
+import { Bot, GrammyError, HttpError, InlineKeyboard, InputFile, type Context, type Middleware } from 'grammy';
 import { eq } from 'drizzle-orm';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
@@ -35,6 +35,11 @@ const CLIENT = { client: { timeoutSeconds: 20 } };
 // Человек написал боту и тут же заблокировал его: ответить некому, это не сбой. Отдать
 // Telegram ошибку нельзя: он будет присылать то же сообщение каждую минуту.
 const blocked = (e: unknown) => e instanceof GrammyError && e.error_code === 403;
+// Telegram точно не взял сообщение: ответил отказом «попозже» или до него не достучались. Обрыв на полпути
+// сюда не входит: сообщение могло дойти, и повтор пришёл бы вторым
+const NO_WAY = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH'];
+export const notTaken = (e: unknown) =>
+  e instanceof GrammyError ? e.error_code === 429 || e.error_code >= 500 : e instanceof HttpError && NO_WAY.includes(String((e.error as { code?: unknown } | null)?.code));
 const forgiveBlocked: Middleware = (_ctx, next) =>
   next().catch((e) => {
     if (blocked(e)) return;

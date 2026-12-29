@@ -1,7 +1,7 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { nudges } from '../db/schema.ts';
-import type { MainBot } from '../bot/bots.ts';
+import { notTaken, type MainBot } from '../bot/bots.ts';
 import { BOT_TEXTS as T } from '../bot/texts.ts';
 import { BETWEEN_DAYS, digestMonth, FORGOTTEN_DAYS, politeHour, STALE_DAYS } from '../domain/reminders.ts';
 import { cleanMessage } from './faults.ts';
@@ -13,15 +13,25 @@ const wanted = sql`u.deleted_at is null and coalesce((u.notification_groups->>'w
 interface Digest extends Record<string, unknown> { id: string; tg: string; lang: string; films: number; books: number; pages: number }
 interface Stale extends Record<string, unknown> { id: string; tg: string; lang: string; work: string; ru: string; uz: string; en: string; page: number; day: string }
 
-// Раз в день. Отметка о сообщении ставится до отправки: лучше пропустить одно, чем прислать дважды
+// Раз в день. Отметка о сообщении ставится до отправки: лучше пропустить одно, чем прислать дважды.
+// Telegram точно не взял — отметку снимаем и в конце падаем: очередь повторит, а сбой виден в /faults
 export async function remind(db: Db, bot: Pick<MainBot, 'remind'>, now = Date.now()): Promise<number> {
   if (!politeHour(now)) return 0;
   let sent = 0;
+  let missed: unknown = null;
+  let misses = 0;
   const say = async (user: { id: string; tg: string }, kind: 'digest' | 'book', key: string, go: () => Promise<void>) => {
+    if (misses >= 5) return; // Telegram не отвечает: остальных не мучаем, до них дойдёт повтор
     const [mark] = await db.insert(nudges).values({ userId: user.id, kind, key, at: new Date(now) }).onConflictDoNothing().returning({ key: nudges.key });
     if (!mark) return;
     // один не дошёл: остальные не виноваты
-    await go().then(() => sent++, (e) => console.warn('[reminders]', cleanMessage(e)));
+    await go().then(() => sent++, async (e) => {
+      console.warn('[reminders]', cleanMessage(e));
+      if (!notTaken(e)) return;
+      await db.delete(nudges).where(and(eq(nudges.userId, user.id), eq(nudges.kind, kind), eq(nudges.key, key)));
+      missed = e;
+      misses++;
+    });
   };
 
   const month = digestMonth(now);
@@ -45,6 +55,7 @@ export async function remind(db: Db, bot: Pick<MainBot, 'remind'>, now = Date.no
       const lang = langOf(u.lang);
       await say(u, 'digest', month, () => bot.remind(Number(u.tg), T.digest[lang](m, u, year), year ? `recap_${year}` : 'diary', lang));
     }
+    if (missed) throw missed;
     return sent; // в один день два сообщения не шлём
   }
 
@@ -62,5 +73,6 @@ export async function remind(db: Db, bot: Pick<MainBot, 'remind'>, now = Date.no
     const lang = langOf(b.lang);
     await say(b, 'book', `${b.work}:${b.day}`, () => bot.remind(Number(b.tg), T.staleBook[lang](b[lang], b.page), `book_${b.work}`, lang));
   }
+  if (missed) throw missed;
   return sent;
 }

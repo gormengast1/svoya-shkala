@@ -1058,6 +1058,7 @@ export const TEXTS: Record<string, readonly [string, string]> = {
   'Не получилось загрузить. Проверь интернет и попробуй ещё раз': ['Couldn’t load. Check your connection and try again', 'Yuklab boʻlmadi. Internetni tekshirib, qayta urinib koʻring'],
   'Этого уже нет в удалённом': ['This is no longer in Deleted', 'Bu endi oʻchirilganlar orasida yoʻq'],
   'Вернуть некуда: запись, к которой это относилось, удалена или уже с новой рецензией': ['Nowhere to restore it: the entry it belonged to was deleted or already has a new review', 'Qaytaradigan joy yoʻq: tegishli yozuv oʻchirilgan yoki unda yangi taqriz bor'],
+  'Эта книга снова на полке, и в ней уже есть отметки. Чтобы вернуть прежние, сначала убери её': ['This book is back on your shelf and already has new progress. To restore the old progress, remove it first', 'Bu kitob yana javonda va unda yangi belgilar bor. Avvalgilarini qaytarish uchun avval uni olib tashlang'],
   'Чехословакия': ['Czechoslovakia', 'Chexoslovakiya'],
   'Югославия': ['Yugoslavia', 'Yugoslaviya'],
   'ГДР': ['East Germany', 'GDR'],

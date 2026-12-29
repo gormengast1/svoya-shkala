@@ -224,3 +224,11 @@ export function buildRecap(year: number, rows: readonly RecapEntry[], today: str
     waiting: films.filter((f) => f.keywords == null).length,
   };
 }
+
+// Чьи итоги предлагать. Весь январь прошлый год: новый ещё пустой, а за итогами приходят как раз теперь.
+// years — годы с записями; null, если их ещё не знаем
+export function recapYear(years: { year: number; n: number; books: number }[] | null, now = new Date()): number {
+  const year = now.getFullYear();
+  const has = (y: number) => !years || years.some((x) => x.year === y && x.n + x.books > 0);
+  return now.getMonth() === 0 && has(year - 1) ? year - 1 : year;
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { eq, sql } from 'drizzle-orm';
 import { zipSync } from 'fflate';
+import { GrammyError, HttpError } from 'grammy';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { buildApp } from '../src/app.ts';
 import { signInitData } from '../src/auth/initData.ts';
@@ -551,6 +552,19 @@ test('книги: полка, страницы, дочитал и отменил
   assert.equal((await card(id)).reading.status, null);
   await call(a!.id, 'POST', `/me/trash/${shelfGone}/restore`);
   assert.deepEqual((await card(id)).reading, whole);
+  // убрал и снова поставил на полку: прежние страницы возвращаются. Начал читать заново: ничего не теряем
+  const again = (await call(a!.id, 'DELETE', `/me/books/${id}`)).json().trash;
+  await call(a!.id, 'PUT', `/me/books/${id}`, { status: 'want' });
+  assert.equal((await call(a!.id, 'POST', `/me/trash/${again}/restore`)).statusCode, 200);
+  assert.deepEqual((await card(id)).reading, whole);
+  const older = (await call(a!.id, 'DELETE', `/me/books/${id}`)).json().trash;
+  await call(a!.id, 'PUT', `/me/books/${id}`, { page: 5 });
+  assert.equal((await call(a!.id, 'POST', `/me/trash/${older}/restore`)).statusCode, 409);
+  assert.equal((await card(id)).reading.page, 5);
+  await call(a!.id, 'DELETE', `/me/books/${id}`);
+  assert.equal((await call(a!.id, 'POST', `/me/trash/${older}/restore`)).statusCode, 200);
+  assert.deepEqual((await card(id)).reading, whole);
+  await call(a!.id, 'DELETE', '/me/trash');
   assert.deepEqual((await call(a!.id, 'GET', '/me/trash')).json().items, []);
   assert.deepEqual([(await shelf()).items[0].dones, (await shelf()).items[0].began], [[], tashkent()]);
 
@@ -1134,6 +1148,21 @@ test('бот пишет сам: сводка раз в месяц, забыта�
   await remind(db, bot, Date.parse('2030-03-01T13:05:00Z'));
   await remind(db, bot, Date.parse('2030-03-02T13:05:00Z')); // повтора нет
   assert.deepEqual(got.splice(0), [[9301, 'В феврале у тебя 1 фильм и 100 страниц', 'diary']]);
+
+  // Telegram отказал: сводка уходит со второго раза. Обрыв на полпути не повторяем: могло дойти
+  const fresh = () => db.execute(sql`delete from nudges where user_id = ${a!.id}`);
+  const refuse = (e: unknown) => ({ remind: async () => { throw e; } });
+  const at = Date.parse('2030-03-01T13:05:00Z');
+  for (const e of [new GrammyError('x', { ok: false, error_code: 502, description: 'Bad Gateway' }, 'sendMessage', {}), new HttpError('x', Object.assign(new Error('x'), { code: 'ECONNREFUSED' }))]) {
+    await fresh();
+    await assert.rejects(remind(db, refuse(e), at));
+    await remind(db, bot, at + 60_000);
+    assert.equal(got.splice(0).length, 1);
+  }
+  await fresh();
+  await remind(db, refuse(new HttpError('x', Object.assign(new Error('x'), { code: 'ECONNRESET' }))), at);
+  await remind(db, bot, at + 60_000);
+  assert.equal(got.splice(0).length, 0);
 
   await remind(db, bot, Date.parse('2030-03-10T13:05:00Z'));
   await remind(db, bot, Date.parse('2030-03-11T13:05:00Z'));

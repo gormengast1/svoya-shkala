@@ -13,6 +13,7 @@ import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { CountriesCard } from './Countries.tsx';
 import { Face } from '../people/bits.tsx';
 import { titleLang, tr } from '../i18n.ts';
+import { recapYear } from '@domain/recap.ts';
 
 export function Profile({ me }: { me: Me }) {
   const nav = useNav();
@@ -50,7 +51,7 @@ export function Profile({ me }: { me: Me }) {
             <button onClick={() => nav.push({ name: 'films', rating: 5 })}><b>{num(counts[9] ?? 0)}</b>{plural(counts[9] ?? 0, 'пятёрка', 'пятёрки', 'пятёрок')}</button>
           </div>
 
-          <MyDiary year={year} />
+          <MyDiary year={recapYear(p.years)} />
 
           {s?.open && (
             <div className="list">

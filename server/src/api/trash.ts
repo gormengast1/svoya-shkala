@@ -30,6 +30,7 @@ export async function trashRoutes(app: FastifyInstance, { db }: Deps) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const done = await untoss(db, userId, id);
     if (done === null) throw new ApiError(404, 'trash', 'Этого уже нет в удалённом');
+    if (done === 'busy') throw new ApiError(409, 'trash-busy', 'Эта книга снова на полке, и в ней уже есть отметки. Чтобы вернуть прежние, сначала убери её');
     if (!done) throw new ApiError(409, 'trash-lost', 'Вернуть некуда: запись, к которой это относилось, удалена или уже с новой рецензией');
     return { ok: true };
   });

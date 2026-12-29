@@ -1,3 +1,4 @@
+import { recapYear } from '@domain/recap.ts';
 import { createContext, useContext } from 'react';
 import type { Pic } from './pictures.ts';
 import type { BookYear, Me, Recap, SeriesShelf, Shelf, TimedFilm } from './api/index.ts';
@@ -94,7 +95,7 @@ export function routeFromStart(p: string | null): { tab?: Tab; bag?: Record<stri
   if (p === 'books') return { tab: 'books' };
   if (p === 'diary') return { tab: 'profile', route: { name: 'diary' } };
   const recap = /^recap_?(\d{4})?$/.exec(p);
-  if (recap) return { tab: 'profile', route: { name: 'recap', year: Number(recap[1] ?? new Date().getFullYear()) } };
+  if (recap) return { tab: 'profile', route: { name: 'recap', year: Number(recap[1] ?? recapYear(null)) } };
   const pair = /^pair_([\w-]{22})$/.exec(p);
   if (pair) return { tab: 'people', route: { name: 'pair', code: pair[1]! } };
   const person = /^u_([a-z][a-z0-9_]{2,19})$/.exec(p);

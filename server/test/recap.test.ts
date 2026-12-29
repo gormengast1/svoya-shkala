@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRecap, type RecapEntry } from '../src/domain/recap.ts';
+import { buildRecap, recapYear, type RecapEntry } from '../src/domain/recap.ts';
 import { moodsOf, themesOf } from '../src/domain/themes.ts';
 
 const e = (over: Partial<RecapEntry>): RecapEntry => ({
@@ -89,4 +89,16 @@ test('итоги: без голосов в TMDB самого редкого не
 test('итоги: пустой год', () => {
   const r = buildRecap(2026, [], END);
   assert.deepEqual([r.films, r.average, r.busiest, r.streak, r.era, r.edges.longest, r.past], [0, null, null, null, null, null, null]);
+});
+
+test('итоги с профиля: весь январь ведут в прошлый год, если в нём что-то есть', () => {
+  const y = (year: number, n = 1, books = 0) => ({ year, n, books });
+  const at = (m: number, d = 1) => new Date(2027, m - 1, d, 0, 5);
+  assert.equal(recapYear([y(2026)], new Date(2026, 11, 31, 23, 59)), 2026);
+  assert.equal(recapYear([y(2026, 0, 2)], at(1)), 2026);
+  assert.equal(recapYear([y(2027), y(2026)], at(1, 31)), 2026);
+  assert.equal(recapYear([y(2027), y(2026)], at(2)), 2027);
+  assert.equal(recapYear([y(2024), y(2026, 0, 0)], at(1)), 2027);
+  assert.equal(recapYear([], at(1)), 2027);
+  assert.equal(recapYear(null, at(1)), 2026);
 });

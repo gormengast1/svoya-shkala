@@ -414,7 +414,8 @@ export function createDemoApi(): Api {
       });
     },
 
-    sendYearPicture: () => Promise.reject(new Error('Картинку присылает бот: в демо его нет')),
+    sendPicture: () => Promise.reject(new Error('Картинку присылает бот: в демо его нет')),
+    putStory: () => Promise.reject(new Error('Истории есть только в Telegram')),
     importFile: () => Promise.reject(new Error('Импорт работает только в Telegram: в демо нет сервера')),
     setLang: () => wait(undefined),
     exportData: () => Promise.reject(new Error('Файл с данными приходит в бот: в демо его нет')),

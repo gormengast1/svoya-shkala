@@ -23,7 +23,7 @@ import { Reviews } from './screens/Reviews.tsx';
 import { Want } from './screens/Want.tsx';
 import { Import } from './screens/Import.tsx';
 import { Recap, YearBooks, YearFilms } from './screens/Recap.tsx';
-import { YearPicture } from './screens/YearPicture.tsx';
+import { Picture } from './screens/Picture.tsx';
 import { Books } from './screens/Books.tsx';
 import { Book } from './screens/Book.tsx';
 import { Library } from './screens/Library.tsx';
@@ -232,8 +232,8 @@ function Screen({ route }: { route: Route }) {
       return <YearFilms title={route.title} items={route.items} />;
     case 'yearBooks':
       return <YearBooks title={route.title} items={route.items} />;
-    case 'yearPicture':
-      return <YearPicture recap={route.recap} />;
+    case 'picture':
+      return <Picture of={route.of} />;
     case 'import':
       return <Import />;
     case 'quick':

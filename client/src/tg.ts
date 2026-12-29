@@ -1,6 +1,8 @@
 // Обёртка над Telegram WebApp (telegram-web-app.js из index.html).
 // Вне Telegram (браузер, разработка) всё работает: кнопки рисуем сами, хаптики молчат.
 
+import { tr } from './i18n.ts';
+
 type Haptic = {
   impactOccurred(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'): void;
   notificationOccurred(type: 'error' | 'success' | 'warning'): void;
@@ -17,7 +19,7 @@ export type BottomButton = {
 
 type WebApp = {
   initData: string;
-  initDataUnsafe: { start_param?: string; user?: { id: number; first_name: string; last_name?: string; language_code?: string } };
+  initDataUnsafe: { start_param?: string; user?: { id: number; is_premium?: boolean; first_name: string; last_name?: string; language_code?: string } };
   version: string;
   platform: string;
   colorScheme: 'light' | 'dark';
@@ -37,6 +39,7 @@ type WebApp = {
   openLink(url: string): void;
   openTelegramLink(url: string): void;
   close(): void;
+  shareToStory?(url: string, p?: { text?: string; widget_link?: { url: string; name?: string } }): void;
   showConfirm?(msg: string, cb: (ok: boolean) => void): void;
 };
 
@@ -97,6 +100,15 @@ export const haptic = {
 };
 
 export const closeApp = () => tg?.close();
+
+// Редактор историй есть только в Telegram на телефоне
+export const hasStories = inTelegram && atLeast('7.8') && !!tg?.shareToStory && /^(ios|android)/.test(tg.platform);
+
+// Ссылку поверх истории Telegram разрешает только с Premium, остальным кладём её в подпись
+export function shareStory(url: string, link: string | null) {
+  const premium = tg?.initDataUnsafe.user?.is_premium;
+  tg?.shareToStory?.(url, link ? (premium ? { widget_link: { url: link, name: tr('Кинокубрик') } } : { text: link }) : undefined);
+}
 
 // Окно Telegram «кому отправить» со ссылкой и текстом
 export function shareLink(url: string, text: string) {

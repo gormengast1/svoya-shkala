@@ -13,6 +13,12 @@ const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/
 const TIMEOUT = 15_000; // связь «есть, но не идёт»: дольше человек ждать не станет
 const UPLOAD_TIMEOUT = 120_000;
 
+function jpegForm(jpeg: Blob) {
+  const fd = new FormData();
+  fd.append('file', jpeg, 'picture.jpg');
+  return fd;
+}
+
 export function createHttpApi(onSynced: () => void = () => {}): Api {
   let token: string | null = null;
   let entering: ReturnType<typeof enter> | null = null;
@@ -250,11 +256,10 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     reviews: (offset) => call('GET', `/me/reviews?offset=${offset}`),
     scale: (kind = 'film') => call('GET', `/me/scale?kind=${kind}`),
     recap: (year) => call('GET', `/me/year?year=${year}&today=${today()}`),
-    async sendYearPicture(jpeg) {
-      const fd = new FormData();
-      fd.append('file', jpeg, 'year.jpg');
-      await call('POST', '/me/year/picture', fd);
+    sendPicture: async (kind, jpeg) => {
+      await call('POST', `/me/picture?kind=${kind}`, jpegForm(jpeg));
     },
+    putStory: (kind, jpeg) => call('POST', `/me/story?kind=${kind}`, jpegForm(jpeg)),
     importFile(file) {
       // больше сервер не примет: у Vercel предел на запрос 4,5 МБ
       if (file.size > 4_300_000) return Promise.reject(new Error(tr('Файл больше 4 МБ. Проверь, что это ZIP из Letterboxd, а не другой архив')));

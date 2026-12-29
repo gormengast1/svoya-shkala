@@ -40,7 +40,8 @@ await writeFile(
       { src: '/health', dest: '/api' },
       { handle: 'filesystem' },
     ],
-    crons: [{ path: '/health', schedule: '10 23 * * *' }],
+    // второй будит вечерние напоминания (reminders.daily)
+    crons: [{ path: '/health', schedule: '10 23 * * *' }, { path: '/health', schedule: '5 13 * * *' }],
   }),
 );
 console.log('Собрано для Vercel');

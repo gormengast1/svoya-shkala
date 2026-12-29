@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Pic } from './pictures.ts';
 import type { BookYear, Me, Recap, Shelf, TimedFilm } from './api/index.ts';
 
 export type Kind = 'film' | 'book';
@@ -35,7 +36,7 @@ export type Route =
   | { name: 'recap'; year: number }
   | { name: 'yearFilms'; title: string; items: Recap['works'][string][] }
   | { name: 'yearBooks'; title: string; items: BookYear['books'] }
-  | { name: 'yearPicture'; recap: Recap }
+  | { name: 'picture'; of: Pic }
   | { name: 'import' }
   | { name: 'films'; rating?: number; liked?: boolean; again?: boolean }
   | { name: 'reviews' }
@@ -83,5 +84,7 @@ export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
   if (p === 'notices') return { tab: 'profile', route: { name: 'notices' } };
   const film = /^film_([\w-]{1,36})$/.exec(p);
   if (film) return { route: { name: 'film', id: film[1]! } };
+  const book = /^book_([\da-f-]{36})$/.exec(p);
+  if (book) return { tab: 'books', route: { name: 'book', id: book[1]! } };
   return {};
 }

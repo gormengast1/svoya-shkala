@@ -61,7 +61,7 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
   async function social(id: string): Promise<Social> {
     const r = await db.execute<Social & Record<string, unknown>>(sql`
       select u.handle, u.name, u.bio, u.photo_url as photo, u.photo_url is not null as "hasPhoto", u.show_photo as "showPhoto",
-        u.opened_at is not null as open, u.muted_at is not null as muted, coalesce((u.notification_groups->>'social')::boolean, true) as notify,
+        u.opened_at is not null as open, u.muted_at is not null as muted, coalesce((u.notification_groups->>'social')::boolean, true) as notify, coalesce((u.notification_groups->>'works')::boolean, true) as remind,
         ${followCount('followers', id)} as followers, ${followCount('following', id)} as following,
         (select count(*)::int from notices n where n.user_id = u.id and not n.seen) as unseen
       from users u where u.id = ${id}`);
@@ -86,6 +86,7 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
         bio: z.string().trim().max(BIO).optional(),
         showPhoto: z.boolean().optional(),
         notify: z.boolean().optional(),
+        remind: z.boolean().optional(),
         open: z.boolean().optional(),
       })
       .parse(req.body);
@@ -98,12 +99,14 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
       if (!config.ADMIN_TG_ID) throw new ApiError(503, 'social-off', 'Открытые профили пока выключены');
       if (!(b.handle ?? u.handle)) throw new ApiError(400, 'handle', 'Придумай имя профиля');
     }
-    const { open, notify, ...own } = b;
+    const { open, notify, remind, ...own } = b;
     try {
       await db.update(users).set({
         ...own,
         ...(open === undefined ? {} : { openedAt: open ? (u.openedAt ?? new Date()) : null }),
-        ...(notify === undefined ? {} : { notificationGroups: { events: true, people: true, works: true, ...u.notificationGroups, social: notify } }),
+        ...(notify === undefined && remind === undefined ? {} : { notificationGroups: {
+          events: true, people: true, ...u.notificationGroups, social: notify ?? u.notificationGroups?.social ?? true, works: remind ?? u.notificationGroups?.works ?? true,
+        } }),
         name: b.name ?? u.name,
       }).where(eq(users.id, id));
     } catch (e) {

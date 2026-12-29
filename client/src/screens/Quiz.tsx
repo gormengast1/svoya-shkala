@@ -148,6 +148,7 @@ function Play({ first, onAnswer }: { first: QuizDay; onAnswer: (d: QuizDay) => v
 }
 
 function Result({ d }: { d: QuizDay }) {
+  const nav = useNav();
   // фильмы, про которые спрашивали: любой можно открыть и отложить на вечер
   const films = d.questions.flatMap((q): TmdbLite[] => (q.film ? [q.film] : q.options.map((o) => ({ tmdbId: o.tmdbId!, title: o.text, year: o.year ?? null, poster: o.poster ?? null }))));
   return (
@@ -161,6 +162,7 @@ function Result({ d }: { d: QuizDay }) {
         <Dots d={d} />
         <span className="note">{d.mean != null ? tr('Сегодня в среднем угадывают {0} {1}', fmt(d.mean), plural(Math.floor(d.mean), 'ответ', 'ответа', 'ответов')) : tr('Новый будет завтра')}</span>
       </div>
+      <button className="btn" onClick={() => nav.push({ name: 'picture', of: { kind: 'quiz', date: fullDate(d.day), score: outOf(d), hits: d.questions.map(hit) } })}>{tr('Картинка для истории')}</button>
       <Sec title={tr('Фильмы из квиза')} />
       <TmdbFilms items={films} />
     </main>

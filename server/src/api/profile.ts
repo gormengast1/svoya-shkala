@@ -101,7 +101,7 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
     const LIMIT = 20;
     const rows = await db
       .select({
-        id: entries.id, workId: works.id, kind: works.kind, title: shownTitle(req.lang), year: works.year, poster: shownPoster(userId), watchedOn: entries.watchedOn,
+        id: entries.id, workId: works.id, kind: works.kind, title: shownTitle(req.lang), year: works.year, directors: works.directors, poster: shownPoster(userId), watchedOn: entries.watchedOn,
         rating2: entries.rating2, liked: entries.liked, body: reviews.body, spoiler: reviews.spoiler,
       })
       .from(reviews)

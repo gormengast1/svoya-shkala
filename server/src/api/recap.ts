@@ -2,17 +2,15 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
-import { ApiError, requireUser } from '../app.ts';
-import { entries, readingGoals, users, userWorks, works } from '../db/schema.ts';
+import { requireUser } from '../app.ts';
+import { entries, readingGoals, userWorks, works } from '../db/schema.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
 import { shownTitle } from '../services/titles.ts';
 import { bookYear } from '../domain/bookYear.ts';
 import { buildRecap } from '../domain/recap.ts';
 
-const PICTURE_BYTES = 3 * 1024 * 1024; // запрос больше 4,5 МБ Vercel не примет
-
 // «Итоги года»: фильмы и отдельным полем read дочитанные книги. «Не досмотрел» не считается.
-export async function recapRoutes(app: FastifyInstance, { db, jobs, sendPicture }: Deps) {
+export async function recapRoutes(app: FastifyInstance, { db, jobs }: Deps) {
   app.get('/me/year', async (req) => {
     const userId = requireUser(req);
     const now = new Date().toISOString().slice(0, 10);
@@ -55,19 +53,5 @@ export async function recapRoutes(app: FastifyInstance, { db, jobs, sendPicture 
     );
     if (recap.waiting) await jobs.send('catalog.year', { userId, year }, { singletonKey: `${userId}:${year}` });
     return { ...recap, read: bookYear(read.map(({ rating2, ...b }) => ({ ...b, rating: fromRating2(rating2) })), goal?.books) };
-  });
-
-  // Картинку года рисует телефон, бот присылает её человеку в чат. У нас она не хранится.
-  app.post('/me/year/picture', async (req) => {
-    const userId = requireUser(req);
-    const data = await (await req.file())?.toBuffer();
-    if (!data?.length || data.length > PICTURE_BYTES || !(data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff)) {
-      throw new ApiError(400, 'picture', 'Картинка не получилась. Попробуй ещё раз');
-    }
-    const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
-    if (!u || !sendPicture || !(await sendPicture(u.tgId, data, req.lang))) {
-      throw new ApiError(409, 'bot', 'Бот не может тебе написать. Открой чат с ботом, нажми «Запустить» и попробуй ещё раз');
-    }
-    return { ok: true };
   });
 }

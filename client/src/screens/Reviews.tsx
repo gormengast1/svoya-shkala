@@ -29,6 +29,7 @@ export function Reviews() {
             </span>
           </button>
           <ReviewText body={r.body} spoiler={r.spoiler} />
+          {!api.demo && <button className="link" onClick={() => nav.push({ name: 'picture', of: { kind: 'review', title: r.title, by: r.directors ?? [], year: r.year, poster: r.poster, rating: r.rating, body: r.body, spoiler: r.spoiler } })}>{tr('Картинка для истории')}</button>}
         </article>
       ))}
       {d.tail}

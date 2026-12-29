@@ -4,6 +4,7 @@ import { useChrome } from '../chrome.tsx';
 import { useNav } from '../nav.tsx';
 import { useAct } from '../people/bits.tsx';
 import { useLoad } from '../store.ts';
+import type { IconName } from '../icons-data.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { closeApp, inTelegram } from '../tg.ts';
 import { getTheme, setTheme, type Theme } from '../theme.ts';
@@ -26,13 +27,6 @@ function Others() {
       <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('Люди')}</div>
       <div className="list">
         <LinkRow icon="profile" text={tr('Как меня видят')} note={me.open ? `@${me.handle}` : tr('Закрыт, тебя не видит никто')} onClick={() => nav.push({ name: 'open' })} />
-        {me.open && (
-          <button role="switch" aria-checked={me.notify} disabled={busy} onClick={() => void act(() => api.people.save({ notify: !me.notify }))}>
-            <Icon name="bell" />
-            <span className="grow"><span className="t16" style={{ display: 'block' }}>{tr('Сообщения от бота')}</span><span className="note">{tr('О подписках и ответах')}</span></span>
-            <span className="m">{me.notify ? tr('Да') : tr('Нет')}</span>
-          </button>
-        )}
         {blocked.map((b) => (
           <div key={b.handle}>
             <Icon name="lock" />
@@ -41,7 +35,22 @@ function Others() {
           </div>
         ))}
       </div>
+      <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('Сообщения от бота')}</div>
+      <div className="list">
+        {me.open && <Switch icon="bell" text={tr('Подписки и ответы')} on={me.notify} busy={busy} flip={() => void act(() => api.people.save({ notify: !me.notify }))} />}
+        <Switch icon="chart" text={tr('Сводка и напоминания')} note={tr('Итог месяца и книга, которую давно не отмечали')} on={me.remind} busy={busy} flip={() => void act(() => api.people.save({ remind: !me.remind }))} />
+      </div>
     </>
+  );
+}
+
+function Switch({ icon, text, note, on, busy, flip }: { icon: IconName; text: string; note?: string; on: boolean; busy: boolean; flip: () => void }) {
+  return (
+    <button role="switch" aria-checked={on} disabled={busy} onClick={flip}>
+      <Icon name={icon} />
+      <span className="grow"><span className="t16" style={{ display: 'block' }}>{text}</span>{note && <span className="note">{note}</span>}</span>
+      <span className="m">{on ? tr('Да') : tr('Нет')}</span>
+    </button>
   );
 }
 

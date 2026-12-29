@@ -92,6 +92,20 @@
       "when": 1798459848483,
       "tag": "0012_books_plus",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798523133832,
+      "tag": "0013_reminders_stories",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798523536255,
+      "tag": "0014_book_spines",
+      "breakpoints": true
     }
   ]
 }

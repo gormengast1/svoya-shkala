@@ -7,6 +7,7 @@ import { haptic } from '../tg.ts';
 import { Chip } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { plain } from '../ui/ReviewText.tsx';
+import { useNav } from '../nav.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { say } from './history.tsx';
 import { draft } from './LogSheet.tsx';
@@ -14,6 +15,7 @@ import { draft } from './LogSheet.tsx';
 // Рецензия отдельно от записи: написать позже, поправить, убрать.
 // h — запись, к которой она относится; без записи заводим «смотрел, не помню когда».
 export function ReviewSheet({ id, c, h, onClose }: { id: string; c: WorkCard; h?: HistoryItem; onClose: () => void }) {
+  const nav = useNav();
   const toast = useToast();
   const old = h?.review ?? null;
   const [text, setText] = useState(() => (old ? plain(old) : draft.get(id)));
@@ -64,6 +66,7 @@ export function ReviewSheet({ id, c, h, onClose }: { id: string; c: WorkCard; h?
           <Chip on={spoiler} onClick={() => setSpoiler(!spoiler)}>{tr('Есть спойлеры')}</Chip>
           <Chip on={hidden} onClick={() => setHidden(!hidden)}><Icon name="lock" size={16} />{tr('Только я')}</Chip>
         </div>
+        {old && !api.demo && <button className="link" disabled={busy} onClick={() => (onClose(), nav.push({ name: 'picture', of: { kind: 'review', title: c.title, by: c.work.directors ?? [], year: c.work.year, poster: c.work.posterPath, rating: h!.rating ?? c.my.rating, body: old, spoiler: !!h!.spoiler } }))}>{tr('Картинка для истории')}</button>}
         {old && <button className="link" disabled={busy} onClick={() => void run(() => api.dropReview(h!.id), tr('Рецензия удалена'))}>{tr('Удалить рецензию')}</button>}
       </section>
     </>

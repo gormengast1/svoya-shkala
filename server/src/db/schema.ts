@@ -367,6 +367,22 @@ export const bookNotes = pgTable('book_notes', {
   createdAt: created(),
 }, (t) => [index('book_notes_user').on(t.userId, t.createdAt), index('book_notes_work').on(t.userId, t.workId)]);
 
+// О чём бот уже написал сам: сводка месяца (key — месяц) и забытая книга (key — книга и день последней отметки)
+export const nudges = pgTable('nudges', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(), // digest | book
+  key: text('key').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.kind, t.key] })]);
+
+// Картинка для истории: Telegram забирает её по адресу. Живёт сутки, у человека одна
+export const storyPictures = pgTable('story_pictures', {
+  id: id(),
+  userId: uuid('user_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
+  data: bytea('data').notNull(),
+  createdAt: created(),
+});
+
 // Сколько книг человек хочет прочитать за год
 export const readingGoals = pgTable('reading_goals', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

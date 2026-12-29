@@ -106,7 +106,7 @@ function Year({ r }: { r: Data }) {
       </div>
 
       <Sheet r={r} show={show} />
-      <button className="btn" onClick={() => nav.push({ name: 'yearPicture', recap: r })}>{tr('Картинка года')}</button>
+      <button className="btn" onClick={() => nav.push({ name: 'picture', of: { kind: 'year', recap: r } })}>{tr('Картинка года')}</button>
 
       {r.best.length > 0 && <Part title={tr('Лучшее за год')} all={r.best.length > 3 ? () => show(tr('Лучшее за год'), r.best) : undefined}><Rail items={tiles(r.best)} /></Part>}
       {r.bestNew.length > 2 && r.bestNew.join() !== r.best.join() && <Part title={tr('Лучшее из вышедшего в {0}', r.year)}><Rail items={tiles(r.bestNew)} /></Part>}

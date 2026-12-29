@@ -25,6 +25,7 @@ export const JOBS = [
   'account.export',
   'account.purge',
   'faults.clean',
+  'reminders.daily',
 ] as const;
 export type JobName = (typeof JOBS)[number];
 

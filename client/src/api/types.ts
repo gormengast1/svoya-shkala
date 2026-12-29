@@ -71,7 +71,7 @@ export type Star = Omit<PersonFacts, 'jobs'> & { jobs: { job: Job | 'cast'; film
 
 // ── Люди ──
 export interface Who { handle: string; name: string; photo: string | null }
-export interface Social { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; followers: number; following: number; unseen: number }
+export interface Social { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; remind: boolean; followers: number; following: number; unseen: number }
 export interface Listed extends Who { films: number; follow: boolean; common?: number; mine?: boolean }
 export interface PageReview { id: string; body: string; spoiler: boolean; likes: number; comments: number; liked: boolean; removed: boolean }
 export interface Card {
@@ -90,7 +90,7 @@ export type Reason = 'spam' | 'rude' | 'spoiler' | 'other';
 interface Paged<T> { items: T[]; next: number | null }
 export interface PeopleApi {
   me(): Promise<Social>;
-  save(p: Partial<Pick<Social, 'name' | 'showPhoto' | 'open' | 'notify'>> & { handle?: string; bio?: string }): Promise<Social>;
+  save(p: Partial<Pick<Social, 'name' | 'showPhoto' | 'open' | 'notify' | 'remind'>> & { handle?: string; bio?: string }): Promise<Social>;
   link(): Promise<{ link: string }>;
   find(q: string): Promise<{ items: Listed[] }>;
   page(handle: string): Promise<PersonPage>;
@@ -310,6 +310,7 @@ export interface Scale {
 }
 
 export type { BookYear };
+export type PicKind = 'year' | 'review' | 'quiz';
 export type Recap = FilmYear & { read: BookYear | null };
 
 export interface ImportStatus {
@@ -364,7 +365,8 @@ export interface Api {
   reviews(offset: number): Promise<{ items: MyReview[]; next: number | null }>;
   scale(kind?: 'film' | 'book'): Promise<Scale>;
   recap(year: number): Promise<Recap>;
-  sendYearPicture(jpeg: Blob): Promise<void>; // придёт сообщением от бота
+  sendPicture(kind: PicKind, jpeg: Blob): Promise<void>; // придёт сообщением от бота
+  putStory(kind: PicKind, jpeg: Blob): Promise<{ path: string; link: string | null }>; // адрес, откуда её заберёт Telegram
   importFile(file: File): Promise<{ id: string; total: number }>;
   setLang(l: Lang): Promise<void>;
   exportData(): Promise<void>; // файл придёт в бот

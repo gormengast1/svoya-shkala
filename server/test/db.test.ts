@@ -10,10 +10,12 @@ import { issueSession } from '../src/auth/session.ts';
 import type { BotVoice } from '../src/bot/bots.ts';
 import type { Config } from '../src/config.ts';
 import { createDb } from '../src/db/client.ts';
-import { entries, importRows, imports, jobQueue, pairs, quizzes, usedDays, userDays, users, userWorks, works, workTexts } from '../src/db/schema.ts';
+import { entries, importRows, imports, jobQueue, pairs, progressEvents, quizzes, storyPictures, usedDays, userDays, users, userWorks, works, workTexts } from '../src/db/schema.ts';
 import { registerHandlers } from '../src/jobs/handlers.ts';
 import { createFaults, faultsText } from '../src/services/faults.ts';
 import { openEveryone } from '../src/services/openProfile.ts';
+import { remind } from '../src/services/reminders.ts';
+import { dropOldStories } from '../src/api/story.ts';
 import { decideReport } from '../src/services/moderation.ts';
 import { getReturns, getStats, returnsText } from '../src/services/stats.ts';
 import { createBooks } from '../src/services/books.ts';
@@ -1023,4 +1025,82 @@ test('близость вкуса: от двадцати общих фильмо
   assert.ok(f.match.dispute && !n.match.dispute);
   assert.deepEqual([w.match.percent, w.match.common], [null, 19]);
   assert.equal((await get('/people')).items.filter((x: { handle: string }) => x.handle.startsWith('m_'))[0].handle, 'm_near');
+});
+
+test('бот пишет сам: сводка раз в месяц, забытая книга один раз, выключенным молчит', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  // чужие тесты оставили людей в той же базе: смотрим только на своих
+  const got: [number, string, string][] = [];
+  const bot = { remind: async (tg: number, text: string, start: string) => {
+    if (tg === 9303) throw new Error('не дошло');
+    if (tg > 9300 && tg < 9310) got.push([tg, text, start]);
+  } };
+  const [a, off, , idle] = await db.insert(users).values([
+    { tgId: 9301, name: 'А' }, { tgId: 9302, name: 'Б', notificationGroups: { social: true, events: true, people: true, works: false } }, { tgId: 9303, name: 'В' }, { tgId: 9304, name: 'Г' },
+  ]).returning();
+  const [film, book, old] = await db.insert(works).values([{ kind: 'film', originalTitle: 'Ф' }, { kind: 'book', originalTitle: 'Лавр', pages: 440 }, { kind: 'book', originalTitle: 'Древняя', pages: 100 }]).returning();
+  const day = (iso: string) => new Date(iso);
+  for (const u of [a!, off!]) {
+    await db.insert(entries).values([{ userId: u.id, workId: film!.id, watchedOn: '2030-02-10' }, { userId: u.id, workId: film!.id, watchedOn: '2030-02-20', rewatch: true }, { userId: u.id, workId: film!.id, watchedOn: '2030-01-31' }]);
+    await db.insert(userWorks).values([
+      { userId: u.id, workId: book!.id, status: 'in_progress', progress: 120, updatedAt: day('2030-02-15T10:00:00Z') },
+      { userId: u.id, workId: old!.id, status: 'in_progress', updatedAt: day('2029-06-01T10:00:00Z') },
+    ]);
+    await db.insert(progressEvents).values([{ userId: u.id, workId: book!.id, amount: 100, at: day('2030-02-15T10:00:00Z') }, { userId: u.id, workId: book!.id, amount: 20, at: day('2030-01-31T18:00:00Z') }]);
+  }
+  await db.insert(userWorks).values({ userId: idle!.id, workId: book!.id, status: 'want', updatedAt: day('2030-02-01T10:00:00Z') });
+
+  await remind(db, bot, Date.parse('2030-03-01T23:10:00Z')); // ночь
+  assert.deepEqual(got, []);
+  await remind(db, bot, Date.parse('2030-03-01T13:05:00Z'));
+  await remind(db, bot, Date.parse('2030-03-02T13:05:00Z')); // повтора нет
+  assert.deepEqual(got.splice(0), [[9301, 'В феврале у тебя 1 фильм и 100 страниц', 'diary']]);
+
+  await remind(db, bot, Date.parse('2030-03-10T13:05:00Z'));
+  await remind(db, bot, Date.parse('2030-03-11T13:05:00Z'));
+  await remind(db, bot, Date.parse('2030-04-20T13:05:00Z')); // та же остановка: второй раз не зовём
+  assert.equal(got.length, 1);
+  assert.match(got[0]![1], /«Лавр» ждёт на странице 120/);
+  assert.equal(got[0]![2], `book_${book!.id}`);
+
+  // выключатель в настройках не трогает соседний
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: {} as never, tmdb: {} as never, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const headers = { authorization: `Bearer ${issueSession(a!.id, SECRET)}` };
+  const save = async (payload: object) => (await app.inject({ method: 'PUT', url: '/v1/me/social', headers, payload })).json();
+  assert.deepEqual((({ notify, remind }) => [notify, remind])(await save({ remind: false })), [true, false]);
+  assert.deepEqual((({ notify, remind }) => [notify, remind])(await save({ notify: false })), [false, false]);
+});
+
+test('картинка для истории: по номеру без входа, новая заменяет прежнюю, через сутки её нет', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  const app = await buildApp({
+    config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: {} as never, tmdb: {} as never, books: {} as never, ai: {} as never,
+    bot: { link: async (p: string) => `https://t.me/b?start=${p}` } as unknown as BotVoice,
+  });
+  t.after(() => app.close());
+  const [u] = await db.insert(users).values([{ tgId: 9401, name: 'Я' }]).returning();
+  const put = async (bytes: number[], auth = true) => {
+    const body = new FormData();
+    body.append('file', new Blob([Buffer.from(bytes)], { type: 'image/jpeg' }), 'y.jpg');
+    const q = new Request('http://x', { method: 'POST', body });
+    return app.inject({ method: 'POST', url: '/v1/me/story?kind=quiz', headers: { ...(auth ? { authorization: `Bearer ${issueSession(u!.id, SECRET)}` } : {}), 'content-type': q.headers.get('content-type')! }, payload: Buffer.from(await q.arrayBuffer()) });
+  };
+  const first = (await put([0xff, 0xd8, 0xff, 1])).json();
+  assert.equal(first.link, 'https://t.me/b?start=quiz');
+  const pic = await app.inject({ url: first.path });
+  assert.deepEqual([pic.statusCode, pic.headers['content-type'], [...pic.rawPayload]], [200, 'image/jpeg', [0xff, 0xd8, 0xff, 1]]);
+  const second = (await put([0xff, 0xd8, 0xff, 2])).json();
+  assert.equal((await app.inject({ url: first.path })).statusCode, 404);
+  assert.equal((await put([1, 2, 3])).statusCode, 400);
+  assert.equal((await put([0xff, 0xd8, 0xff], false)).statusCode, 401);
+  assert.equal((await app.inject({ url: '/v1/stories/1.jpg' })).statusCode, 404);
+  await db.update(storyPictures).set({ createdAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(storyPictures.userId, u!.id));
+  assert.equal((await app.inject({ url: second.path })).statusCode, 404);
+  await dropOldStories(db);
+  assert.equal(await db.$count(storyPictures, eq(storyPictures.userId, u!.id)), 0);
 });

@@ -2,6 +2,19 @@ import type { Lang } from '../services/titles.ts';
 
 // Что бот пишет людям, на трёх языках. Ответы автору (/stats, /faults) только по-русски.
 const films = (n: number) => (n === 1 ? 'film' : 'films');
+const ru = (n: number, one: string, few: string, many: string) => {
+  const [a, b] = [n % 10, n % 100];
+  return `${n} ${a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many}`;
+};
+const en = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const and = (xs: (string | false)[], word: string) => {
+  const list = xs.filter(Boolean);
+  return list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${word} ${list.at(-1)}`;
+};
+const RU = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
+const UZ = ['Yanvarda', 'Fevralda', 'Martda', 'Aprelda', 'Mayda', 'Iyunda', 'Iyulda', 'Avgustda', 'Sentabrda', 'Oktabrda', 'Noyabrda', 'Dekabrda'];
+const EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+type Month = { films: number; books: number; pages: number };
 
 export const BOT_TEXTS = {
   open: { ru: 'Открыть', uz: 'Ochish', en: 'Open' },
@@ -50,6 +63,19 @@ export const BOT_TEXTS = {
     uz: (name: string) => `Taqrizingizga yangi javob: ${name}`,
     en: (name: string) => `New reply to your review: ${name}`,
   },
+  // month с нуля; year есть только у декабря: итоги года готовы
+  digest: {
+    ru: (month: number, m: Month, year: number | null) => `В ${RU[month]} у тебя ${and([m.films > 0 && ru(m.films, 'фильм', 'фильма', 'фильмов'), m.books > 0 && ru(m.books, 'книга', 'книги', 'книг'), m.pages > 0 && ru(m.pages, 'страница', 'страницы', 'страниц')], 'и')}${year ? `. Итоги ${year} года собраны, посмотри` : ''}`,
+    uz: (month: number, m: Month, year: number | null) => `${UZ[month]} sizda ${and([m.films > 0 && `${m.films} ta film`, m.books > 0 && `${m.books} ta kitob`, m.pages > 0 && `${m.pages} bet`], 'va')}${year ? `. ${year}-yil yakunlari tayyor, koʻring` : ''}`,
+    en: (month: number, m: Month, year: number | null) => `Your ${EN[month]}: ${and([m.films > 0 && en(m.films, 'film'), m.books > 0 && en(m.books, 'book'), m.pages > 0 && en(m.pages, 'page')], 'and')}${year ? `. Your ${year} recap is ready` : ''}`,
+  },
+  staleBook: {
+    ru: (title: string, page: number) => `«${title}» ${page ? `ждёт на странице ${page}` : 'ждёт с первой страницы'}. Если читаешь, отметь, где ты сейчас. Если нет, её можно отложить`,
+    uz: (title: string, page: number) => `“${title}” ${page ? `${page}-betda` : 'birinchi betda'} kutyapti. Oʻqiyotgan boʻlsangiz, qayerdaligingizni belgilang. Oʻqimayotgan boʻlsangiz, keyinga qoldirish mumkin`,
+    en: (title: string, page: number) => `“${title}” is waiting ${page ? `on page ${page}` : 'on page one'}. If you are reading it, mark where you are. If not, you can put it aside`,
+  },
+  stop: { ru: 'Больше не напоминать', uz: 'Boshqa eslatmaslik', en: 'Stop reminders' },
+  stopped: { ru: 'Больше не напомню. Вернуть можно в настройках приложения', uz: 'Boshqa eslatmayman. Ilova sozlamalarida qayta yoqish mumkin', en: 'No more reminders. You can turn them back on in the app settings' },
   any: { ru: 'Всё в приложении, открывай', uz: 'Hammasi ilovada, oching', en: 'Everything is in the app, open it' },
   importStuck: {
     ru: (n: number, all: number) => `Перенесли ${n} из ${all}. База фильмов сейчас не отвечает: пришли тот же файл позже, повторов не будет`,
@@ -71,10 +97,14 @@ export const BOT_TEXTS = {
     uz: (n: number) => `Letterboxd roʻyxatlari: ${n} ta, hozircha ularni faqat siz koʻrasiz`,
     en: (n: number) => `Letterboxd lists: ${n}, only you can see them for now`,
   },
-  picture: { ru: 'Твой год. Можно переслать друзьям или поставить в историю', uz: 'Yilingiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your year. Forward it to friends or post it to your story' },
+  picture: {
+    year: { ru: 'Твой год. Можно переслать друзьям или поставить в историю', uz: 'Yilingiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your year. Forward it to friends or post it to your story' },
+    review: { ru: 'Твоя рецензия. Можно переслать друзьям или поставить в историю', uz: 'Taqrizingiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your review. Forward it to friends or post it to your story' },
+    quiz: { ru: 'Твой результат. Можно переслать друзьям или поставить в историю', uz: 'Natijangiz. Doʻstlarga yuborish yoki hikoyaga qoʻyish mumkin', en: 'Your result. Forward it to friends or post it to your story' },
+  },
   exportFilms: { ru: 'Твой дневник. Формат похож на экспорт Letterboxd', uz: 'Kundaligingiz. Formati Letterboxd eksportiga oʻxshash', en: 'Your diary. The format is similar to a Letterboxd export' },
   exportLists: { ru: 'Твои списки', uz: 'Roʻyxatlaringiz', en: 'Your lists' },
   exportNotes: { ru: 'Твои цитаты и заметки', uz: 'Iqtibos va qaydlaringiz', en: 'Your quotes and notes' },
   exportWant: { ru: 'Твой список «Хочу посмотреть»', uz: '“Koʻrmoqchiman” roʻyxatingiz', en: 'Your watchlist' },
   exportBooks: { ru: 'Твои книги', uz: 'Kitoblaringiz', en: 'Your books' },
-} satisfies Record<string, Record<Lang, unknown>>;
+} satisfies Record<string, Record<Lang, unknown> | Record<string, Record<Lang, string>>>;

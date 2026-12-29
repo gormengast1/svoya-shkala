@@ -12,6 +12,8 @@ import type { ImportedFilm } from '../import/letterboxd.ts';
 import { placeFavorite } from '../services/favorites.ts';
 import { langOf, translateOne, untranslatedOf } from '../services/titles.ts';
 import { paintOne, unpainted } from '../services/spines.ts';
+import { remind } from '../services/reminders.ts';
+import { dropOldStories } from '../api/story.ts';
 import { moveLists } from '../services/moveLists.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
 
@@ -317,9 +319,14 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
     await bot.bot.api.sendDocument(u.tgId, new InputFile(Buffer.from(books, 'utf8'), 'kinokubrik-books.csv'), { caption: T.exportBooks[langOf(u.lang)] });
   });
 
-  jobs.work('faults.clean', () => dropOldFaults(db));
+  jobs.work('faults.clean', async () => {
+    await dropOldFaults(db);
+    await dropOldStories(db);
+  });
+  jobs.work('reminders.daily', async () => void (await remind(db, bot)));
 
   // Раз в сутки, в 4 утра по Ташкенту.
   jobs.daily('faults.clean', 23);
   jobs.daily('series.autopause', 23);
+  jobs.daily('reminders.daily', 13); // шесть вечера: есть время почитать. Будит крон из deploy.ts
 }

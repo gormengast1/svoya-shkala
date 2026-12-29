@@ -96,6 +96,14 @@ export function createMainBot(config: Config, db: Db) {
     if (ctx.callbackQuery.message) await ctx.reply(said, { reply_parameters: { message_id: ctx.callbackQuery.message.message_id, allow_sending_without_reply: true } });
   });
 
+  bot.callbackQuery('stop:works', async (ctx) => {
+    const u = await db.query.users.findFirst({ where: eq(users.tgId, ctx.from.id) });
+    if (u) await db.update(users).set({ notificationGroups: { social: true, events: true, people: true, ...u.notificationGroups, works: false } }).where(eq(users.id, u.id));
+    const lang = langOf(u?.lang ?? ctx.from.language_code);
+    await ctx.answerCallbackQuery({ text: T.stopped[lang], show_alert: true });
+    await ctx.editMessageReplyMarkup({ reply_markup: open(lang) }).catch(() => {}); // кнопка уже ни к чему, а не убралась — не беда
+  });
+
   // Файл экспорта можно прислать прямо в чат: подсказываем открыть импорт.
   bot.on('message:document', (ctx) => say(ctx, 'file', 'import'));
 
@@ -107,6 +115,15 @@ export function createMainBot(config: Config, db: Db) {
     } catch (e) {
       // приложение открыли по ссылке, а бота не запускали или выключили: писать некуда, это не сбой
       if (!blocked(e)) throw e;
+    }
+  }
+  // Бот пишет сам: рядом всегда кнопка, чтобы это прекратить
+  async function remind(tgId: number, text: string, startParam: string, lang: Lang) {
+    try {
+      await bot.api.sendMessage(tgId, text, { reply_markup: open(lang, startParam).row().text(T.stop[lang], 'stop:works'), link_preview_options: { is_disabled: true } });
+    } catch (e) {
+      // бота выключили или ни разу не запускали: писать некуда
+      if (!blocked(e) && !(e instanceof GrammyError && /chat not found/i.test(e.description))) throw e;
     }
   }
   let username: string | undefined;
@@ -128,10 +145,11 @@ export function createMainBot(config: Config, db: Db) {
       },
     } satisfies BotVoice,
     notify,
+    remind,
     // Файлом, а не фотографией: Telegram сжал бы мелкие полоски листа. false — бот выключен
-    async sendPicture(tgId: number, jpeg: Buffer, lang: Lang) {
+    async sendPicture(tgId: number, jpeg: Buffer, lang: Lang, kind: 'year' | 'review' | 'quiz' = 'year') {
       try {
-        await bot.api.sendDocument(tgId, new InputFile(jpeg, 'kinokubrik.jpg'), { caption: T.picture[lang] });
+        await bot.api.sendDocument(tgId, new InputFile(jpeg, 'kinokubrik.jpg'), { caption: T.picture[kind][lang] });
         return true;
       } catch (e) {
         if (!blocked(e)) throw e;

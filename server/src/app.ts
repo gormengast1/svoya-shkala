@@ -20,6 +20,7 @@ import { reportRoutes } from './api/reports.ts';
 import { wantRoutes } from './api/want.ts';
 import { profileRoutes } from './api/profile.ts';
 import { recapRoutes } from './api/recap.ts';
+import { storyRoutes } from './api/story.ts';
 import { bookRoutes } from './api/books.ts';
 import type { BotVoice } from './bot/bots.ts';
 import { peopleRoutes } from './api/people.ts';
@@ -39,7 +40,7 @@ export interface Deps {
   tmdb: TmdbClient;
   books: BooksClient;
   jobs: Jobs;
-  sendPicture?: (tgId: number, jpeg: Buffer, lang: Lang) => Promise<boolean>; // false — бот у человека выключен
+  sendPicture?: (tgId: number, jpeg: Buffer, lang: Lang, kind: 'year' | 'review' | 'quiz') => Promise<boolean>; // false — бот у человека выключен
   bot?: BotVoice;
   fault?: ReportFault;
 }
@@ -124,6 +125,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       await bookNoteRoutes(v1, deps);
       await profileRoutes(v1, deps);
       await recapRoutes(v1, deps);
+      await storyRoutes(v1, deps);
       await bookRoutes(v1, deps);
       await faultRoutes(v1, deps);
     },

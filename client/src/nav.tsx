@@ -21,6 +21,14 @@ export type Route =
   | { name: 'size'; size: number } // книга по объёму
   | { name: 'shelfAdd'; id: string; title: string }
   | { name: 'pair'; code?: string } // вдвоём; с кодом — по ссылке
+  | { name: 'splice'; code: string }
+  | { name: 'spliceNew' }
+  | { name: 'event'; id: string }
+  | { name: 'eventForm'; id?: string; club?: string } // показ: новый или правка
+  | { name: 'club'; id: string }
+  | { name: 'pollForm'; id: string } // голосование в клубе
+  | { name: 'dateForm' } // анкета в знакомства
+  | { name: 'matches' }
   | { name: 'star'; id: number } // актёр, режиссёр
   | { name: 'feed' }
   | { name: 'people' }
@@ -68,7 +76,7 @@ export const MeCtx = createContext<Me | null>(null);
 export const cardOf = (w: { kind?: string }, id: string): Route => ({ name: w.kind === 'book' ? 'book' : 'film', id });
 
 // startapp из ссылки или кнопки бота → куда открыть
-export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
+export function routeFromStart(p: string | null): { tab?: Tab; bag?: Record<string, string>; route?: Route } {
   if (!p) return {};
   if (p.startsWith('import')) return { tab: 'profile', route: { name: 'import' } };
   if (p === 'scale') return { tab: 'profile' };
@@ -76,6 +84,11 @@ export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
   if (p === 'time') return { tab: 'home', route: { name: 'time' } };
   if (p === 'people') return { tab: 'people' };
   if (p === 'quiz') return { tab: 'people', route: { name: 'quiz' } };
+  if (p === 'events' || p === 'dating') return { tab: 'people', bag: { part: p } };
+  const splice = /^splice_([\w-]{22})$/.exec(p);
+  if (splice) return { tab: 'people', bag: { part: 'play' }, route: { name: 'splice', code: splice[1]! } };
+  const meet = /^(event|club)_([\da-f-]{36})$/.exec(p);
+  if (meet) return { tab: 'people', bag: { part: meet[1] === 'club' ? 'clubs' : 'events' }, route: { name: meet[1] as 'event' | 'club', id: meet[2]! } };
   if (p === 'books') return { tab: 'books' };
   if (p === 'diary') return { tab: 'profile', route: { name: 'diary' } };
   const recap = /^recap_?(\d{4})?$/.exec(p);

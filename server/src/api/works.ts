@@ -47,7 +47,7 @@ export async function workRoutes(app: FastifyInstance, { db, tmdb, books, wiki, 
       .map((c) => ({ tmdbId: Number(c.id), title: c.title, year: c.year, poster: c.posterPath ?? null }))
       .filter((c) => !known.has(c.tmdbId))
       .slice(0, 10);
-    return { local: local.map(({ tmdbId: _, ...w }) => w), external };
+    return { local, external };
   });
 
   // «Популярно на неделе»: список один на всех с тем же языком, у TMDB спрашиваем раз в шесть часов.

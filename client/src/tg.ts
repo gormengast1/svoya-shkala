@@ -112,9 +112,13 @@ export function shareStory(url: string, link: string | null) {
 
 // Окно Telegram «кому отправить» со ссылкой и текстом
 export function shareLink(url: string, text: string) {
-  const to = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
-  if (tg && inTelegram) tg.openTelegramLink(to);
-  else window.open(to, '_blank', 'noopener');
+  openChat(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
+}
+
+// Чат, группа или человек: открываем внутри Telegram
+export function openChat(url: string) {
+  if (tg && inTelegram) tg.openTelegramLink(url);
+  else window.open(url, '_blank', 'noopener');
 }
 
 export function openLink(url: string) {

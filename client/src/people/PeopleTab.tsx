@@ -10,10 +10,14 @@ import { Icon } from '../ui/Icon.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { usePages } from '../ui/usePages.tsx';
 import { CardItem, PersonRow } from './bits.tsx';
+import { Clubs } from './Clubs.tsx';
+import { Dating } from './Dating.tsx';
+import { Events } from './Events.tsx';
+import { Games } from './Splice.tsx';
 import { useInvite } from './People.tsx';
 
-type Part = 'feed' | 'play';
-const PARTS: [Part, string][] = [['feed', tr('Лента')], ['play', tr('Игры')]];
+type Part = 'feed' | 'play' | 'events' | 'clubs' | 'dating';
+const PARTS: [Part, string][] = [['feed', tr('Лента')], ['play', tr('Игры')], ['events', tr('Показы')], ['clubs', tr('Клубы')], ['dating', tr('Знакомства')]];
 
 // Всё, где есть другие люди. Первый вопрос: что нового у друзей
 export function PeopleTab() {
@@ -28,20 +32,25 @@ export function PeopleTab() {
         <button type="button" className="fld find grow" onClick={() => nav.push({ name: 'people' })}><Icon name="search" size={20} />{tr('Найти людей')}</button>
         <button className="ib" style={{ marginRight: -12 }} aria-label={s?.unseen ? tr('Уведомления, новых: {0}', s.unseen) : tr('Уведомления')} onClick={() => nav.push({ name: 'notices' })}><Icon name="bell" />{!!s?.unseen && <i className="dot at" />}</button>
       </div>
-      <Chips label={tr('Раздел')} value={part} options={PARTS} onChange={setPart} />
-      {part === 'feed' && <News closed={!!s && !s.open} />}
+      <Chips label={tr('Раздел')} value={part} options={PARTS.filter(([p]) => p !== 'dating' || s?.dating)} onChange={setPart} />
+      {part === 'feed' && <News closed={!!s && !s.open} turns={s?.turns ?? 0} onTurns={() => setPart('play')} />}
       {part === 'play' && <Play />}
+      {part === 'events' && <Events />}
+      {part === 'clubs' && <Clubs />}
+      {part === 'dating' && (s?.dating ? <Dating /> : s && <Empty title={tr('Знакомства пока закрыты')} />)}
     </Shell>
   );
 }
 
 const Shell = ({ children }: { children: ReactNode }) => <main className="screen"><h1 className="sr">{tr('Люди')}</h1>{children}</main>;
 
-function News({ closed }: { closed: boolean }) {
+// turns — в скольких партиях ждут твоего хода: это важнее новостей, поэтому стоит первым
+function News({ closed, turns, onTurns }: { closed: boolean; turns: number; onTurns: () => void }) {
   const nav = useNav();
   const d = usePages((offset) => api.people.feed(offset), []);
   return (
     <>
+      {turns > 0 && <div className="list"><LinkRow icon="film" text={tr('Твой ход в «Склейке»')} note={turns > 1 ? tr('Партий ждут: {0}', turns) : undefined} onClick={onTurns} /></div>}
       {closed && (
         <div className="card">
           <h2>{tr('Смотри вместе с другими')}</h2>
@@ -84,6 +93,8 @@ function Play() {
   return (
     <>
       <QuizCard />
+      <Games />
+      <Sec title={tr('Что посмотреть вместе')} />
       <div className="list">
         <LinkRow icon="want" text={tr('Вдвоём')} note={tr('Что вы оба хотите посмотреть')} onClick={() => nav.push({ name: 'pair' })} />
       </div>

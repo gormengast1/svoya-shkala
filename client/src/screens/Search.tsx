@@ -50,7 +50,7 @@ export function Search({ logMode, kind: first }: { logMode: boolean; kind: Kind 
 }
 
 // Ждём, пока допишут. Ответ на прошлый запрос остаётся на экране, пока идёт новый.
-function useFound<T>(q: string, pause: number, ask: (q: string) => Promise<T>) {
+export function useFound<T>(q: string, pause: number, ask: (q: string) => Promise<T>) {
   const [st, setSt] = useState<{ data: T | null; error: unknown; busy: boolean }>({ data: null, error: null, busy: false });
   const [n, setN] = useState(0);
   const fn = useRef(ask);

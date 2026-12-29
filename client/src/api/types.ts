@@ -100,7 +100,7 @@ export type Star = Omit<PersonFacts, 'jobs'> & { jobs: { job: Job | 'cast'; film
 
 // ── Люди ──
 export interface Who { handle: string; name: string; photo: string | null }
-export interface Social { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; remind: boolean; followers: number; following: number; unseen: number }
+export interface Social { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; remind: boolean; followers: number; following: number; unseen: number; people: boolean; events: boolean; turns: number; dating: boolean } // turns — где ждут твоего хода, dating — открыты ли знакомства
 export interface Listed extends Who { films: number; follow: boolean; common?: number; mine?: boolean }
 export interface PageReview { id: string; body: string; spoiler: boolean; likes: number; comments: number; liked: boolean; removed: boolean }
 export interface Card {
@@ -119,7 +119,7 @@ export type Reason = 'spam' | 'rude' | 'spoiler' | 'other';
 interface Paged<T> { items: T[]; next: number | null }
 export interface PeopleApi {
   me(): Promise<Social>;
-  save(p: Partial<Pick<Social, 'name' | 'showPhoto' | 'open' | 'notify' | 'remind'>> & { handle?: string; bio?: string }): Promise<Social>;
+  save(p: Partial<Pick<Social, 'name' | 'showPhoto' | 'open' | 'notify' | 'remind' | 'people' | 'events'>> & { handle?: string; bio?: string }): Promise<Social>;
   link(): Promise<{ link: string }>;
   find(q: string): Promise<{ items: Listed[] }>;
   page(handle: string): Promise<PersonPage>;
@@ -189,7 +189,7 @@ export interface ListsApi {
 }
 
 export interface SearchResult {
-  local: (WorkLite & { kind: string; directors?: string[] | null })[];
+  local: (WorkLite & { kind: string; tmdbId?: number | null; directors?: string[] | null })[];
   external: TmdbLite[];
 }
 
@@ -244,6 +244,83 @@ export interface MyFilm extends WorkLite {
 }
 
 export type FilmSort = 'recent' | 'rating' | 'year' | 'title' | 'views' | 'runtime';
+// ── Склейка ── фильмы по очереди, у соседних общий человек
+export type SpliceJob = 'cast' | 'director' | 'writer' | 'camera' | 'music';
+export interface SpliceMove extends TmdbLite { mine: boolean; seen: boolean; via: { name: string; job: SpliceJob; times: number } | null }
+export interface SpliceGame {
+  code: string; state: 'waiting' | 'invited' | 'playing' | 'done'; name: string | null; myTurn: boolean; until: string; closed: 'end' | 'quiet' | null;
+  hint: boolean; hinted: TmdbLite[] | null; link: string | null; moves: SpliceMove[]; uses: number;
+}
+export interface SpliceLite { code: string; state: 'waiting' | 'playing' | 'done'; name: string | null; turn: boolean; n: number; at: string; last: TmdbLite }
+export interface SplicesApi {
+  mine(): Promise<{ items: SpliceLite[] }>;
+  rivals(): Promise<{ items: Who[] }>;
+  start(film: number, handle?: string): Promise<SpliceGame>;
+  get(code: string): Promise<SpliceGame>;
+  join(code: string): Promise<SpliceGame>;
+  move(code: string, film: number): Promise<SpliceGame>;
+  hint(code: string): Promise<SpliceGame>;
+  end(code: string): Promise<void>;
+}
+
+// ── Показы ──
+export type Rsvp = 'want' | 'going' | 'attended' | 'missed';
+export interface EventLite {
+  id: string; title: string; place: string; startsAt: string; price: string | null; url: string | null; note: string | null; status: string;
+  workId: string | null; film: string | null; year: number | null; poster: string | null; clubId: string | null; club: string | null;
+  my: Rsvp | null; going: number; want: number; mine: boolean;
+}
+export interface EventForm { title: string; workId: string | null; clubId: string | null; place: string; startsAt: string; price: string; url: string | null; note: string }
+export interface EventsApi {
+  all(): Promise<{ items: EventLite[]; ask: EventLite[] }>;
+  get(id: string): Promise<EventLite & { people: Who[] }>;
+  rsvp(id: string, status: Rsvp | null): Promise<EventLite>;
+  create(f: EventForm): Promise<EventLite>;
+  edit(id: string, f: EventForm): Promise<EventLite>;
+  cancel(id: string): Promise<void>;
+  organizer(): Promise<{ can: boolean; asked: 'pending' | 'approved' | 'rejected' | null }>;
+  askOrganizer(about: string): Promise<void>;
+}
+
+// ── Клубы ──
+export interface ClubLite { id: string; name: string; about: string | null; chatUrl: string | null; members: number; joined: boolean; mine: boolean; next: string | null; poster: string | null }
+export interface Poll { id: string; endsAt: string; over: boolean; my: string | null; total: number; options: (WorkLite & { n: number | null })[] } // n пуст, пока не проголосовал
+export interface ClubPage extends ClubLite { people: Who[]; events: EventLite[]; past: (EventLite & { mean: number | null })[]; poll: Poll | null }
+export interface ClubForm { name: string; about: string; chatUrl: string }
+export interface ClubsApi {
+  all(): Promise<{ items: ClubLite[] }>;
+  get(id: string): Promise<ClubPage>;
+  create(f: ClubForm): Promise<{ id: string }>;
+  edit(id: string, f: ClubForm): Promise<void>;
+  remove(id: string): Promise<void>;
+  restore(id: string): Promise<void>;
+  join(id: string, on: boolean): Promise<void>;
+  poll(id: string, works: string[], days: number): Promise<void>;
+  vote(poll: string, workId: string | null): Promise<Poll>;
+  closePoll(poll: string): Promise<void>;
+}
+
+// ── Знакомства 18+ ──
+export type Goal18 = 'friends' | 'book-club' | 'relationship' | 'talk';
+export interface DateForm { lookingFor: Goal18[]; phrase: string | null; birthYear: number | null; district: string | null; hideAge: boolean; hideDistrict: boolean; onlySameEvent: boolean; paused: boolean }
+export interface DateEvent { id: string; title: string; startsAt: string; place: string }
+export interface DateCard {
+  id: string; common: number; match: number; scale: number[]; mine: number[]; loved: WorkLite[]; phrase: string | null; lookingFor: Goal18[]; age: number | null; district: string | null; event: DateEvent | null;
+}
+export interface DateMatch { id: string; name: string; handle: string | null; photo: string | null; telegram: string | null; gavePhoto: boolean; gaveTelegram: boolean; phrase: string | null; event: DateEvent | null }
+export interface DatingApi {
+  me(): Promise<{ need: number; status: 'none' | 'pending' | 'rejected' | 'on' | 'paused'; left: number; profile: DateForm | null }>;
+  save(f: DateForm): Promise<void>;
+  leave(): Promise<void>;
+  cards(): Promise<{ items: DateCard[]; left: number }>;
+  answer(id: string, interested: boolean): Promise<{ mutual: boolean }>;
+  undo(id: string): Promise<void>;
+  matches(): Promise<{ items: DateMatch[] }>;
+  share(id: string, p: { photo?: boolean; telegram?: boolean }): Promise<void>;
+  part(id: string): Promise<void>;
+  report(id: string, reason: 'rude' | 'spam' | 'other' | null): Promise<void>; // null — только заблокировать
+}
+
 export interface FilmQuery {
   sort: FilmSort;
   rating?: number;
@@ -399,6 +476,10 @@ export interface Api {
   dropReview(entryId: string): Promise<Gone>;
   trash: TrashApi;
   people: PeopleApi;
+  splices: SplicesApi;
+  events: EventsApi;
+  clubs: ClubsApi;
+  dating: DatingApi;
   lists: ListsApi;
   quiz: QuizApi;
   series: SeriesApi;

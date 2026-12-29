@@ -3,7 +3,7 @@ import { buildRecap } from '@domain/recap.ts';
 import { peersByStep } from '@domain/peers.ts';
 import { today } from '../format.ts';
 import { lang } from '../i18n.ts';
-import type { PeopleApi, ListsApi, NotesApi, QuizApi, Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
+import type { PeopleApi, SplicesApi, EventsApi, ClubsApi, DatingApi, ListsApi, NotesApi, QuizApi, Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
 
 // Демо без сервера: открывается в браузере и вне Telegram. Данные выдуманные,
 // хранятся в localStorage этого браузера. Логика шкалы и итогов та же, что на сервере.
@@ -364,6 +364,10 @@ export function createDemoApi(): Api {
     notes: new Proxy({} as NotesApi, { get: () => () => Promise.reject(new Error('Книги работают только в Telegram')) }),
     quiz: new Proxy({} as QuizApi, { get: () => () => Promise.reject(new Error('Киноквиз работает в Telegram')) }),
     lists: new Proxy({} as ListsApi, { get: () => () => Promise.reject(new Error('Списки работают в Telegram')) }),
+    splices: new Proxy({} as SplicesApi, { get: () => () => Promise.reject(new Error('Играют в Telegram')) }),
+    events: new Proxy({} as EventsApi, { get: () => () => Promise.reject(new Error('Показы есть в Telegram')) }),
+    clubs: new Proxy({} as ClubsApi, { get: () => () => Promise.reject(new Error('Клубы есть в Telegram')) }),
+    dating: new Proxy({} as DatingApi, { get: () => () => Promise.reject(new Error('Знакомства есть в Telegram')) }),
     people: new Proxy({} as PeopleApi, { get: () => () => Promise.reject(new Error('Подписки работают в Telegram')) }),
     popular: () => wait({ items: [] }), // выдумывать популярное не будем
 

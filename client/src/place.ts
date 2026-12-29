@@ -27,7 +27,7 @@ const SHOWS = /^(want|waiting|in_progress|paused|dropped|done)$/;
 type Shape = Record<string, RegExp | [RegExp]>; // [ ] — можно без него
 const SHAPES: Partial<Record<Route['name'], Shape>> = {
   film: { id: ID }, diary: { view: [/^days$/] }, shows: { status: SHOWS }, book: { id: ID }, library: { shelf: [SHELF] }, own: { title: TEXT }, search: { kind: KIND }, want: { short: [FLAG] }, time: {}, quiz: {}, notes: {},
-  size: { size: NUM }, shelfAdd: { id: ID, title: TEXT }, pair: { code: [ID] }, star: { id: NUM }, feed: {}, people: {}, person: { handle: HANDLE },
+  size: { size: NUM }, shelfAdd: { id: ID, title: TEXT }, pair: { code: [ID] }, splice: { code: ID }, spliceNew: {}, event: { id: ID }, eventForm: { id: [ID], club: [ID] }, club: { id: ID }, pollForm: { id: ID }, dateForm: {}, matches: {}, star: { id: NUM }, feed: {}, people: {}, person: { handle: HANDLE },
   personFilms: { handle: HANDLE, who: TEXT }, personReviews: { handle: HANDLE, who: TEXT }, follows: { handle: HANDLE, side: /^(followers|following)$/ },
   lists: { handle: [HANDLE], who: [TEXT] }, list: { id: ID }, listAdd: { id: ID, title: TEXT }, review: { id: ID }, notices: {}, open: {}, settings: {}, trash: {},
   recap: { year: /^\d{4}$/ }, import: {}, films: { rating: [RATE], liked: [FLAG], again: [FLAG], country: [/^[A-Z]{2}$/] }, countries: {}, reviews: {}, quick: { kind: [KIND] },

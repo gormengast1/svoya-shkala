@@ -44,6 +44,10 @@ import { Star } from './screens/Star.tsx';
 import { opened } from './people/Opened.tsx';
 import { Feed } from './people/Feed.tsx';
 import { PeopleTab } from './people/PeopleTab.tsx';
+import { Splice, SpliceNew } from './people/Splice.tsx';
+import { EventEdit, EventPage } from './people/Events.tsx';
+import { Club, PollNew } from './people/Clubs.tsx';
+import { DateEdit, Matches } from './people/Dating.tsx';
 import { Shows } from './series/Home.tsx';
 import { People } from './people/People.tsx';
 import { Follows, Person, PersonFilms, PersonReviews } from './people/Person.tsx';
@@ -90,7 +94,10 @@ export function App() {
         return setSheet(was.sheet);
       }
       const r = routeFromStart(sp);
-      if (r.tab) setTabState(r.tab);
+      if (r.tab) {
+        Object.assign(tabBags[r.tab], r.bag);
+        setTabState(r.tab);
+      }
       if (r.route) setStack([spot(r.route)]);
     };
     const uid = String(tg?.initDataUnsafe.user?.id ?? 0);
@@ -309,6 +316,22 @@ function Screen({ route }: { route: Route }) {
       return <Quiz />;
     case 'pair':
       return <Pair code={route.code} />;
+    case 'splice':
+      return <Splice code={route.code} />;
+    case 'spliceNew':
+      return <SpliceNew />;
+    case 'event':
+      return <EventPage id={route.id} />;
+    case 'eventForm':
+      return <EventEdit id={route.id} club={route.club} />;
+    case 'club':
+      return <Club id={route.id} />;
+    case 'pollForm':
+      return <PollNew id={route.id} />;
+    case 'dateForm':
+      return <DateEdit />;
+    case 'matches':
+      return <Matches />;
     case 'star':
       return <Star id={route.id} />;
     case 'feed':

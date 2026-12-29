@@ -1,6 +1,7 @@
 import type { Goal } from '@domain/goal.ts';
 import type { FilmFacts, Job, PersonFacts, TmdbFilm } from '@domain/filmFacts.ts';
-import type { Recap } from '@domain/recap.ts';
+import type { BookYear } from '@domain/bookYear.ts';
+import type { Recap as FilmYear } from '@domain/recap.ts';
 // Ответы сервера (server/src/api). Демо-режим отдаёт то же самое.
 
 import type { Lang } from '../i18n.ts';
@@ -305,7 +306,8 @@ export interface Scale {
   mean: number | null;
 }
 
-export type { Recap } from '@domain/recap.ts';
+export type { BookYear };
+export type Recap = FilmYear & { read: BookYear | null };
 
 export interface ImportStatus {
   id: string;

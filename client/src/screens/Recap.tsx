@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type Recap as Data } from '../api/index.ts';
+import { api, type BookYear, type Recap as Data } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
-import { country, dec, films, genre, longDate, num, plural, rating as fmt, runtime, WEEK_FULL } from '../format.ts';
+import { books, country, dec, films, genre, longDate, num, pages, plural, rating as fmt, runtime, WEEK_FULL } from '../format.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
+import { BookTile } from '../ui/BookBits.tsx';
 import { Chip } from '../ui/Bits.tsx';
 import { Grid, Rail } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { Marks } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { Months } from '../ui/Months.tsx';
@@ -41,6 +43,18 @@ export function YearFilms({ title, items }: { title: string; items: Data['works'
   );
 }
 
+export function YearBooks({ title, items }: { title: string; items: BookYear['books'] }) {
+  const nav = useNav();
+  useChrome({ back: nav.pop });
+  return (
+    <main className="screen">
+      <h1>{title}</h1>
+      <p className="note">{books(items.length)}</p>
+      <div className="grid">{items.map((b) => <BookTile key={b.id} b={b}><Marks rating={b.rating} size={12} /></BookTile>)}</div>
+    </main>
+  );
+}
+
 export function YearRecap({ year }: { year: number }) {
   const d = useLoad(() => api.recap(year), [year], `year.${year}`);
   const r = d.data;
@@ -55,7 +69,7 @@ export function YearRecap({ year }: { year: number }) {
   }, [r, d.loading, d.reload]);
 
   if (!r) return d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />;
-  if (r.films === 0) return <Empty title={tr('В этом году записей нет')}><p className="note">{tr('Запиши фильм, и итоги соберутся сами')}</p></Empty>;
+  if (r.films === 0) return r.read ? <ReadYear y={r.read} alone /> : <Empty title={tr('В этом году записей нет')}><p className="note">{tr('Запиши фильм или книгу, и итоги соберутся сами')}</p></Empty>;
   return <Year r={r} />;
 }
 
@@ -77,6 +91,7 @@ function Year({ r }: { r: Data }) {
     [tr('Самый старый'), r.edges.oldest?.id, r.edges.oldest?.n],
     [tr('Самый редкий'), r.rare?.id, r.rare && tr('Оценок в TMDB: {0}', num(r.rare.votes))],
   ] as const).filter((x) => x[1]);
+  const read = useRef<HTMLDivElement>(null);
   const sure = r.films >= 10; // по пяти фильмам о вкусе не судят
 
   return (
@@ -87,6 +102,7 @@ function Year({ r }: { r: Data }) {
           {[r.hours > 0 && `${num(r.hours)} ${plural(r.hours, 'час', 'часа', 'часов')}`, r.rewatches > 0 && `${r.rewatches} ${plural(r.rewatches, 'повтор', 'повтора', 'повторов')}`, r.average != null && tr('средняя оценка {0}', dec(Math.round(r.average * 10) / 10))].filter(Boolean).join(', ')}
         </p>
         {past && <p className="note">{past}</p>}
+        {r.read && <button className="lk yr-more" onClick={() => read.current?.scrollIntoView({ block: 'start' })}>{tr('И ещё {0}', books(r.read.books.length))}</button>}
       </div>
 
       <Sheet r={r} show={show} />
@@ -175,6 +191,59 @@ function Year({ r }: { r: Data }) {
           </div>
         </Part>
       )}
+      {r.read && <div ref={read}><ReadYear y={r.read} /></div>}
+    </>
+  );
+}
+
+// Книги года: отдельно от фильмов, чтобы числа не смешивались. alone — фильмов в этом году не было
+function ReadYear({ y, alone = false }: { y: BookYear; alone?: boolean }) {
+  const nav = useNav();
+  const n = y.books.length;
+  const show = (title: string, items: BookYear['books']) => nav.push({ name: 'yearBooks', title, items });
+  const of = (id: string) => y.books.find((b) => b.id === id)!;
+  const edges = ([[tr('Самая толстая'), y.thickest], [tr('Самая тонкая'), y.thinnest]] as const).flatMap(([k, id]) => (id ? [[k, of(id)] as const] : []));
+  const facts = [
+    !alone && books(n), y.pages > 0 && pages(y.pages), y.average != null && tr('средняя оценка {0}', dec(Math.round(y.average * 10) / 10)),
+  ].filter(Boolean).join(', ');
+  const body = (
+    <>
+      {y.goal != null && <p className="note">{y.goal <= n ? tr('Цель выполнена: {0} из {1}', num(n), num(y.goal)) : tr('Цель на год: {0} из {1}', num(n), num(y.goal))}</p>}
+      {y.pages > 0 && y.noPages > 0 && <p className="note">{tr('Без числа страниц: {0}', books(y.noPages))}</p>}
+      <div className="rail">{y.books.slice(0, 12).map((b) => <BookTile key={b.id} b={b}><Marks rating={b.rating} size={12} /></BookTile>)}</div>
+      {edges.length > 0 && (
+        <div className="yr-e">
+          {edges.map(([k, b]) => (
+            <button key={k} onClick={() => nav.push({ name: 'book', id: b.id })}>
+              <Poster title={b.title} path={b.poster} author={b.directors?.join(', ') ?? ''} w={56} />
+              <span className="col"><span className="note">{k}</span><b lang={titleLang}>{b.title}</b><span className="note">{pages(b.pages!)}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+      {y.authors.length > 0 && (
+        <div className="yr-g">
+          <b>{tr('Авторы года')}</b>
+          {y.authors.map((a) => (
+            <button key={a.name} className="yr-r" onClick={() => show(a.name, a.ids.map(of))}>
+              <span className="grow col"><b className="t16">{a.name}</b><span className="note">{books(a.ids.length)}</span></span>
+              <span className="yr-st" aria-hidden="true">{a.ids.slice(0, 4).map((id) => <Poster key={id} title={of(id).title} author="" path={of(id).poster} w={36} />)}</span>
+              <Icon name="chevron" size={16} />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+  const all = n > 3 ? () => show(tr('Книги года'), y.books) : undefined;
+  if (!alone) return <Part title={tr('Книги года')} note={facts} all={all}>{body}</Part>;
+  return (
+    <>
+      <div className="col">
+        <p className="yr-sum"><span className="t56">{num(n)}</span> <span className="serif t24">{plural(n, 'книга', 'книги', 'книг')}</span></p>
+        {facts && <p className="t16">{facts}</p>}
+      </div>
+      {all ? <Part title={tr('Книги года')} all={all}>{body}</Part> : <section className="yr-p">{body}</section>}
     </>
   );
 }

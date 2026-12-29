@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Me, Recap, Shelf, TimedFilm } from './api/index.ts';
+import type { BookYear, Me, Recap, Shelf, TimedFilm } from './api/index.ts';
 
 export type Kind = 'film' | 'book';
 export type Tab = 'home' | 'diary' | 'books' | 'profile';
@@ -34,6 +34,7 @@ export type Route =
   | { name: 'settings' }
   | { name: 'recap'; year: number }
   | { name: 'yearFilms'; title: string; items: Recap['works'][string][] }
+  | { name: 'yearBooks'; title: string; items: BookYear['books'] }
   | { name: 'yearPicture'; recap: Recap }
   | { name: 'import' }
   | { name: 'films'; rating?: number; liked?: boolean; again?: boolean }

@@ -397,8 +397,8 @@ export function createDemoApi(): Api {
     },
 
     recap(year) {
-      return wait(
-        buildRecap(
+      return wait({
+        ...buildRecap(
           year,
           st.entries.map((e) => {
             const f = byId.get(e.workId)!;
@@ -410,7 +410,8 @@ export function createDemoApi(): Api {
           }),
           today(),
         ),
-      );
+        read: null,
+      });
     },
 
     sendYearPicture: () => Promise.reject(new Error('Картинку присылает бот: в демо его нет')),

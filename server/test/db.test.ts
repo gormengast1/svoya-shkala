@@ -590,7 +590,21 @@ test('итоги года: подробности догружаются, кар
   for (const year of [2025, 2026]) {
     const recap = (await app.inject({ url: `/v1/me/year?year=${year}&today=2027-01-01`, headers })).json();
     assert.equal(years.find((y) => y.year === year)!.n, recap.films, `${year}`);
+    if (year === 2025) assert.equal(recap.read, null);
   }
+
+  // книги стоят отдельно: число страниц из своего издания, брошенная и прошлогодняя не считаются
+  const [second] = await db.insert(works).values({ kind: 'book', originalTitle: 'Вторая', pages: 300, directors: ['Автор'] }).returning();
+  await db.insert(entries).values([
+    { userId: u!.id, workId: second!.id, watchedOn: '2026-06-01', rating2: 9 },
+    { userId: u!.id, workId: book!.id, watchedOn: '2025-06-01', unfinishedAtMin: 1 },
+  ]);
+  const put = await app.inject({ method: 'PUT', url: `/v1/me/books/${second!.id}`, headers, payload: { pages: 250 } });
+  assert.equal(put.statusCode, 200);
+  assert.equal((await app.inject({ method: 'PUT', url: '/v1/me/goal', headers, payload: { year: 2026, books: 5 } })).statusCode, 200);
+  const { read } = await get();
+  assert.deepEqual(read.books.map((b: { title: string }) => b.title), ['Вторая', 'Книга']);
+  assert.deepEqual([read.pages, read.noPages, read.average, read.goal, read.thickest], [250, 1, 4.5, 5, null]);
 
   const send = (bytes: number[]) => {
     const body = new FormData();

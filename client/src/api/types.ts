@@ -1,4 +1,5 @@
 import type { Goal } from '@domain/goal.ts';
+import type { SeriesStatus } from '@domain/series.ts';
 import type { FilmFacts, Job, PersonFacts, TmdbFilm } from '@domain/filmFacts.ts';
 import type { BookYear } from '@domain/bookYear.ts';
 import type { Felt } from '@domain/felt.ts';
@@ -21,7 +22,33 @@ export interface Me {
   reader?: boolean; // читалка включена для этого человека, решает сервер
 }
 
+// ── Сериалы ──
+export type SeriesShelf = SeriesStatus;
+export type { SeriesStatus };
+export interface EpisodeLite { id: string; season: number; number: number; title: string | null; airDate: string | null }
+export interface MySeries extends WorkLite {
+  status: SeriesStatus; rating: number | null; at: string;
+  next: EpisodeLite | null; soon: EpisodeLite | null; // что смотреть и что выйдет
+  seen: number; aired: number; left: { episodes: number; minutes: number | null };
+}
+export interface EpisodeRow { id: string; number: number; title: string | null; airDate: string | null; runtime: number | null; aired: boolean; seen: boolean; on: string | null; rating: number | null }
+export interface Season { number: number; rating: number | null; episodes: EpisodeRow[] }
+export interface Episodes { status: SeriesStatus | null; ended: boolean; next: string | null; soon: string | null; left: { episodes: number; minutes: number | null }; seasons: Season[] }
+export interface MarkEpisodes { mark?: { id: string; on: string | null; rating?: number | null }[]; clear?: string[]; status?: SeriesStatus | null }
+export interface SeriesDay { on: string; workId: string; title: string; year: number | null; poster: string | null; n: number; first: [number, number]; last: [number, number] }
+export interface SeriesApi {
+  popular(): Promise<{ items: TmdbLite[] }>;
+  mine(): Promise<{ items: MySeries[] }>;
+  of(id: string): Promise<Episodes>;
+  mark(id: string, m: MarkEpisodes): Promise<{ undo: MarkEpisodes; series: Episodes }>;
+  status(id: string, s: SeriesStatus | null): Promise<Episodes>;
+  rate(id: string, episode: string, rating: number | null): Promise<void>;
+  rateSeason(id: string, season: number, rating: number | null): Promise<void>;
+  days(year: number): Promise<{ items: SeriesDay[] }>;
+}
+
 export interface DiaryItem {
+  episodes?: string; // серии за день: «1 сезон, серии 2–5». Это не запись, а отметки
   id: string;
   workId: string;
   kind?: string; // нет — фильм
@@ -74,7 +101,7 @@ export type Star = Omit<PersonFacts, 'jobs'> & { jobs: { job: Job | 'cast'; film
 
 // ── Люди ──
 export interface Who { handle: string; name: string; photo: string | null }
-export interface Social { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; remind: boolean; followers: number; following: number; unseen: number }
+export interface Social { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; remind: boolean; followers: number; following: number; unseen: number; people: boolean; events: boolean; turns: number; dating: boolean } // turns — где ждут твоего хода, dating — открыты ли знакомства
 export interface Listed extends Who { films: number; follow: boolean; common?: number; mine?: boolean }
 export interface PageReview { id: string; body: string; spoiler: boolean; likes: number; comments: number; liked: boolean; removed: boolean }
 export interface Card {
@@ -93,7 +120,7 @@ export type Reason = 'spam' | 'rude' | 'spoiler' | 'other';
 interface Paged<T> { items: T[]; next: number | null }
 export interface PeopleApi {
   me(): Promise<Social>;
-  save(p: Partial<Pick<Social, 'name' | 'showPhoto' | 'open' | 'notify' | 'remind'>> & { handle?: string; bio?: string }): Promise<Social>;
+  save(p: Partial<Pick<Social, 'name' | 'showPhoto' | 'open' | 'notify' | 'remind' | 'people' | 'events'>> & { handle?: string; bio?: string }): Promise<Social>;
   link(): Promise<{ link: string }>;
   find(q: string): Promise<{ items: Listed[] }>;
   page(handle: string): Promise<PersonPage>;
@@ -163,7 +190,7 @@ export interface ListsApi {
 }
 
 export interface SearchResult {
-  local: (WorkLite & { kind: string; directors?: string[] | null })[];
+  local: (WorkLite & { kind: string; tmdbId?: number | null; directors?: string[] | null })[];
   external: TmdbLite[];
 }
 
@@ -225,6 +252,83 @@ export interface MyFilm extends WorkLite {
 }
 
 export type FilmSort = 'recent' | 'rating' | 'year' | 'title' | 'views' | 'runtime';
+// ── Склейка ── фильмы по очереди, у соседних общий человек
+export type SpliceJob = 'cast' | 'director' | 'writer' | 'camera' | 'music';
+export interface SpliceMove extends TmdbLite { mine: boolean; seen: boolean; via: { name: string; job: SpliceJob; times: number } | null }
+export interface SpliceGame {
+  code: string; state: 'waiting' | 'invited' | 'playing' | 'done'; name: string | null; myTurn: boolean; until: string; closed: 'end' | 'quiet' | null;
+  hint: boolean; hinted: TmdbLite[] | null; link: string | null; moves: SpliceMove[]; uses: number;
+}
+export interface SpliceLite { code: string; state: 'waiting' | 'playing' | 'done'; name: string | null; turn: boolean; n: number; at: string; last: TmdbLite }
+export interface SplicesApi {
+  mine(): Promise<{ items: SpliceLite[] }>;
+  rivals(): Promise<{ items: Who[] }>;
+  start(film: number, handle?: string): Promise<SpliceGame>;
+  get(code: string): Promise<SpliceGame>;
+  join(code: string): Promise<SpliceGame>;
+  move(code: string, film: number): Promise<SpliceGame>;
+  hint(code: string): Promise<SpliceGame>;
+  end(code: string): Promise<void>;
+}
+
+// ── Показы ──
+export type Rsvp = 'want' | 'going' | 'attended' | 'missed';
+export interface EventLite {
+  id: string; title: string; place: string; startsAt: string; price: string | null; url: string | null; note: string | null; status: string;
+  workId: string | null; film: string | null; year: number | null; poster: string | null; clubId: string | null; club: string | null;
+  my: Rsvp | null; going: number; want: number; mine: boolean;
+}
+export interface EventForm { title: string; workId: string | null; clubId: string | null; place: string; startsAt: string; price: string; url: string | null; note: string }
+export interface EventsApi {
+  all(): Promise<{ items: EventLite[]; ask: EventLite[] }>;
+  get(id: string): Promise<EventLite & { people: Who[] }>;
+  rsvp(id: string, status: Rsvp | null): Promise<EventLite>;
+  create(f: EventForm): Promise<EventLite>;
+  edit(id: string, f: EventForm): Promise<EventLite>;
+  cancel(id: string): Promise<void>;
+  organizer(): Promise<{ can: boolean; asked: 'pending' | 'approved' | 'rejected' | null }>;
+  askOrganizer(about: string): Promise<void>;
+}
+
+// ── Клубы ──
+export interface ClubLite { id: string; name: string; about: string | null; chatUrl: string | null; members: number; joined: boolean; mine: boolean; next: string | null; poster: string | null }
+export interface Poll { id: string; endsAt: string; over: boolean; my: string | null; total: number; options: (WorkLite & { n: number | null })[] } // n пуст, пока не проголосовал
+export interface ClubPage extends ClubLite { people: Who[]; events: EventLite[]; past: (EventLite & { mean: number | null })[]; poll: Poll | null }
+export interface ClubForm { name: string; about: string; chatUrl: string }
+export interface ClubsApi {
+  all(): Promise<{ items: ClubLite[] }>;
+  get(id: string): Promise<ClubPage>;
+  create(f: ClubForm): Promise<{ id: string }>;
+  edit(id: string, f: ClubForm): Promise<void>;
+  remove(id: string): Promise<void>;
+  restore(id: string): Promise<void>;
+  join(id: string, on: boolean): Promise<void>;
+  poll(id: string, works: string[], days: number): Promise<void>;
+  vote(poll: string, workId: string | null): Promise<Poll>;
+  closePoll(poll: string): Promise<void>;
+}
+
+// ── Знакомства 18+ ──
+export type Goal18 = 'friends' | 'book-club' | 'relationship' | 'talk';
+export interface DateForm { lookingFor: Goal18[]; phrase: string | null; birthYear: number | null; district: string | null; hideAge: boolean; hideDistrict: boolean; onlySameEvent: boolean; paused: boolean }
+export interface DateEvent { id: string; title: string; startsAt: string; place: string }
+export interface DateCard {
+  id: string; common: number; match: number; scale: number[]; mine: number[]; loved: WorkLite[]; phrase: string | null; lookingFor: Goal18[]; age: number | null; district: string | null; event: DateEvent | null;
+}
+export interface DateMatch { id: string; name: string; handle: string | null; photo: string | null; telegram: string | null; gavePhoto: boolean; gaveTelegram: boolean; phrase: string | null; event: DateEvent | null }
+export interface DatingApi {
+  me(): Promise<{ need: number; status: 'none' | 'pending' | 'rejected' | 'on' | 'paused'; left: number; profile: DateForm | null }>;
+  save(f: DateForm): Promise<void>;
+  leave(): Promise<void>;
+  cards(): Promise<{ items: DateCard[]; left: number }>;
+  answer(id: string, interested: boolean): Promise<{ mutual: boolean }>;
+  undo(id: string): Promise<void>;
+  matches(): Promise<{ items: DateMatch[] }>;
+  share(id: string, p: { photo?: boolean; telegram?: boolean }): Promise<void>;
+  part(id: string): Promise<void>;
+  report(id: string, reason: 'rude' | 'spam' | 'other' | null): Promise<void>; // null — только заблокировать
+}
+
 export interface FilmQuery {
   sort: FilmSort;
   rating?: number;
@@ -247,7 +351,7 @@ export interface MyReview extends MyFilm {
 
 export interface MyProfile {
   favorites: WorkLite[];
-  counts: { films: number; books: number; diary: number; liked: number; reviews: number; want: number };
+  counts: { series?: number; films: number; books: number; diary: number; liked: number; reviews: number; want: number };
   years: { year: number; n: number; books: number }[]; // по годам, новые сверху: разные фильмы (как в итогах) и прочитанные книги
 }
 
@@ -269,6 +373,7 @@ export type EntryPatch = Partial<Pick<HistoryItem, 'watchedOn' | 'rating' | 'lik
 export interface WorkCard {
   work: {
     id: string;
+    kind?: string; // нет — фильм
     originalTitle: string;
     year: number | null;
     runtimeMin: number | null;
@@ -347,7 +452,7 @@ export interface Api {
   readonly demo: boolean;
   login(): Promise<{ me: Me; startParam: string | null }>;
   diary(q: { year?: number; limit: number }): Promise<Diary>;
-  search(q: string, kind: 'film' | 'book'): Promise<SearchResult>;
+  search(q: string, kind: 'film' | 'series' | 'book'): Promise<SearchResult>;
   bookSearch(q: string): Promise<{ items: BookHit[]; partial: boolean }>; // в чужих базах
   addBook(refs: BookRefs): Promise<{ id: string }>;
   addOwnBook(b: { title: string; author: string; pages: number | null }): Promise<{ id: string }>;
@@ -358,7 +463,7 @@ export interface Api {
   removeBook(id: string): Promise<Gone>;
   setCover(id: string, photo: Blob): Promise<void>;
   dropCover(id: string): Promise<void>;
-  addTmdb(tmdbId: number): Promise<{ id: string }>;
+  addTmdb(tmdbId: number, kind?: 'film' | 'series'): Promise<{ id: string }>;
   work(id: string): Promise<WorkCard>;
   peers(id: string): Promise<WorkLite[][]>; // «Наравне с…»: ряд на каждый шаг шкалы
   patchEntry(id: string, p: EntryPatch): Promise<void>;
@@ -380,8 +485,13 @@ export interface Api {
   dropReview(entryId: string): Promise<Gone>;
   trash: TrashApi;
   people: PeopleApi;
+  splices: SplicesApi;
+  events: EventsApi;
+  clubs: ClubsApi;
+  dating: DatingApi;
   lists: ListsApi;
   quiz: QuizApi;
+  series: SeriesApi;
   notes: NotesApi;
   profile(): Promise<MyProfile>;
   countries(): Promise<Countries>;

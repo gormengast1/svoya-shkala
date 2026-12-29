@@ -38,6 +38,35 @@ export const BOT_TEXTS = {
     uz: (name: string) => `${name} siz bilan tanlayapti. Oching: umumiy filmlar tayyor`,
     en: (name: string) => `${name} is picking with you. Open to see the films you share`,
   },
+  splice: {
+    ru: 'Тебя зовут в «Склейку»: называйте фильмы по очереди, у соседних должен быть общий человек',
+    uz: 'Sizni “Skleyka”ga chaqirishyapti: navbat bilan film ayting, yonma-yon filmlarda umumiy odam boʻlishi kerak',
+    en: 'You are invited to Splice: take turns naming films, neighbours must share a person',
+  },
+  event: {
+    ru: 'Открой: место, время и кто идёт',
+    uz: 'Oching: joyi, vaqti va kim borayotgani',
+    en: 'Open to see the place, the time and who is going',
+  },
+  spliceJoined: { ru: (n: string) => `${n} играет с тобой в «Склейку»`, uz: (n: string) => `${n} siz bilan “Skleyka” oʻynayapti`, en: (n: string) => `${n} joined your Splice game` },
+  spliceTurn: { ru: (n: string) => `Склейка: твой ход. ${n} ждёт фильм`, uz: (n: string) => `Skleyka: navbat sizda. ${n} filmni kutyapti`, en: (n: string) => `Splice: your turn. ${n} is waiting for a film` },
+  spliceEnd: { ru: (n: string) => `Склейка закончена, с тобой играет ${n}. Посмотри, какие фильмы собрались`, uz: (n: string) => `Skleyka tugadi, raqibingiz ${n}. Qanday filmlar yigʻilganini koʻring`, en: (n: string) => `Your Splice game with ${n} is over. See which films you collected` },
+  eventCancelled: { ru: (n: string) => `Показ отменили: ${n}`, uz: (n: string) => `Namoyish bekor qilindi: ${n}`, en: (n: string) => `Screening cancelled: ${n}` },
+  eventMoved: { ru: (n: string) => `У показа новое время или место: ${n}`, uz: (n: string) => `Namoyish vaqti yoki joyi oʻzgardi: ${n}`, en: (n: string) => `New time or place for the screening: ${n}` },
+  poll: { ru: (n: string) => `Клуб ${n} выбирает следующий фильм. Проголосуй`, uz: (n: string) => `${n} klubi keyingi filmni tanlayapti. Ovoz bering`, en: (n: string) => `${n} is picking the next film. Cast your vote` },
+  mutual: { ru: (n: string) => `Взаимно: ${n}. Открой, там имя и общий показ, если он есть`, uz: (n: string) => `Oʻzaro: ${n}. Oching, ismi va umumiy namoyish boʻlsa, oʻsha yerda`, en: (n: string) => `It is mutual: ${n}. Open to see the name and a shared screening, if there is one` },
+  organizer: {
+    ru: (yes: boolean) => (yes ? 'Теперь ты можешь создавать показы и клубы' : 'Заявку организатора не приняли'),
+    uz: (yes: boolean) => (yes ? 'Endi namoyish va klub yarata olasiz' : 'Tashkilotchi soʻrovi qabul qilinmadi'),
+    en: (yes: boolean) => (yes ? 'You can now create screenings and clubs' : 'Your organiser request was declined'),
+  },
+  dating: {
+    ru: (yes: boolean) => (yes ? 'Анкету проверили, можно знакомиться' : 'Анкету не приняли. Поправь её и отправь ещё раз'),
+    uz: (yes: boolean) => (yes ? 'Anketa tekshirildi, tanishish mumkin' : 'Anketa qabul qilinmadi. Tuzatib, qayta yuboring'),
+    en: (yes: boolean) => (yes ? 'Your profile is approved, you can start' : 'Your profile was declined. Edit it and send again'),
+  },
+  eventSoon: { ru: (n: string, at: string) => `Скоро показ: ${n}, ${at}`, uz: (n: string, at: string) => `Tez orada namoyish: ${n}, ${at}`, en: (n: string, at: string) => `Screening soon: ${n}, ${at}` },
+  eventAfter: { ru: (n: string) => `Был на показе? ${n}. Отметь, и фильм встанет в дневник с пометкой «в зале»`, uz: (n: string) => `Namoyishda boʻldingizmi? ${n}. Belgilang, film kundalikka “zalda” belgisi bilan yoziladi`, en: (n: string) => `Were you at the screening? ${n}. Mark it and the film goes to your diary as seen in a cinema` },
   quiz: {
     ru: 'Киноквиз дня: пять вопросов, у всех одинаковые',
     uz: 'Kun kinoviktorinasi: besh savol, hammaga bir xil',
@@ -106,6 +135,7 @@ export const BOT_TEXTS = {
   exportFilms: { ru: 'Твой дневник. Формат похож на экспорт Letterboxd', uz: 'Kundaligingiz. Formati Letterboxd eksportiga oʻxshash', en: 'Your diary. The format is similar to a Letterboxd export' },
   exportLists: { ru: 'Твои списки', uz: 'Roʻyxatlaringiz', en: 'Your lists' },
   exportNotes: { ru: 'Твои цитаты и заметки', uz: 'Iqtibos va qaydlaringiz', en: 'Your quotes and notes' },
+  exportSeries: { ru: 'Твои сериалы: серии, дни и оценки', uz: 'Seriallaringiz: qismlar, kunlar va baholar', en: 'Your series: episodes, dates and ratings' },
   exportWant: { ru: 'Твой список «Хочу посмотреть»', uz: '“Koʻrmoqchiman” roʻyxatingiz', en: 'Your watchlist' },
   exportBooks: { ru: 'Твои книги', uz: 'Kitoblaringiz', en: 'Your books' },
 } satisfies Record<string, Record<Lang, unknown> | Record<string, Record<Lang, string>>>;

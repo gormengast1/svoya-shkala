@@ -6,6 +6,7 @@ import { ApiError, requireUser } from '../app.ts';
 import { blocks, comments, follows, lists, notices, reports, reviewLikes, reviews, users } from '../db/schema.ts';
 import { computeMatch, type RatedWork } from '../domain/match.ts';
 import { BIO, cleanHandle, COMMENT, goodHandle, MATCH_COMMON } from '../domain/people.ts';
+import { SPLICE_DAYS } from '../domain/splice.ts';
 import { emptyCounts, percentile, stepIndex } from '../domain/scale.ts';
 import { cleanMessage } from '../services/faults.ts';
 import { getFavorites } from '../services/favorites.ts';
@@ -20,7 +21,7 @@ const DAY = { comments: 100, follows: 200, reports: 20 };
 const HIDE_AT = 3; // столько разных жалоб убирают текст до решения автора
 const today = () => new Date(Date.now() - 86_400_000);
 
-type Social = { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; followers: number; following: number; unseen: number };
+type Social = { handle: string | null; name: string; bio: string | null; photo: string | null; hasPhoto: boolean; showPhoto: boolean; open: boolean; muted: boolean; notify: boolean; followers: number; following: number; unseen: number; people: boolean; events: boolean; turns: number; dating: boolean };
 type Listed = Person & { films: number; follow: boolean; common?: number };
 
 // Соцсеть: открытые профили, подписки в одну сторону, лента, лайки и ответы на рецензии.
@@ -63,10 +64,14 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
     const r = await db.execute<Social & Record<string, unknown>>(sql`
       select u.handle, u.name, u.bio, u.photo_url as photo, u.photo_url is not null as "hasPhoto", u.show_photo as "showPhoto",
         u.opened_at is not null as open, u.muted_at is not null as muted, coalesce((u.notification_groups->>'social')::boolean, true) as notify, coalesce((u.notification_groups->>'works')::boolean, true) as remind,
+        coalesce((u.notification_groups->>'people')::boolean, true) as people, coalesce((u.notification_groups->>'events')::boolean, true) as events,
+        (select count(*)::int from splices s join users o on o.id = case when s.owner_id = u.id then s.guest_id else s.owner_id end
+          where s.state = 'playing' and s.moved_at > now() - make_interval(days => ${SPLICE_DAYS}) and ((s.owner_id = u.id and s.owner_turn) or (s.guest_id = u.id and not s.owner_turn)) and o.deleted_at is null
+            and not exists (select 1 from blocks b where (b.blocker_id = u.id and b.blocked_id = o.id) or (b.blocker_id = o.id and b.blocked_id = u.id))) as turns,
         ${followCount('followers', id)} as followers, ${followCount('following', id)} as following,
         (select count(*)::int from notices n where n.user_id = u.id and not n.seen) as unseen
       from users u where u.id = ${id}`);
-    return r.rows[0]!;
+    return { ...r.rows[0]!, dating: config.PEOPLE === 'on' && !!config.ADMIN_TG_ID };
   }
 
   // Считаем тех, кого смотрящий увидит в списке
@@ -88,6 +93,8 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
         showPhoto: z.boolean().optional(),
         notify: z.boolean().optional(),
         remind: z.boolean().optional(),
+        people: z.boolean().optional(),
+        events: z.boolean().optional(),
         open: z.boolean().optional(),
       })
       .parse(req.body);
@@ -100,13 +107,14 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
       if (!config.ADMIN_TG_ID) throw new ApiError(503, 'social-off', 'Открытые профили пока выключены');
       if (!(b.handle ?? u.handle)) throw new ApiError(400, 'handle', 'Придумай имя профиля');
     }
-    const { open, notify, remind, ...own } = b;
+    const { open, notify, remind, people, events, ...own } = b;
     try {
       await db.update(users).set({
         ...own,
         ...(open === undefined ? {} : { openedAt: open ? (u.openedAt ?? new Date()) : null }),
-        ...(notify === undefined && remind === undefined ? {} : { notificationGroups: {
-          events: true, people: true, ...u.notificationGroups, social: notify ?? u.notificationGroups?.social ?? true, works: remind ?? u.notificationGroups?.works ?? true,
+        ...([notify, remind, people, events].every((x) => x === undefined) ? {} : { notificationGroups: {
+          social: notify ?? u.notificationGroups?.social ?? true, works: remind ?? u.notificationGroups?.works ?? true,
+          people: people ?? u.notificationGroups?.people ?? true, events: events ?? u.notificationGroups?.events ?? true,
         } }),
         name: b.name ?? u.name,
       }).where(eq(users.id, id));

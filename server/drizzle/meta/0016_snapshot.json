@@ -1,5 +1,5 @@
 {
-  "id": "f207aebd-040f-4f65-a7eb-14fb13e2928d",
+  "id": "0bb209c4-fab6-4dc1-9844-3519b48e5640",
   "prevId": "f4d62049-f56d-4166-8cbf-00cd648e58a9",
   "version": "7",
   "dialect": "postgresql",
@@ -999,6 +999,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "watched_on": {
+          "name": "watched_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "at": {
           "name": "at",
           "type": "timestamp with time zone",
@@ -1081,6 +1087,12 @@
         },
         "title": {
           "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title_en": {
+          "name": "title_en",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -2561,12 +2573,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "minutes": {
-          "name": "minutes",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "at": {
           "name": "at",
           "type": "timestamp with time zone",
@@ -3151,6 +3157,79 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.season_ratings": {
+      "name": "season_ratings",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "work_id": {
+          "name": "work_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "season": {
+          "name": "season",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rating2": {
+          "name": "rating2",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "season_ratings_user_id_users_id_fk": {
+          "name": "season_ratings_user_id_users_id_fk",
+          "tableFrom": "season_ratings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "season_ratings_work_id_works_id_fk": {
+          "name": "season_ratings_work_id_works_id_fk",
+          "tableFrom": "season_ratings",
+          "tableTo": "works",
+          "columnsFrom": [
+            "work_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "season_ratings_user_id_work_id_season_pk": {
+          "name": "season_ratings_user_id_work_id_season_pk",
+          "columns": [
+            "user_id",
+            "work_id",
+            "season"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.story_pictures": {
       "name": "story_pictures",
       "schema": "",
@@ -3646,18 +3725,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "next_at": {
-          "name": "next_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "felt": {
-          "name": "felt",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -4010,6 +4077,12 @@
         "runtime_min": {
           "name": "runtime_min",
           "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended": {
+          "name": "ended",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": false
         },

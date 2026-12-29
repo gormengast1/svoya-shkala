@@ -6,7 +6,7 @@ declare const __VERSION__: string;
 const WAIT = 400; // на iPhone хранилище иногда не отвечает вовсе: тогда открываемся как раньше, с сервера
 const STORE = 'kept';
 // остальное (чужие профили, лента, поиск, квиз) незачем хранить: без свежего оно вводит в заблуждение
-const SAVED = /^(user|me|home|want|books|lists|profile|social|countries|quotes|diary\.\d+|year\.\d+)$/;
+const SAVED = /^(user|me|home|series|recent|want|books|lists|profile|social|countries|quotes|diary\.\d+|days\.\d+|year\.\d+)$/;
 
 let scope: string | null = null;
 let db: Promise<IDBDatabase> | null = null;

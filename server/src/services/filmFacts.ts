@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { tmdbKept } from '../db/schema.ts';
-import { filmFacts, personFacts, type FilmFacts, type PersonFacts, type TmdbFilm } from '../domain/filmFacts.ts';
+import { filmFacts, personFacts, tvAsMovie, type FilmFacts, type PersonFacts, type TmdbFilm } from '../domain/filmFacts.ts';
 import { fromRating2 } from './scaleStore.ts';
 import type { Lang } from './titles.ts';
 import type { TmdbClient } from './tmdb.ts';
@@ -33,16 +33,19 @@ export const factsOf = (db: Db, tmdb: TmdbClient, id: number, lang: Lang): Promi
     return filmFacts(m, lang === 'en' ? 'en' : 'ru', part ? await tmdb.collection(part, TMDB_LANG[lang]).catch(() => null) : null);
   });
 
+export const seriesFactsOf = (db: Db, tmdb: TmdbClient, id: number, lang: Lang): Promise<FilmFacts> =>
+  kept(db, `tv:${id}:${lang === 'en' ? 'en' : 'ru'}`, async () => filmFacts(tvAsMovie(await tmdb.tvFacts(id, TMDB_LANG[lang])), lang === 'en' ? 'en' : 'ru'));
+
 export const personOf = (db: Db, tmdb: TmdbClient, id: number, lang: Lang): Promise<PersonFacts> =>
   kept(db, `person:${id}:${lang === 'en' ? 'en' : 'ru'}`, async () => personFacts(await tmdb.person(id, TMDB_LANG[lang])));
 
 // Что из этих фильмов человек видел и как оценил
-export async function mineAmong(db: Db, userId: string, ids: number[]): Promise<Map<number, number | null>> {
+export async function mineAmong(db: Db, userId: string, ids: number[], kind: 'film' | 'series' = 'film'): Promise<Map<number, number | null>> {
   if (!ids.length) return new Map();
   const r = await db.execute<{ id: number; rating2: number | null }>(sql`
     select w.tmdb_id as id, (array_agg(e.rating2 order by e.watched_on desc nulls last, e.created_at desc) filter (where e.rating2 is not null and e.unfinished_at_min is null))[1] as rating2
     from entries e join works w on w.id = e.work_id
-    where e.user_id = ${userId} and w.kind = 'film' and w.tmdb_id in (${sql.join([...new Set(ids)].map((i) => sql`${i}::int`), sql`, `)}) group by w.tmdb_id`);
+    where e.user_id = ${userId} and w.kind = ${kind} and w.tmdb_id in (${sql.join([...new Set(ids)].map((i) => sql`${i}::int`), sql`, `)}) group by w.tmdb_id`);
   return new Map(r.rows.map((x) => [x.id, fromRating2(x.rating2)]));
 }
 export const marked = <T extends TmdbFilm>(films: T[], mine: Map<number, number | null>) => films.map((f) => ({ ...f, seen: mine.has(f.tmdbId), rating: mine.get(f.tmdbId) ?? null }));

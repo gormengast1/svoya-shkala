@@ -1,17 +1,18 @@
 import { api, type Me } from '../api/index.ts';
 import { resetDemo } from '../api/demo.ts';
-import { and, books, films, num, plural, rating } from '../format.ts';
-import { useNav } from '../nav.tsx';
+import { and, books, dayLabel, films, num, plural, rating, shows } from '../format.ts';
+import { cardOf, useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
 import { Bars } from '../ui/Bars.tsx';
 import { LinkRow, Sec } from '../ui/Bits.tsx';
 import { FilmTile } from '../ui/Grid.tsx';
+import { Marks } from '../ui/Marks.tsx';
+import { authorOf, Poster } from '../ui/Poster.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { CountriesCard } from './Countries.tsx';
 import { Face } from '../people/bits.tsx';
-import { useInvite } from '../people/People.tsx';
-import { tr } from '../i18n.ts';
+import { titleLang, tr } from '../i18n.ts';
 
 export function Profile({ me }: { me: Me }) {
   const nav = useNav();
@@ -21,7 +22,6 @@ export function Profile({ me }: { me: Me }) {
   }, [], 'me');
   const social = useLoad(() => (api.demo ? Promise.resolve(null) : api.people.me()), [], 'social');
   const s = social.data;
-  const { invite } = useInvite();
   const year = new Date().getFullYear();
   const p = d.data;
   const now = p?.years.find((y) => y.year === year)?.n ?? 0;
@@ -38,7 +38,6 @@ export function Profile({ me }: { me: Me }) {
           {s?.open && <p className="note">@{s.handle}</p>}
           {p && <p className="note">{tr('В {0} году: {1}', year, and([films(now), read > 0 && books(read)]))}</p>}
         </div>
-        {s && <button className="ib" style={{ margin: '-4px -12px auto 0' }} aria-label={s.unseen ? tr('Уведомления, новых: {0}', s.unseen) : tr('Уведомления')} onClick={() => nav.push({ name: 'notices' })}><Icon name="bell" />{s.unseen > 0 && <i className="dot at" />}</button>}
         <button className="ib edge" style={{ marginBottom: 'auto', marginTop: -4 }} aria-label={tr('Настройки')} onClick={() => nav.push({ name: 'settings' })}><Icon name="settings" /></button>
       </div>
 
@@ -51,18 +50,11 @@ export function Profile({ me }: { me: Me }) {
             <button onClick={() => nav.push({ name: 'films', rating: 5 })}><b>{num(counts[9] ?? 0)}</b>{plural(counts[9] ?? 0, 'пятёрка', 'пятёрки', 'пятёрок')}</button>
           </div>
 
-          {s && !s.open && (
-            <div className="card">
-              <h2>{tr('Смотри вместе с другими')}</h2>
-              <p className="note">{tr('Подписки, лента, лайки и ответы на рецензии. Сейчас тебя не видит никто, решаешь ты.')}</p>
-              <div className="btns"><button className="btn btn-main" onClick={() => nav.push({ name: 'open' })}>{tr('Открыть профиль')}</button></div>
-            </div>
-          )}
+          <MyDiary year={year} />
+
           {s?.open && (
             <div className="list">
               <LinkRow icon="profile" text={tr('Как меня видят')} note={`${num(s.followers)} ${plural(s.followers, 'подписчик', 'подписчика', 'подписчиков')}, ${num(s.following)} ${plural(s.following, 'подписка', 'подписки', 'подписок')}`} onClick={() => nav.push({ name: 'person', handle: s.handle! })} />
-              <LinkRow icon="users" text={tr('Люди')} note={tr('Найти, подписаться')} onClick={() => nav.push({ name: 'people' })} />
-              <LinkRow icon="plus" text={tr('Позвать друга')} note={tr('Ссылка на твой профиль в Telegram')} onClick={invite} />
             </div>
           )}
 
@@ -87,7 +79,7 @@ export function Profile({ me }: { me: Me }) {
           <CountriesCard />
 
           <div className="list">
-            <LinkRow icon="chart" text={tr('Итоги {0}', year)} onClick={() => nav.push({ name: 'recap', year })} />
+            {!!p.counts.series && <LinkRow icon="play" text={tr('Сериалы')} note={shows(p.counts.series)} onClick={() => nav.push({ name: 'shows', status: 'in_progress' })} />}
             {p.counts.books > 0 && <LinkRow icon="book" text={tr('Прочитанные книги')} note={books(p.counts.books)} onClick={() => nav.push({ name: 'library', shelf: 'done' })} />}
             <LinkRow icon="like" text={tr('Нравится')} note={films(p.counts.liked)} onClick={() => nav.push({ name: 'films', liked: true })} />
             <LinkRow icon="review" text={tr('Рецензии')} note={num(p.counts.reviews)} onClick={() => nav.push({ name: 'reviews' })} />
@@ -104,5 +96,33 @@ export function Profile({ me }: { me: Me }) {
         </div>
       )}
     </main>
+  );
+}
+
+// Дневник живёт здесь: последние записи, весь список, календарь и итоги
+function MyDiary({ year }: { year: number }) {
+  const nav = useNav();
+  const d = useLoad(async () => (await api.diary({ limit: 12 })).items, [], 'recent');
+  const items = [...api.pendingDiary(), ...(d.data ?? [])].slice(0, 12);
+  return (
+    <>
+      <Sec title={tr('Дневник')} link={items.length > 0 ? tr('Весь дневник') : undefined} onClick={() => nav.push({ name: 'diary' })} />
+      {items.length > 0 ? (
+        <div className="rail">
+          {items.map((e) => (
+            <button key={e.id} className="tile" onClick={() => nav.push(cardOf(e, e.workId))}>
+              <Poster title={e.title} path={e.poster} author={authorOf(e)} big />
+              <b lang={titleLang}>{e.title}</b>
+              <Marks rating={e.rating} liked={e.liked} size={12} />
+              {e.watchedOn && <span className="note">{dayLabel(e.watchedOn)}</span>}
+            </button>
+          ))}
+        </div>
+      ) : d.data && <p className="note">{tr('Здесь будет всё, что ты посмотрел и прочитал, по дням')}</p>}
+      <div className="list">
+        <LinkRow icon="calendar" text={tr('Календарь')} note={tr('Месяц с постерами по дням')} onClick={() => nav.push({ name: 'diary', view: 'days' })} />
+        <LinkRow icon="chart" text={tr('Итоги {0}', year)} onClick={() => nav.push({ name: 'recap', year })} />
+      </div>
+    </>
   );
 }

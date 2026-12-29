@@ -30,7 +30,8 @@ export function shownText(texts: Text[], lang: Lang, original: string) {
 
 interface Movie {
   title?: string; original_title?: string; overview?: string;
-  translations?: { translations?: { iso_639_1?: string; data?: { title?: string; overview?: string } }[] };
+  name?: string; original_name?: string; // у сериалов
+  translations?: { translations?: { iso_639_1?: string; data?: { title?: string; name?: string; overview?: string } }[] };
 }
 
 // Ответ TMDB (запрошен по-русски) → строки work_texts. Английская есть всегда: по ней видно,
@@ -38,10 +39,10 @@ interface Movie {
 export function textsOf(m: Movie): Text[] {
   const found = (l: Lang) => {
     const all = (m.translations?.translations ?? []).filter((t) => t.iso_639_1 === l).map((t) => t.data ?? {});
-    return { title: all.find((d) => d.title)?.title, overview: all.find((d) => d.overview)?.overview || null };
+    return { title: all.map((d) => d.title || d.name).find(Boolean), overview: all.find((d) => d.overview)?.overview || null };
   };
-  const original = m.original_title ?? m.title ?? '';
-  const ru = m.title || original;
+  const original = m.original_title ?? m.original_name ?? m.title ?? m.name ?? '';
+  const ru = m.title || m.name || original;
   const en = found('en');
   const uz = found('uz');
   return [

@@ -39,6 +39,8 @@ function Others() {
       <h2 className="lbl">{tr('Сообщения от бота')}</h2>
       <div className="list">
         {me.open && <Switch icon="bell" text={tr('Подписки и ответы')} on={me.notify} busy={busy} flip={() => void act(() => api.people.save({ notify: !me.notify }))} />}
+        <Switch icon="film" text={tr('Ходы в «Склейке»')} note={me.dating ? tr('И взаимный интерес в знакомствах') : undefined} on={me.people} busy={busy} flip={() => void act(() => api.people.save({ people: !me.people }))} />
+        <Switch icon="ticket" text={tr('Показы и клубы')} note={tr('Напоминания о показе и голосования. Об отмене напишем всегда')} on={me.events} busy={busy} flip={() => void act(() => api.people.save({ events: !me.events }))} />
         <Switch icon="chart" text={tr('Сводка и напоминания')} note={tr('Итог месяца и книга, которую давно не отмечали')} on={me.remind} busy={busy} flip={() => void act(() => api.people.save({ remind: !me.remind }))} />
       </div>
     </>

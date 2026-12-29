@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { IconName } from '../icons-data.ts';
 import { useNav, type Kind } from '../nav.tsx';
 import { haptic } from '../tg.ts';
@@ -40,7 +40,7 @@ export function SearchHead({ title, kind }: { title: string; kind: Kind }) {
     <>
       <h1 className="sr">{title}</h1>
       <button type="button" className="fld find" onClick={() => nav.push({ name: 'search', kind })}>
-        <Icon name="search" size={20} />{kind === 'book' ? tr('Найти книгу') : tr('Найти фильм')}
+        <Icon name="search" size={20} />{kind === 'book' ? tr('Найти книгу') : kind === 'series' ? tr('Найти сериал') : tr('Найти фильм')}
       </button>
     </>
   );
@@ -49,8 +49,15 @@ export function SearchHead({ title, kind }: { title: string; kind: Kind }) {
 export function Chips<T extends string>({ value, options, onChange, wrap = false, label }: {
   value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; wrap?: boolean; label: string;
 }) {
+  // открыли сразу на дальнем разделе: он не должен прятаться за краем
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = row.current!;
+    const on = el.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (on && on.offsetLeft + on.offsetWidth > el.offsetLeft + el.clientWidth) el.scrollLeft = on.offsetLeft - el.offsetLeft - 48;
+  }, []);
   return (
-    <div className={`chips${wrap ? ' wrap' : ''}`} role="group" aria-label={label}>
+    <div ref={row} className={`chips${wrap ? ' wrap' : ''}`} role="group" aria-label={label}>
       {options.map(([v, text]) => <Chip key={v} on={v === value} onClick={() => onChange(v)}>{text}</Chip>)}
     </div>
   );

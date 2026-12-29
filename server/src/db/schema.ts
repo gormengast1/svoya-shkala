@@ -18,6 +18,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { PrivacySettings } from '../domain/privacy.ts';
 import type { Question } from '../domain/quiz.ts';
+import type { SpliceFilm } from '../domain/splice.ts';
 import type { ImportedList } from '../import/letterboxd.ts';
 
 // Оценки храним в полузвёздах: 1…10 (0,5 → 1, 5 → 10), чтобы не было дробей в базе.
@@ -87,6 +88,37 @@ export const pairs = pgTable(
   (t) => [index('pairs_owner').on(t.ownerId, t.createdAt)],
 );
 
+// Склейка (domain/splice.ts): фильмы по очереди, соседние связывает общий человек. Код знают двое
+export const splices = pgTable(
+  'splices',
+  {
+    code: text('code').primaryKey(),
+    ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    guestId: uuid('guest_id').references(() => users.id, { onDelete: 'cascade' }),
+    state: text('state').$type<'waiting' | 'playing' | 'done'>().notNull().default('waiting'),
+    ownerTurn: boolean('owner_turn').notNull().default(false), // первый фильм назвал тот, кто позвал
+    closed: text('closed').$type<'end' | 'quiet'>(), // закончили сами или три дня тишины
+    ownerHint: jsonb('owner_hint').$type<{ n: number; films: number[] }>(), // подсказка одна на партию, помним, к какому ходу
+    guestHint: jsonb('guest_hint').$type<{ n: number; films: number[] }>(),
+    movedAt: timestamp('moved_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: created(),
+  },
+  (t) => [index('splices_owner').on(t.ownerId, t.movedAt), index('splices_guest').on(t.guestId, t.movedAt)],
+);
+export const spliceMoves = pgTable(
+  'splice_moves',
+  {
+    code: text('code').notNull().references(() => splices.code, { onDelete: 'cascade' }),
+    n: smallint('n').notNull(),
+    byOwner: boolean('by_owner').notNull(),
+    film: jsonb('film').$type<SpliceFilm>().notNull(),
+    tmdbId: integer('tmdb_id').notNull(),
+    viaId: integer('via_id'), // через кого склеили с прошлым
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.code, t.n] }), uniqueIndex('splice_film').on(t.code, t.tmdbId)],
+);
+
 // Сбои без личных данных (services/faults.ts): одинаковые сложены в одну строку
 export const faults = pgTable('faults', {
   id: text('id').primaryKey(), // отпечаток: где и что сломалось
@@ -147,6 +179,7 @@ export const works = pgTable(
     originalTitle: text('original_title').notNull(),
     year: smallint('year'),
     runtimeMin: smallint('runtime_min'),
+    ended: boolean('ended'), // сериал закончился; null у фильмов и книг
     pages: smallint('pages'),
     countries: text('countries').array(),
     genres: text('genres').array(),
@@ -224,6 +257,7 @@ export const episodes = pgTable(
     season: smallint('season').notNull(),
     number: smallint('number').notNull(),
     title: text('title'),
+    titleEn: text('title_en'),
     airDate: date('air_date'),
     runtimeMin: smallint('runtime_min'),
   },
@@ -398,9 +432,22 @@ export const episodeMarks = pgTable(
     episodeId: uuid('episode_id').notNull().references(() => episodes.id, { onDelete: 'cascade' }),
     skipped: boolean('skipped').notNull().default(false),
     rating2: smallint('rating2'),
+    watchedOn: date('watched_on'), // null — отметили сразу много: день неизвестен, в дневник не идёт
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.episodeId] })],
+);
+
+// Оценка сезона целиком. На шкалу не влияет: там одна оценка на сериал
+export const seasonRatings = pgTable(
+  'season_ratings',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    workId: uuid('work_id').notNull().references(() => works.id, { onDelete: 'cascade' }),
+    season: smallint('season').notNull(),
+    rating2: smallint('rating2').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.workId, t.season] })],
 );
 
 // ── Шкала (считается при каждой записи) ────────────────
@@ -463,10 +510,58 @@ export const recommendations = pgTable('recommendations', {
   createdAt: created(),
 });
 
+// ── Клубы ──────────────────────────────────────────────
+// Кто хочет проводить показы. Решает автор кнопкой в боте
+export const organizerRequests = pgTable('organizer_requests', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  about: text('about').notNull(),
+  status: text('status').$type<'pending' | 'approved' | 'rejected'>().notNull().default('pending'),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const clubs = pgTable('clubs', {
+  id: id(),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  about: text('about'),
+  chatUrl: text('chat_url'), // группа в Telegram
+  createdAt: created(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+});
+
+export const clubMembers = pgTable(
+  'club_members',
+  {
+    clubId: uuid('club_id').notNull().references(() => clubs.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.clubId, t.userId] }), index('club_members_user').on(t.userId)],
+);
+
+// Что смотреть дальше: от трёх до пяти фильмов, голос можно менять до конца
+export const polls = pgTable('polls', {
+  id: id(),
+  clubId: uuid('club_id').notNull().references(() => clubs.id, { onDelete: 'cascade' }),
+  works: uuid('works').array().notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  createdAt: created(),
+});
+export const pollVotes = pgTable(
+  'poll_votes',
+  {
+    pollId: uuid('poll_id').notNull().references(() => polls.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    workId: uuid('work_id').notNull().references(() => works.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.pollId, t.userId] })],
+);
+
 // ── Афиша ──────────────────────────────────────────────
 export const events = pgTable('events', {
   id: id(),
-  organizerId: uuid('organizer_id').notNull().references(() => users.id),
+  organizerId: uuid('organizer_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  clubId: uuid('club_id').references(() => clubs.id, { onDelete: 'set null' }),
   workId: uuid('work_id').references(() => works.id),
   title: text('title').notNull(),
   place: text('place').notNull(),
@@ -474,6 +569,7 @@ export const events = pgTable('events', {
   price: text('price'),
   ticketUrl: text('ticket_url'),
   seats: integer('seats'),
+  note: text('note'),
   status: text('status').notNull().default('published'), // draft | published | cancelled | past
   createdAt: created(),
 });
@@ -503,6 +599,9 @@ export const datingProfiles = pgTable('dating_profiles', {
   paused: boolean('paused').notNull().default(false),
   onlySameEvent: boolean('only_same_event').notNull().default(false),
   photoKey: text('photo_key'),
+  cardId: uuid('card_id').notNull().unique().defaultRandom(), // под этим номером анкету видят другие: номер человека наружу не идёт
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }), // пусто: ждёт проверки
+  askedAt: timestamp('asked_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const swipes = pgTable(
@@ -522,6 +621,8 @@ export const photoShares = pgTable(
   {
     ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     viewerId: uuid('viewer_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    photo: boolean('photo').notNull().default(false),
+    telegram: text('telegram'), // имя в Telegram, которое открыл сам
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.ownerId, t.viewerId] })],

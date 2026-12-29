@@ -43,6 +43,12 @@ import { List, ListAdd, Lists, ShelfAdd } from './lists/List.tsx';
 import { Star } from './screens/Star.tsx';
 import { opened } from './people/Opened.tsx';
 import { Feed } from './people/Feed.tsx';
+import { PeopleTab } from './people/PeopleTab.tsx';
+import { Splice, SpliceNew } from './people/Splice.tsx';
+import { EventEdit, EventPage } from './people/Events.tsx';
+import { Club, PollNew } from './people/Clubs.tsx';
+import { DateEdit, Matches } from './people/Dating.tsx';
+import { Shows } from './series/Home.tsx';
 import { People } from './people/People.tsx';
 import { Follows, Person, PersonFilms, PersonReviews } from './people/Person.tsx';
 import { Review } from './people/Review.tsx';
@@ -54,8 +60,8 @@ import { keepLang, lang, tr } from './i18n.ts';
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'home', label: tr('Кино'), icon: 'film' },
-  { id: 'diary', label: tr('Дневник'), icon: 'diary' },
   { id: 'books', label: tr('Книги'), icon: 'book' },
+  { id: 'people', label: tr('Люди'), icon: 'users' },
   { id: 'profile', label: tr('Профиль'), icon: 'profile' },
 ];
 
@@ -88,7 +94,10 @@ export function App() {
         return setSheet(was.sheet);
       }
       const r = routeFromStart(sp);
-      if (r.tab) setTabState(r.tab);
+      if (r.tab) {
+        Object.assign(tabBags[r.tab], r.bag);
+        setTabState(r.tab);
+      }
       if (r.route) setStack([spot(r.route)]);
     };
     const uid = String(tg?.initDataUnsafe.user?.id ?? 0);
@@ -143,7 +152,7 @@ export function App() {
       pop: () => setStack((s) => s.slice(0, -1)),
       log: (id) => setSheet({ id, kind: 'log' }),
       page: (id) => setSheet({ id, kind: 'page' }),
-      quickLog: () => setStack((s) => [...s, spot({ name: 'quick', kind: tab === 'books' ? 'book' : 'film' })]),
+      quickLog: () => setStack((s) => [...s, spot({ name: 'quick', kind: tab === 'books' ? 'book' : tab === 'home' && tabBags.home.kind === 'series' ? 'series' : 'film' })]),
     }),
     [tab],
   );
@@ -189,7 +198,7 @@ export function App() {
               <NavCtx.Provider value={tabNav}>
                 {tab === 'home' && <Home />}
                 {tab === 'books' && <Books />}
-                {tab === 'diary' && <Diary />}
+                {tab === 'people' && <PeopleTab />}
                 {tab === 'profile' && <Profile me={me} />}
               </NavCtx.Provider>
               {!rail && <TabBar tab={tab} />}
@@ -271,6 +280,10 @@ function Screen({ route }: { route: Route }) {
   switch (route.name) {
     case 'film':
       return <Film id={route.id} />;
+    case 'diary':
+      return <Diary view={route.view} />;
+    case 'shows':
+      return <Shows status={route.status} />;
     case 'book':
       return <Book id={route.id} />;
     case 'reader':
@@ -303,6 +316,22 @@ function Screen({ route }: { route: Route }) {
       return <Quiz />;
     case 'pair':
       return <Pair code={route.code} />;
+    case 'splice':
+      return <Splice code={route.code} />;
+    case 'spliceNew':
+      return <SpliceNew />;
+    case 'event':
+      return <EventPage id={route.id} />;
+    case 'eventForm':
+      return <EventEdit id={route.id} club={route.club} />;
+    case 'club':
+      return <Club id={route.id} />;
+    case 'pollForm':
+      return <PollNew id={route.id} />;
+    case 'dateForm':
+      return <DateEdit />;
+    case 'matches':
+      return <Matches />;
     case 'star':
       return <Star id={route.id} />;
     case 'feed':

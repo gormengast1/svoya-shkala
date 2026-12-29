@@ -24,10 +24,10 @@ export interface PersonFacts {
   jobs: { job: Job | 'cast'; films: (TmdbFilm & { role: string | null })[] }[];
 }
 
-export const JOBS = ['director', 'writer', 'producer', 'camera', 'editor', 'music', 'design', 'costume', 'sound', 'effects'] as const;
+export const JOBS = ['creator', 'director', 'writer', 'producer', 'camera', 'editor', 'music', 'design', 'costume', 'sound', 'effects'] as const;
 export type Job = (typeof JOBS)[number];
 const JOB: Record<string, Job> = {
-  Director: 'director', 'Co-Director': 'director',
+  Creator: 'creator', Director: 'director', 'Co-Director': 'director',
   Screenplay: 'writer', Writer: 'writer', Story: 'writer', Novel: 'writer', Author: 'writer', Characters: 'writer',
   Producer: 'producer', 'Executive Producer': 'producer',
   'Director of Photography': 'camera', Editor: 'editor', 'Original Music Composer': 'music', Music: 'music',
@@ -92,6 +92,18 @@ function watchOf(raw: M | undefined): FilmFacts['watch'] {
   }
   const link = text(r.link);
   return on.size && link?.startsWith('https://') ? { country, link, on: [...on.values()].slice(0, 12) } : null;
+}
+
+// У сериала те же сведения лежат под другими именами
+export function tvAsMovie(m: M): M {
+  const named = (x: M) => ({ ...x, title: x.name, original_title: x.original_name, release_date: x.first_air_date });
+  return {
+    ...named(m),
+    alternative_titles: { titles: m.alternative_titles?.results },
+    recommendations: { results: list(m.recommendations?.results).map(named) },
+    production_companies: list(m.networks).length ? m.networks : m.production_companies,
+    credits: { ...m.credits, crew: [...list(m.created_by).map((p) => ({ ...p, job: 'Creator' })), ...list(m.credits?.crew)] },
+  };
 }
 
 export function filmFacts(m: M, lang: string, parts?: M | null): FilmFacts {

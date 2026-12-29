@@ -11,7 +11,7 @@ import { posterUrl } from '../ui/Poster.tsx';
 import { TmdbFilms } from '../ui/TmdbRail.tsx';
 
 export const JOB: Record<Job | 'cast', string> = {
-  cast: tr('Актёр'), director: tr('Режиссёр'), writer: tr('Сценарий'), producer: tr('Продюсеры'), camera: tr('Оператор'), editor: tr('Монтаж'),
+  cast: tr('Актёр'), creator: tr('Создатели'), director: tr('Режиссёр'), writer: tr('Сценарий'), producer: tr('Продюсеры'), camera: tr('Оператор'), editor: tr('Монтаж'),
   music: tr('Музыка'), design: tr('Художники'), costume: tr('Костюмы'), sound: tr('Звук'), effects: tr('Эффекты'),
 };
 const HOW = { sub: tr('по подписке'), free: tr('бесплатно'), rent: tr('аренда'), buy: tr('покупка') };
@@ -37,7 +37,7 @@ function Photo({ path, name }: { path: string | null; name: string }) {
   );
 }
 
-const TABS = [['cast', tr('Актёры')], ['crew', tr('Команда')], ['about', tr('О фильме')], ['dates', tr('Премьеры')]] as const;
+const TABS = [['cast', tr('Актёры')], ['crew', tr('Команда')], ['about', tr('Подробности')], ['dates', tr('Премьеры')]] as const;
 type Tab = (typeof TABS)[number][0];
 
 // Актёры, команда, подробности и премьеры: четыре вкладки, как на странице фильма в Letterboxd
@@ -62,7 +62,7 @@ export function FilmFacts({ f, c }: { f: Facts; c: WorkCard }) {
   if (!tab) return null;
   return (
     <section className="col" style={{ gap: 12 }}>
-      <Chips label={tr('Подробности фильма')} value={tab} options={tabs} onChange={setTab} />
+      <Chips label={tr('Подробности')} value={tab} options={tabs} onChange={setTab} />
       {tab === 'cast' && (
         <>
           <div className={all ? 'grid' : 'rail'}>
@@ -110,7 +110,7 @@ export function Watch({ w }: { w: NonNullable<Facts['watch']> }) {
   );
 }
 
-export function Around({ f, tmdbId }: { f: Facts; tmdbId: number | null }) {
+export function Around({ f, tmdbId, kind = 'film' }: { f: Facts; tmdbId: number | null; kind?: 'film' | 'series' }) {
   const set = f.collection;
   return (
     <>
@@ -124,12 +124,12 @@ export function Around({ f, tmdbId }: { f: Facts; tmdbId: number | null }) {
       {f.similar.length > 0 && (
         <>
           <Sec title={tr('Похожие')} />
-          <TmdbFilms items={f.similar} />
+          <TmdbFilms items={f.similar} kind={kind} />
         </>
       )}
       {tmdbId && (
         <p className="note">
-          {tr('Подробнее:')}{' '}<Out href={`https://www.themoviedb.org/movie/${tmdbId}`}>TMDB</Out>{f.imdb && <>, <Out href={`https://www.imdb.com/title/${f.imdb}/`}>IMDb</Out></>}
+          {tr('Подробнее:')}{' '}<Out href={`https://www.themoviedb.org/${kind === 'series' ? 'tv' : 'movie'}/${tmdbId}`}>TMDB</Out>{f.imdb && <>, <Out href={`https://www.imdb.com/title/${f.imdb}/`}>IMDb</Out></>}
         </p>
       )}
     </>

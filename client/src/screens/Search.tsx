@@ -9,27 +9,29 @@ import { Icon } from '../ui/Icon.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { epName, useMark } from '../series/bits.tsx';
 import { titleLang, tr } from '../i18n.ts';
 import { useParam } from '../place.ts';
 
-const KINDS = [tr('Фильмы'), tr('Книги')] as const;
+const KINDS = [tr('Фильмы'), tr('Сериалы'), tr('Книги')] as const;
+const KIND_IDS: readonly Kind[] = ['film', 'series', 'book'];
 
 // Поиск фильма или книги. В режиме записи («+») выбор сразу открывает лист.
 export function Search({ logMode, kind: first }: { logMode: boolean; kind: Kind }) {
   const nav = useNav();
-  const [kind, setKind] = useParam<Kind>('kind', first, ['film', 'book']);
+  const [kind, setKind] = useParam<Kind>('kind', first, KIND_IDS);
   const [q, setQ] = useParam<string>('q', '');
   const input = useRef<HTMLInputElement>(null);
   useChrome({ back: nav.pop });
   useEffect(() => input.current?.focus(), []);
 
   const book = kind === 'book';
-  const hint = book ? tr('Название или автор') : tr('Название фильма');
+  const hint = book ? tr('Название или автор') : kind === 'series' ? tr('Название сериала') : tr('Название фильма');
   const s = q.trim();
   return (
     <main className="screen">
       <h1>{logMode ? tr('Что записать?') : tr('Поиск')}</h1>
-      <Seg label={tr('Что ищем')} value={KINDS[book ? 1 : 0]} options={KINDS} onChange={(k) => (setKind(k === tr('Книги') ? 'book' : 'film'), input.current?.focus())} />
+      <Seg label={tr('Что ищем')} value={KINDS[KIND_IDS.indexOf(kind)]!} options={KINDS} onChange={(k) => (setKind(KIND_IDS[KINDS.indexOf(k)]!), input.current?.focus())} />
       <input
         ref={input}
         className="fld"
@@ -42,13 +44,13 @@ export function Search({ logMode, kind: first }: { logMode: boolean; kind: Kind 
         maxLength={200}
         onChange={(e) => setQ(e.target.value)}
       />
-      {book ? <FindBook q={s} logMode={logMode} /> : <FindFilm q={s} logMode={logMode} />}
+      {book ? <FindBook q={s} logMode={logMode} /> : kind === 'series' ? <FindSeries q={s} logMode={logMode} /> : <FindFilm q={s} logMode={logMode} />}
     </main>
   );
 }
 
 // Ждём, пока допишут. Ответ на прошлый запрос остаётся на экране, пока идёт новый.
-function useFound<T>(q: string, pause: number, ask: (q: string) => Promise<T>) {
+export function useFound<T>(q: string, pause: number, ask: (q: string) => Promise<T>) {
   const [st, setSt] = useState<{ data: T | null; error: unknown; busy: boolean }>({ data: null, error: null, busy: false });
   const [n, setN] = useState(0);
   const fn = useRef(ask);
@@ -134,6 +136,50 @@ function FindFilm({ q, logMode }: { q: string; logMode: boolean }) {
     <Found f={f} empty={!!f.data && !f.data.local.length && !f.data.external.length} hint={tr('Проверь название или напиши его в оригинале')}>
       <div className="list" aria-busy={adding}>
         {f.data?.local.map(mine)}
+        {f.data?.external.map(external)}
+      </div>
+    </Found>
+  );
+}
+
+// Сериал записывают сериями, поэтому выбор открывает карточку. Начатый отмечаем прямо отсюда
+function FindSeries({ q, logMode }: { q: string; logMode: boolean }) {
+  const nav = useNav();
+  const { adding, add } = useAdding();
+  const { mark, busy } = useMark();
+  const f = useFound<SearchResult>(q, 300, (s) => api.search(s, 'series'));
+  const start = useLoad(async () => {
+    const [popular, mine] = await Promise.all([api.series.popular().catch(() => ({ items: [] })), api.series.mine()]);
+    return { popular: popular.items.slice(0, 12), now: mine.items.filter((w) => w.status === 'in_progress' && w.next).slice(0, 12) };
+  }, [], 'find.series');
+  const open = (id: string) => nav.push({ name: 'film', id });
+  const external = (w: SearchResult['external'][number]) => <Row key={w.tmdbId} w={w} plus={false} off={adding} onClick={() => void add(() => api.addTmdb(w.tmdbId, 'series'), open)} />;
+  if (q.length < 2) {
+    if (!start.data) return null;
+    const { popular, now } = start.data;
+    return (
+      <>
+        {logMode && now.length > 0 && (
+          <>
+            <Sec title={tr('Отметить серию')} />
+            <div className="list" aria-busy={busy}>
+              {now.map((w) => <Row key={w.id} w={{ ...w, directors: [epName(w.next!)], year: null }} plus off={busy} onClick={() => void mark(w.id, w.title, w.next!).then((ok) => ok && nav.pop())} />)}
+            </div>
+          </>
+        )}
+        {popular.length > 0 && (
+          <>
+            <Sec title={tr('Популярно на неделе')} />
+            <div className="list" aria-busy={adding}>{popular.map(external)}</div>
+          </>
+        )}
+      </>
+    );
+  }
+  return (
+    <Found f={f} empty={!!f.data && !f.data.local.length && !f.data.external.length} hint={tr('Проверь название или напиши его в оригинале')}>
+      <div className="list" aria-busy={adding}>
+        {f.data?.local.map((w) => <Row key={w.id} w={w} plus={false} onClick={() => open(w.id)} />)}
         {f.data?.external.map(external)}
       </div>
     </Found>

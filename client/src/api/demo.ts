@@ -3,7 +3,7 @@ import { buildRecap } from '@domain/recap.ts';
 import { peersByStep } from '@domain/peers.ts';
 import { today } from '../format.ts';
 import { lang } from '../i18n.ts';
-import type { PeopleApi, ListsApi, NotesApi, QuizApi, Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
+import type { PeopleApi, SplicesApi, EventsApi, ClubsApi, DatingApi, ListsApi, NotesApi, QuizApi, Api, DiaryItem, WorkCard, WorkLite } from './types.ts';
 
 // Демо без сервера: открывается в браузере и вне Telegram. Данные выдуманные,
 // хранятся в localStorage этого браузера. Логика шкалы и итогов та же, что на сервере.
@@ -218,7 +218,7 @@ export function createDemoApi(): Api {
     },
 
     search(q, kind) {
-      if (kind === 'book') return wait({ local: [], external: [] });
+      if (kind !== 'film') return wait({ local: [], external: [] });
       const s = q.trim().toLowerCase();
       const local = CATALOG.filter((f) => f.title.toLowerCase().includes(s) || f.original.toLowerCase().includes(s))
         .slice(0, 20)
@@ -236,6 +236,13 @@ export function createDemoApi(): Api {
     setCover: () => Promise.reject(new Error('Книги работают только в Telegram')),
     dropCover: () => Promise.reject(new Error('Книги работают только в Telegram')),
 
+    // серий выдумывать не будем: в демо сериалов нет, как и книг
+    series: {
+      popular: () => wait({ items: [] }), mine: () => wait({ items: [] }), days: () => wait({ items: [] }),
+      of: () => Promise.reject(new Error('Сериалы работают только в Telegram')), mark: () => Promise.reject(new Error('Сериалы работают только в Telegram')),
+      status: () => Promise.reject(new Error('Сериалы работают только в Telegram')), rate: () => Promise.reject(new Error('Сериалы работают только в Telegram')),
+      rateSeason: () => Promise.reject(new Error('Сериалы работают только в Telegram')),
+    },
     addTmdb: () => Promise.reject(new Error('В демо каталог ограничен')),
 
     work(id) {
@@ -357,6 +364,10 @@ export function createDemoApi(): Api {
     notes: new Proxy({} as NotesApi, { get: () => () => Promise.reject(new Error('Книги работают только в Telegram')) }),
     quiz: new Proxy({} as QuizApi, { get: () => () => Promise.reject(new Error('Киноквиз работает в Telegram')) }),
     lists: new Proxy({} as ListsApi, { get: () => () => Promise.reject(new Error('Списки работают в Telegram')) }),
+    splices: new Proxy({} as SplicesApi, { get: () => () => Promise.reject(new Error('Играют в Telegram')) }),
+    events: new Proxy({} as EventsApi, { get: () => () => Promise.reject(new Error('Показы есть в Telegram')) }),
+    clubs: new Proxy({} as ClubsApi, { get: () => () => Promise.reject(new Error('Клубы есть в Telegram')) }),
+    dating: new Proxy({} as DatingApi, { get: () => () => Promise.reject(new Error('Знакомства есть в Telegram')) }),
     people: new Proxy({} as PeopleApi, { get: () => () => Promise.reject(new Error('Подписки работают в Telegram')) }),
     popular: () => wait({ items: [] }), // выдумывать популярное не будем
 

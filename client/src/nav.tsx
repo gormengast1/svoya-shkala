@@ -1,11 +1,13 @@
 import { createContext, useContext } from 'react';
 import type { Pic } from './pictures.ts';
-import type { BookYear, Me, Recap, Shelf, TimedFilm } from './api/index.ts';
+import type { BookYear, Me, Recap, SeriesShelf, Shelf, TimedFilm } from './api/index.ts';
 
-export type Kind = 'film' | 'book';
-export type Tab = 'home' | 'diary' | 'books' | 'profile';
+export type Kind = 'film' | 'series' | 'book';
+export type Tab = 'home' | 'books' | 'people' | 'profile';
 export type Route =
-  | { name: 'film'; id: string }
+  | { name: 'film'; id: string } // и сериал: карточка сама видит, что это
+  | { name: 'diary'; view?: 'days' }
+  | { name: 'shows'; status: SeriesShelf } // полка сериалов целиком
   | { name: 'book'; id: string }
   | { name: 'reader'; id: string; file?: File } // file — только что выбранный
   | { name: 'library'; shelf?: Shelf }
@@ -19,6 +21,14 @@ export type Route =
   | { name: 'size'; size: number } // книга по объёму
   | { name: 'shelfAdd'; id: string; title: string }
   | { name: 'pair'; code?: string } // вдвоём; с кодом — по ссылке
+  | { name: 'splice'; code: string }
+  | { name: 'spliceNew' }
+  | { name: 'event'; id: string }
+  | { name: 'eventForm'; id?: string; club?: string } // показ: новый или правка
+  | { name: 'club'; id: string }
+  | { name: 'pollForm'; id: string } // голосование в клубе
+  | { name: 'dateForm' } // анкета в знакомства
+  | { name: 'matches' }
   | { name: 'star'; id: number } // актёр, режиссёр
   | { name: 'feed' }
   | { name: 'people' }
@@ -66,24 +76,30 @@ export const MeCtx = createContext<Me | null>(null);
 export const cardOf = (w: { kind?: string }, id: string): Route => ({ name: w.kind === 'book' ? 'book' : 'film', id });
 
 // startapp из ссылки или кнопки бота → куда открыть
-export function routeFromStart(p: string | null): { tab?: Tab; route?: Route } {
+export function routeFromStart(p: string | null): { tab?: Tab; bag?: Record<string, string>; route?: Route } {
   if (!p) return {};
   if (p.startsWith('import')) return { tab: 'profile', route: { name: 'import' } };
   if (p === 'scale') return { tab: 'profile' };
   if (p === 'want') return { tab: 'home', route: { name: 'want' } };
   if (p === 'time') return { tab: 'home', route: { name: 'time' } };
-  if (p === 'quiz') return { tab: 'home', route: { name: 'quiz' } };
+  if (p === 'people') return { tab: 'people' };
+  if (p === 'quiz') return { tab: 'people', route: { name: 'quiz' } };
+  if (p === 'events' || p === 'dating') return { tab: 'people', bag: { part: p } };
+  const splice = /^splice_([\w-]{22})$/.exec(p);
+  if (splice) return { tab: 'people', bag: { part: 'play' }, route: { name: 'splice', code: splice[1]! } };
+  const meet = /^(event|club)_([\da-f-]{36})$/.exec(p);
+  if (meet) return { tab: 'people', bag: { part: meet[1] === 'club' ? 'clubs' : 'events' }, route: { name: meet[1] as 'event' | 'club', id: meet[2]! } };
   if (p === 'books') return { tab: 'books' };
-  if (p === 'diary') return { tab: 'diary' };
+  if (p === 'diary') return { tab: 'profile', route: { name: 'diary' } };
   const recap = /^recap_?(\d{4})?$/.exec(p);
   if (recap) return { tab: 'profile', route: { name: 'recap', year: Number(recap[1] ?? new Date().getFullYear()) } };
   const pair = /^pair_([\w-]{22})$/.exec(p);
-  if (pair) return { tab: 'home', route: { name: 'pair', code: pair[1]! } };
+  if (pair) return { tab: 'people', route: { name: 'pair', code: pair[1]! } };
   const person = /^u_([a-z][a-z0-9_]{2,19})$/.exec(p);
-  if (person) return { route: { name: 'person', handle: person[1]! } };
+  if (person) return { tab: 'people', route: { name: 'person', handle: person[1]! } };
   const list = /^l_([\da-f-]{36})$/.exec(p);
   if (list) return { route: { name: 'list', id: list[1]! } };
-  if (p === 'notices') return { tab: 'profile', route: { name: 'notices' } };
+  if (p === 'notices') return { tab: 'people', route: { name: 'notices' } };
   const film = /^film_([\w-]{1,36})$/.exec(p);
   if (film) return { route: { name: 'film', id: film[1]! } };
   const book = /^book_([\da-f-]{36})$/.exec(p);

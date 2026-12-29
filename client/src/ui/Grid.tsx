@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import type { WorkLite } from '../api/index.ts';
 import { useNav } from '../nav.tsx';
+import { useShown } from '../place.ts';
 import { Marks } from './Marks.tsx';
 import { Poster } from './Poster.tsx';
 import { titleLang } from '../i18n.ts';
@@ -24,14 +25,16 @@ export function Rail<T extends Tile>({ items, note }: { items: T[]; note?: (w: T
 
 // Длинный список, который уже в телефоне: рисуем по мере прокрутки
 export function Grid<T extends Tile>({ items, note, step = 60 }: { items: T[]; note?: (w: T) => ReactNode; step?: number }) {
-  const [n, setN] = useState(step);
+  const [n, setN] = useShown(step);
+  const more = useRef(() => {});
+  more.current = () => setN(n + step);
   const watch = useRef<IntersectionObserver | null>(null);
   const end = useCallback((el: HTMLElement | null) => {
     watch.current?.disconnect();
     if (!el) return;
-    watch.current = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setN((x) => x + step), { root: el.closest('.screen'), rootMargin: '800px' });
+    watch.current = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && more.current(), { root: el.closest('.screen'), rootMargin: '800px' });
     watch.current.observe(el);
-  }, [step]);
+  }, []);
   useEffect(() => () => watch.current?.disconnect(), []);
   return (
     <div className="grid">

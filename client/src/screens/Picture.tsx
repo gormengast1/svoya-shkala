@@ -46,7 +46,7 @@ export function Picture({ of }: { of: Pic }) {
       haptic.ok();
     } catch (e) {
       haptic.fail();
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
     } finally {
       setBusy(null);
     }

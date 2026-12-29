@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { COMMENT } from '@domain/people.ts';
 import { api, type Comment } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
+import { useDraft } from '../draft.ts';
 import { tr } from '../i18n.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
@@ -16,11 +17,12 @@ export function Review({ id }: { id: string }) {
   const nav = useNav();
   const d = useLoad(() => api.people.review(id), [id]);
   const { busy, act } = useAct();
-  const [text, setText] = useState('');
+  const answer = useDraft(`reply.${id}`);
+  const { text, set: setText } = answer;
   const [picked, setPicked] = useState<Comment | null>(null);
   useChrome({
     back: nav.pop,
-    main: text.trim() ? { text: tr('Ответить'), progress: busy, onClick: () => void act(() => api.people.comment(id, text.trim())).then((ok) => ok && setText('')) } : null,
+    main: text.trim() ? { text: tr('Отправить ответ'), progress: busy, onClick: () => void act(() => api.people.comment(id, text.trim())).then((ok) => ok && setText('')) } : null,
   });
   if (!d.data) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={4} />}</main>;
   const { card, comments } = d.data;

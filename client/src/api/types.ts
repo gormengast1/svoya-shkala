@@ -110,7 +110,7 @@ export interface PeopleApi {
   review(id: string): Promise<{ card: Card; comments: Comment[] }>;
   like(id: string, on: boolean): Promise<void>;
   comment(id: string, body: string): Promise<void>;
-  dropComment(id: string): Promise<void>;
+  dropComment(id: string): Promise<Gone>;
   notices(): Promise<{ items: Notice[] }>;
   seen(): Promise<void>;
   report(what: ReportOf, reason: Reason): Promise<void>;
@@ -132,7 +132,16 @@ export interface NotesApi {
   all(offset: number): Promise<{ items: BookNote[]; next: number | null }>;
   of(workId: string): Promise<{ items: BookNote[] }>;
   put(id: string, n: Pick<BookNote, 'workId' | 'quote' | 'page' | 'body'>): Promise<void>; // новая, правка и возврат
-  remove(id: string): Promise<void>;
+  remove(id: string): Promise<Gone>;
+}
+
+// ── Недавно удалённое ── trash — номер, по которому вернуть
+export interface Gone { trash: string | null }
+export interface TrashItem { id: string; kind: 'entry' | 'review' | 'note' | 'book' | 'comment' | 'list' | 'shelf'; title: string; workKind: string | null; text: string | null; on: string | null; at: string }
+export interface TrashApi {
+  all(offset: number): Promise<{ items: TrashItem[]; next: number | null }>;
+  restore(id: string): Promise<void>;
+  clear(): Promise<void>; // насовсем
 }
 
 // ── Списки ──
@@ -335,7 +344,7 @@ export interface Api {
   books(): Promise<{ items: MyBook[]; goal?: Goal | null; notes?: number; painting?: number }>; // painting — у скольких обложек цвета ещё считаются
   setGoal(year: number, books: number | null): Promise<void>;
   setBook(id: string, p: { status?: Shelf; page?: number; pages?: number }): Promise<void>;
-  removeBook(id: string): Promise<void>;
+  removeBook(id: string): Promise<Gone>;
   setCover(id: string, photo: Blob): Promise<void>;
   dropCover(id: string): Promise<void>;
   addTmdb(tmdbId: number): Promise<{ id: string }>;
@@ -345,7 +354,7 @@ export interface Api {
   createEntry(e: NewEntry, show: { title: string; poster: string | null; kind?: string }): Promise<EntryResult>;
   pendingDiary(): DiaryItem[]; // записи, которые ждут сети
   retryPending(clientId: string): void;
-  deleteEntry(id: string): Promise<void>;
+  deleteEntry(id: string, forget?: boolean): Promise<Gone>; // forget: отменили только что сделанную, в удалённое не кладём
   want(): Promise<{ items: TimedFilm[] }>;
   setWant(workId: string, on: boolean): Promise<void>;
   used(what: 'random' | 'blind'): Promise<void>; // счёт для автора, без фильма
@@ -357,7 +366,8 @@ export interface Api {
   facts(id: string): Promise<{ facts: Facts | null }>;
   person(id: number): Promise<Star>;
   setReview(entryId: string, r: { body: string; spoiler: boolean }): Promise<void>;
-  dropReview(entryId: string): Promise<void>;
+  dropReview(entryId: string): Promise<Gone>;
+  trash: TrashApi;
   people: PeopleApi;
   lists: ListsApi;
   quiz: QuizApi;

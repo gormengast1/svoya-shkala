@@ -39,7 +39,7 @@ export function Film({ id }: { id: string }) {
   const [review, setReview] = useState<{ h?: HistoryItem } | null>(null);
   useChrome({ back: nav.pop });
 
-  const { patch, remove, removing } = useHistory(toast, tr('Просмотр удалён'));
+  const { patch, remove, removing } = useHistory(toast, tr('Просмотр удалён'), c?.my.history);
 
   if (!c) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <FilmSkeleton />}</main>;
 
@@ -62,7 +62,7 @@ export function Film({ id }: { id: string }) {
       toast({ text: done });
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, tr('Не получилось')) });
+      toast({ bad: true, text: say(e, tr('Не получилось')) });
     }
     bump();
   }

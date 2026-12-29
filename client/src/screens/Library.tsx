@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Shelf } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { useNav } from '../nav.tsx';
@@ -8,6 +7,7 @@ import { Marks } from '../ui/Marks.tsx';
 import { Empty, ErrorBox, GridSkeleton } from '../ui/States.tsx';
 import { useShelf } from './Books.tsx';
 import { tr } from '../i18n.ts';
+import { useParam, useShown } from '../place.ts';
 
 export const SHELVES: (readonly [Shelf, string])[] = [
   ['in_progress', tr('Читаю')],
@@ -23,8 +23,8 @@ export function Library({ shelf }: { shelf?: Shelf }) {
   const nav = useNav();
   useChrome({ back: nav.pop });
   const d = useShelf();
-  const [on, setOn] = useState<Shelf | 'all'>(shelf ?? 'all');
-  const [n, setN] = useState(STEP);
+  const [on, setOn] = useParam<Shelf | 'all'>('shelf', shelf ?? 'all', ['all', ...SHELVES.map(([s]) => s)]);
+  const [n, setN] = useShown(STEP);
   const all = d.data?.items ?? [];
   const count = (s: Shelf) => all.filter((b) => b.status === s).length;
   const shown = all.filter((b) => on === 'all' || b.status === on);
@@ -43,6 +43,7 @@ export function Library({ shelf }: { shelf?: Shelf }) {
       )}
       {d.data && shown.length === 0 && (
         <Empty title={tr('Здесь пусто')}>
+          <p className="note">{tr('Найди книгу и отметь, что с ней: читаешь, хочешь прочитать или уже прочитал')}</p>
           <button className="btn" onClick={() => nav.push({ name: 'search', kind: 'book' })}>{tr('Найти книгу')}</button>
         </Empty>
       )}

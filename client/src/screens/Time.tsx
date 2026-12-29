@@ -11,6 +11,7 @@ import { Poster } from '../ui/Poster.tsx';
 import { freeTime, Ruler } from '../ui/Ruler.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { tr } from '../i18n.ts';
+import { useParam } from '../place.ts';
 
 const FROM = [['want', tr('Хочу посмотреть')], ['again', tr('Пересмотреть')]] as const;
 
@@ -19,7 +20,7 @@ export function Time() {
   const nav = useNav();
   useChrome({ back: nav.pop });
   const [min, setMin] = useState(freeTime.get);
-  const [from, setFrom] = useState<'want' | 'again'>('want');
+  const [from, setFrom] = useParam<'want' | 'again'>('from', 'want', ['want', 'again']);
   const d = useLoad<TimedFilm[]>(async () => {
     if (from === 'want') return (await api.want()).items;
     // пересмотреть предлагаем только то, что понравилось
@@ -57,6 +58,7 @@ export function Time() {
                 ? tr('Добавь фильмы в «Хочу посмотреть», и здесь будет из чего выбрать')
                 : tr('Здесь будут фильмы, которым ты поставил 4 и выше')}
           </p>
+          {!d.data.length && <div className="btns"><button className="btn" onClick={() => nav.push({ name: 'search', kind: 'film' })}>{tr('Найти фильм')}</button></div>}
         </div>
       )}
       {first && (

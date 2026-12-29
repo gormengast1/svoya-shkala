@@ -8,7 +8,9 @@ import { bump } from '../store.ts';
 import { haptic } from '../tg.ts';
 import type { IconName } from '../icons-data.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { Sheet, SheetHead } from '../ui/Sheet.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { undoGone } from '../ui/undo.ts';
 import { AddToList } from '../lists/bits.tsx';
 import { say } from './history.tsx';
 import { tr } from '../i18n.ts';
@@ -31,13 +33,13 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     try {
-      await fn();
+      const r = await fn();
       haptic.select();
-      toast({ text: done });
+      toast({ text: done, action: undoGone(toast, r) });
       onClose();
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, tr('Не получилось')) });
+      toast({ bad: true, text: say(e, tr('Не получилось')) });
       setBusy(false);
     }
     bump();
@@ -55,10 +57,8 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
   if (listing) return <AddToList book workId={id} title={c.title} onClose={onClose} />;
 
   return (
-    <>
-      <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={c.title}>
-        <h2>{c.title}</h2>
+    <Sheet label={c.title} onClose={onClose}>
+        <SheetHead title={c.title} onClose={onClose} />
         <div className="list">
           {!api.demo && item('list', tr('На полку'), () => setListing(true))}
           {r.status === 'done' && item('rewatch', tr('Перечитать'), () => void act(() => api.setBook(id, { status: 'in_progress', page: 0 }), tr('Читаешь заново')))}
@@ -84,7 +84,6 @@ export function BookSheet({ id, c, onClose }: { id: string; c: WorkCard; onClose
           {stored && item('close', tr('Убрать файл из телефона'), () => void act(() => dropFile(uid!, id), tr('Файл убран, место осталось')))}
           {open && item('trash', tr('Убрать из библиотеки'), () => void act(() => api.removeBook(id), tr('Убрали из библиотеки')))}
         </div>
-      </section>
-    </>
+    </Sheet>
   );
 }

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { api, type FilmSort } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { films, rating as fmt } from '../format.ts';
@@ -8,6 +7,7 @@ import { Pick } from '../ui/Pick.tsx';
 import { Empty, ErrorBox, GridSkeleton } from '../ui/States.tsx';
 import { usePages } from '../ui/usePages.tsx';
 import { tr } from '../i18n.ts';
+import { useParam } from '../place.ts';
 
 const SORTS: Partial<Record<FilmSort, string>> = { recent: tr('Сначала недавние'), rating: tr('Сначала высокие'), year: tr('Сначала новые'), title: tr('По алфавиту') };
 const STEPS = Array.from({ length: 10 }, (_, i) => 5 - i / 2);
@@ -16,8 +16,9 @@ const STEPS = Array.from({ length: 10 }, (_, i) => 5 - i / 2);
 export function Films({ rating: from, liked, again }: { rating?: number; liked?: boolean; again?: boolean }) {
   const nav = useNav();
   useChrome({ back: nav.pop });
-  const [sort, setSort] = useState<FilmSort>(again ? 'views' : 'recent');
-  const [rating, setRating] = useState(from);
+  const [sort, setSort] = useParam<FilmSort>('sort', again ? 'views' : 'recent', ['views', ...Object.keys(SORTS)]);
+  const [rated, setRated] = useParam('rating', from == null ? '' : String(from), ['', ...STEPS.map(String)]);
+  const rating = rated ? Number(rated) : undefined;
   const d = usePages((offset) => api.films({ sort, rating, liked, again }, offset), [sort, rating, liked, again]);
   const fives = from === 5; // название уже говорит об оценке, выбирать её здесь нечего
   const sorts = Object.entries(again ? { views: tr('Чаще всего'), ...SORTS } : SORTS);
@@ -29,13 +30,16 @@ export function Films({ rating: from, liked, again }: { rating?: number; liked?:
         <Pick label={tr('Порядок')} value={sort} onChange={(v) => setSort(v as FilmSort)} options={sorts} />
         {!fives && <Pick
           label={tr('Оценка')}
-          value={rating == null ? '' : String(rating)}
-          onChange={(v) => setRating(v ? Number(v) : undefined)}
+          value={rated}
+          onChange={(v) => setRated(v)}
           options={[['', tr('Любая оценка')], ...STEPS.map((r): [string, string] => [String(r), tr('Оценка {0}', fmt(r))])]}
         />}
       </div>
       {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <GridSkeleton />)}
-      {d.items?.length === 0 && <Empty title={tr('Таких фильмов нет')} />}
+      {d.items?.length === 0 && <Empty title={rated || liked || again ? tr('Таких фильмов нет') : tr('Пока пусто')}>
+        <p className="note">{liked ? tr('Здесь будут фильмы с отметкой «Нравится»: она на карточке, рядом с оценкой') : again ? tr('Здесь будут фильмы, которые ты смотрел два раза и больше') : rated ? tr('Поставь фильму такую оценку, и он появится здесь') : tr('Здесь будут все фильмы, которые ты посмотрел')}</p>
+        <button className="btn" onClick={() => nav.push({ name: 'search', kind: 'film' })}>{tr('Найти фильм')}</button>
+      </Empty>}
       {d.items && d.items.length > 0 && (
         <>
           <p className="note">{films(d.total)}</p>

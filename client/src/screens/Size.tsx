@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { minutesLeft } from '@domain/books.ts';
 import { SIZES, sizeOf } from '@domain/bookSize.ts';
 import { api, type MyBook } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { books, pages, span } from '../format.ts';
 import { tr } from '../i18n.ts';
+import { useParam } from '../place.ts';
 import { useNav } from '../nav.tsx';
 import { useAct } from '../people/bits.tsx';
 import { Chips, Sec } from '../ui/Bits.tsx';
@@ -39,7 +39,7 @@ export function Size({ size }: { size: number }) {
   useChrome({ back: nav.pop });
   const d = useShelf();
   const { busy, act } = useAct();
-  const [on, setOn] = useState(String(size));
+  const [on, setOn] = useParam('size', String(size), NAMES.map((_, i) => String(i)));
   const want = d.data?.items.filter((b) => b.status === 'want') ?? [];
   const [first, ...rest] = want.filter((b) => sizeOf(b.pages) === Number(on));
   const unknown = want.filter((b) => !b.pages).length;

@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, type Me } from './api/index.ts';
 import { isPassing } from './api/outbox.ts';
-import { FallbackBottom, FallbackTop, useChrome } from './chrome.tsx';
+import { FallbackBottom, FallbackTop } from './chrome.tsx';
+import { BagCtx, fromSearch, remember, spot, tabBags, type Bag, type Lifted, type Spot } from './place.ts';
+import { useRail, useWide } from './ui/media.ts';
+import { Trash } from './screens/Trash.tsx';
 import { MeCtx, NavCtx, routeFromStart, useNav, type Nav, type Route, type Tab } from './nav.tsx';
 import { setScreen } from './report.ts';
 import { keep, forgetKept, openKept } from './kept.ts';
 import { bump, restore, useLinked } from './store.ts';
 import { boot, inTelegram, startParam, tg } from './tg.ts';
-import { applyTheme } from './theme.ts';
+import { applyTextSize, applyTheme } from './theme.ts';
 import { Icon } from './ui/Icon.tsx';
 import { ToastHost } from './ui/Toast.tsx';
-import { ErrorBox } from './ui/States.tsx';
+import { ErrorBox, Skeleton } from './ui/States.tsx';
 import type { IconName } from './icons-data.ts';
 import { Home } from './screens/Home.tsx';
 import { Notes } from './screens/Notes.tsx';
@@ -59,8 +62,11 @@ export function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [tab, setTabState] = useState<Tab>('home');
-  const [stack, setStack] = useState<Route[]>([]);
-  const [sheet, setSheet] = useState<{ id: string; kind: 'log' | 'page' } | null>(null);
+  const [stack, setStack] = useState<Spot[]>([]);
+  const [sheet, setSheet] = useState<Lifted | null>(null);
+  const [stage, setStage] = useState<HTMLElement | null>(null); // лист рисуется в ней
+  const rail = useRail();
+  const wide = useWide();
 
   const led = useRef(false);
 
@@ -72,9 +78,17 @@ export function App() {
       setMe(me);
       if (led.current) return;
       led.current = true;
+      // перезагрузили: возвращаем туда, где был, а не по ссылке, с которой когда-то открыли
+      const was = fromSearch(location.search);
+      if (was) {
+        Object.assign(tabBags[was.tab], was.bag);
+        setTabState(was.tab);
+        setStack(was.stack);
+        return setSheet(was.sheet);
+      }
       const r = routeFromStart(sp);
       if (r.tab) setTabState(r.tab);
-      if (r.route) setStack([r.route]);
+      if (r.route) setStack([spot(r.route)]);
     };
     const uid = String(tg?.initDataUnsafe.user?.id ?? 0);
     const entering = api.login();
@@ -109,6 +123,8 @@ export function App() {
 
   useEffect(() => {
     applyTheme();
+    applyTextSize();
+    document.addEventListener('visibilitychange', applyTextSize); // размер сменили в настройках и вернулись
     boot(applyTheme);
     if (!inTelegram) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
     void start();
@@ -121,16 +137,22 @@ export function App() {
         setStack([]);
         setTabState(t);
       },
-      push: (r) => setStack((s) => [...s, r]),
+      push: (r) => setStack((s) => [...s, spot(r)]),
       pop: () => setStack((s) => s.slice(0, -1)),
       log: (id) => setSheet({ id, kind: 'log' }),
       page: (id) => setSheet({ id, kind: 'page' }),
-      quickLog: () => setStack((s) => [...s, { name: 'quick', kind: tab === 'books' ? 'book' : 'film' }]),
+      quickLog: () => setStack((s) => [...s, spot({ name: 'quick', kind: tab === 'books' ? 'book' : 'film' })]),
     }),
     [tab],
   );
 
-  const shown = sheet ? sheet.kind : (stack[stack.length - 1]?.name ?? tab);
+  // из вкладки экран открывается первым: рядом с ней в широком окне он заменяет открытый
+  const tabNav: Nav = useMemo(() => ({ ...nav, push: (r) => setStack([spot(r)]) }), [nav]);
+  useEffect(() => {
+    if (me) remember(tab, stack, sheet);
+  }, [me, tab, stack, sheet]);
+
+  const shown = sheet ? sheet.kind : (stack[stack.length - 1]?.route.name ?? tab);
   setScreen(me ? shown : 'start');
 
   if (err) {
@@ -143,39 +165,49 @@ export function App() {
       </div>
     );
   }
-  if (!me) return <div className="app" aria-busy="true" />;
+  if (!me) {
+    return (
+      <div className="app">
+        <main className="screen"><h1 className="sr">{tr('Кинокубрик')}</h1><Skeleton rows={6} /></main>
+      </div>
+    );
+  }
 
   const top = stack[stack.length - 1];
   return (
     <MeCtx.Provider value={me}>
     <NavCtx.Provider value={nav}>
-      <div className={`app${!inTelegram && (top || sheet) ? ' has-fb-back' : ''}`}>
+      <div className={`app${!inTelegram && top ? ' has-fb-back' : ''}${rail ? ' rails' : ''}${wide ? ' wide' : ''}`}>
         <NoLink />
         {/* «Сцена»: экраны, лист и тост. Свои нижние кнопки (вне Telegram) — под ней, лист их не закрывает */}
-        <div className="stage">
-          <ToastHost low={!!top}>
-            <FallbackTop />
-            <Layer active={!top} under={!!sheet}>
-              {tab === 'home' && <Home />}
-              {tab === 'books' && <Books />}
-              {tab === 'diary' && <Diary />}
-              {tab === 'profile' && <Profile me={me} />}
-              <TabBar tab={tab} />
+        <div className="stage" ref={setStage}>
+          <ToastHost low={!!top || rail}>
+            {rail && <TabBar tab={tab} />}
+            <Layer active={!top || wide} front={!top} bag={tabBags[tab]} root>
+              <NavCtx.Provider value={tabNav}>
+                {tab === 'home' && <Home />}
+                {tab === 'books' && <Books />}
+                {tab === 'diary' && <Diary />}
+                {tab === 'profile' && <Profile me={me} />}
+              </NavCtx.Provider>
+              {!rail && <TabBar tab={tab} />}
             </Layer>
-            {stack.map((route, i) => (
-              <Layer key={i} active={i === stack.length - 1} under={!!sheet}>
-                <Screen route={route} />
+            {wide && !top && <div className="layer none"><p className="note">{tr('Выбери слева фильм, книгу или раздел: откроется здесь')}</p></div>}
+            <FallbackTop />
+            {stack.map((x, i) => (
+              <Layer key={x.key} active={i === stack.length - 1} front={i === stack.length - 1} bag={x.bag}>
+                <Screen route={x.route} />
               </Layer>
             ))}
-            {sheet?.kind === 'page' && <PageSheet key={sheet.id} workId={sheet.id} onClose={() => setSheet(null)} onFinish={() => nav.log(sheet.id)} />}
-            {sheet?.kind === 'log' && (
+            {stage && sheet?.kind === 'page' && <PageSheet key={sheet.id} workId={sheet.id} onClose={() => setSheet(null)} onFinish={() => nav.log(sheet.id)} />}
+            {stage && sheet?.kind === 'log' && (
               <LogSheet
                 key={sheet.id}
                 workId={sheet.id}
                 onClose={() => setSheet(null)}
                 onDone={() => {
                   setSheet(null);
-                  setStack((s) => (s[s.length - 1]?.name === 'quick' ? s.slice(0, -1) : s));
+                  setStack((s) => (s[s.length - 1]?.route.name === 'quick' ? s.slice(0, -1) : s));
                 }}
               />
             )}
@@ -214,11 +246,21 @@ function NoLink() {
   );
 }
 
-// under: поверх открыт лист. Экран под ним виден, но нажать и прочесть диктором его нельзя
-function Layer({ active, under, children }: { active: boolean; under: boolean; children: ReactNode }) {
+// Экран. Нижние видны только после возврата; открылся или вернулись — фокус в нём, на прежнем месте
+function Layer({ active, front, bag, root = false, children }: { active: boolean; front: boolean; bag: Bag; root?: boolean; children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  const last = useRef<HTMLElement | null>(null);
+  const start = useRef(root); // первый показ приложения: фокус не трогаем
+  useEffect(() => {
+    if (start.current) return void (start.current = false);
+    const box = el.current!;
+    if (!front || box.inert || box.contains(document.activeElement)) return;
+    const to = last.current?.isConnected && !last.current.matches('input, textarea') ? last.current : box;
+    to.focus({ preventScroll: true });
+  }, [front]);
   return (
-    <div className={`layer${active ? '' : ' away'}`} inert={!active || under}>
-      {children}
+    <div ref={el} className={`layer${root ? ' root' : ''}${active ? '' : ' away'}`} inert={!active} tabIndex={-1} onFocusCapture={(e) => e.target !== el.current && (last.current = e.target)}>
+      <BagCtx.Provider value={bag}>{children}</BagCtx.Provider>
     </div>
   );
 }
@@ -283,6 +325,8 @@ function Screen({ route }: { route: Route }) {
       return <Notices />;
     case 'open':
       return <OpenProfile />;
+    case 'trash':
+      return <Trash />;
     case 'settings':
       return <Settings />;
     case 'recap':
@@ -302,8 +346,6 @@ function Screen({ route }: { route: Route }) {
 
 function TabBar({ tab }: { tab: Tab }) {
   const nav = useNav();
-  // на вкладках MainButton скрыт
-  useChrome({});
   const item = (t: (typeof TABS)[number]) => (
     <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => nav.setTab(t.id)}>
       <span><Icon name={t.icon} /></span>

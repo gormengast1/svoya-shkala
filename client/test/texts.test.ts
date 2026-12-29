@@ -58,7 +58,7 @@ test('темы и настроения переведены', () => {
 
 test('ответы сервера переведены', () => {
   const lost: string[] = [];
-  for (const f of ['app.ts', 'limits.ts', ...['auth', 'books', 'entries', 'imports', 'me', 'profile', 'want', 'works', 'recap', 'pairs', 'people', 'lists', 'quiz', 'bookNotes', 'story'].map((x) => `api/${x}.ts`)]) {
+  for (const f of ['app.ts', 'limits.ts', ...['auth', 'books', 'entries', 'imports', 'me', 'profile', 'want', 'works', 'recap', 'pairs', 'people', 'lists', 'quiz', 'bookNotes', 'story', 'trash'].map((x) => `api/${x}.ts`)]) {
     for (const m of readFileSync(API + f, 'utf8').matchAll(/(?:ApiError\(\d+, '[^']+', |message: )(['`])((?:(?!\1).)+)\1/g)) {
       let i = 0;
       const key = m[2]!.replace(/\$\{[^}]+\}/g, () => `{${i++}}`);

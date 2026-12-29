@@ -4,13 +4,17 @@ import { useChrome } from '../chrome.tsx';
 import { tr } from '../i18n.ts';
 import { bump } from '../store.ts';
 import { haptic } from '../tg.ts';
+import { useDraft } from '../draft.ts';
+import { Miss, useMiss } from '../ui/Miss.tsx';
+import { Restored } from '../ui/Restored.tsx';
+import { undoGone } from '../ui/undo.ts';
 import { Chip } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { plain } from '../ui/ReviewText.tsx';
 import { useNav } from '../nav.tsx';
+import { Sheet, SheetHead } from '../ui/Sheet.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { say } from './history.tsx';
-import { draft } from './LogSheet.tsx';
 
 // Рецензия отдельно от записи: написать позже, поправить, убрать.
 // h — запись, к которой она относится; без записи заводим «смотрел, не помню когда».
@@ -18,28 +22,30 @@ export function ReviewSheet({ id, c, h, onClose }: { id: string; c: WorkCard; h?
   const nav = useNav();
   const toast = useToast();
   const old = h?.review ?? null;
-  const [text, setText] = useState(() => (old ? plain(old) : draft.get(id)));
+  const d = useDraft(old ? `review.${h!.id}` : id, old ? plain(old) : '');
+  const { text } = d;
+  const form = useMiss();
   const [spoiler, setSpoiler] = useState(!!h?.spoiler);
   const [hidden, setHidden] = useState(!!h?.hidden);
   const [busy, setBusy] = useState(false);
-  const write = (t: string) => (old || draft.set(id, t), setText(t));
 
   async function run(fn: () => Promise<unknown>, done: string) {
     if (busy) return;
     setBusy(true);
     try {
-      await fn();
-      if (!old) draft.set(id, '');
+      const r = await fn();
+      d.done();
       haptic.ok();
-      toast({ text: done });
+      toast({ text: done, action: undoGone(toast, r) });
       bump();
       onClose();
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, tr('Не сохранилось')) });
+      toast({ bad: true, text: say(e, tr('Не сохранилось')) });
       setBusy(false);
     }
   }
+  const full = () => form.need('text', !!text.trim(), old ? tr('Рецензия пустая. Чтобы убрать её, нажми «Удалить рецензию»') : tr('Напиши хотя бы слово'));
   async function save() {
     const r = { body: text.trim(), spoiler };
     if (!h) {
@@ -51,24 +57,20 @@ export function ReviewSheet({ id, c, h, onClose }: { id: string; c: WorkCard; h?
     if (hidden !== !!h.hidden) await api.patchEntry(h.id, { hidden });
     await api.setReview(h.id, r);
   }
-  useChrome({ back: onClose, main: { text: tr('Сохранить'), disabled: !text.trim(), progress: busy, onClick: () => void run(save, tr('Рецензия сохранена')) } });
+  useChrome({ back: onClose, main: { text: tr('Сохранить рецензию'), progress: busy, onClick: () => void (full() && run(save, tr('Рецензия сохранена'))) } });
 
   return (
-    <>
-      <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={tr('Рецензия')}>
-        <div className="row">
-          <div className="col grow"><h2>{tr('Рецензия')}</h2><span className="note">{c.title}</span></div>
-          <button className="ib edge" aria-label={tr('Закрыть')} onClick={onClose}><Icon name="close" /></button>
-        </div>
-        <textarea className="fld" rows={7} autoFocus placeholder={c.reading ? tr('Пара слов о книге') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={text} maxLength={20000} onChange={(e) => write(e.target.value)} />
+    <Sheet label={tr('Рецензия')} onClose={onClose}>
+        <SheetHead title={tr('Рецензия')} note={c.title} onClose={onClose} />
+        <Restored on={!!old && d.restored} onReset={d.reset} />
+        <textarea className="fld" rows={7} autoFocus placeholder={c.reading ? tr('Пара слов о книге') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={text} maxLength={20000} onChange={(e) => (form.ok(), d.set(e.target.value))} {...form.bind('text')} />
+        <Miss of={form} at="text" />
         <div className="chips wrap" role="group" aria-label={tr('Отметки')}>
           <Chip on={spoiler} onClick={() => setSpoiler(!spoiler)}>{tr('Есть спойлеры')}</Chip>
           <Chip on={hidden} onClick={() => setHidden(!hidden)}><Icon name="lock" size={16} />{tr('Только я')}</Chip>
         </div>
         {old && !api.demo && <button className="link" disabled={busy} onClick={() => (onClose(), nav.push({ name: 'picture', of: { kind: 'review', title: c.title, by: c.work.directors ?? [], year: c.work.year, poster: c.work.posterPath, rating: h!.rating ?? c.my.rating, body: old, spoiler: !!h!.spoiler } }))}>{tr('Картинка для истории')}</button>}
         {old && <button className="link" disabled={busy} onClick={() => void run(() => api.dropReview(h!.id), tr('Рецензия удалена'))}>{tr('Удалить рецензию')}</button>}
-      </section>
-    </>
+    </Sheet>
   );
 }

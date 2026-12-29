@@ -21,7 +21,7 @@ export function TmdbFilms({ items, grid = false }: { items: Item[]; grid?: boole
       nav.push({ name: 'film', id: (await api.addTmdb(tmdbId)).id });
     } catch (e) {
       haptic.fail();
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось открыть фильм') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось открыть фильм') });
     } finally {
       setBusy(false);
     }

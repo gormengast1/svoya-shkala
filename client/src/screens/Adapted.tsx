@@ -29,7 +29,7 @@ function useOpen() {
       nav.push({ name, id: (await get()).id } as Route);
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, tr('Не получилось открыть')) });
+      toast({ bad: true, text: say(e, tr('Не получилось открыть')) });
     } finally {
       setBusy(false);
     }

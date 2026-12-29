@@ -24,7 +24,7 @@ function Others() {
   const { me, blocked } = d.data;
   return (
     <>
-      <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('Люди')}</div>
+      <h2 className="lbl">{tr('Люди')}</h2>
       <div className="list">
         <LinkRow icon="profile" text={tr('Как меня видят')} note={me.open ? `@${me.handle}` : tr('Закрыт, тебя не видит никто')} onClick={() => nav.push({ name: 'open' })} />
         {blocked.map((b) => (
@@ -35,7 +35,7 @@ function Others() {
           </div>
         ))}
       </div>
-      <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('Сообщения от бота')}</div>
+      <h2 className="lbl">{tr('Сообщения от бота')}</h2>
       <div className="list">
         {me.open && <Switch icon="bell" text={tr('Подписки и ответы')} on={me.notify} busy={busy} flip={() => void act(() => api.people.save({ notify: !me.notify }))} />}
         <Switch icon="chart" text={tr('Сводка и напоминания')} note={tr('Итог месяца и книга, которую давно не отмечали')} on={me.remind} busy={busy} flip={() => void act(() => api.people.save({ remind: !me.remind }))} />
@@ -60,6 +60,7 @@ export function Settings() {
   useChrome({ back: nav.pop });
   const [theme, set] = useState(getTheme);
   const [erasing, setErasing] = useState(false);
+  const [going, setGoing] = useState(false);
   const [asked, setAsked] = useState(false);
 
   async function setLang(l: Lang) {
@@ -67,7 +68,7 @@ export function Settings() {
     try {
       await api.setLang(l);
     } catch (e) {
-      return toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      return toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
     }
     if (keepLang(l)) location.reload();
   }
@@ -80,43 +81,46 @@ export function Settings() {
       toast({ text: tr('Собираем файл. Он придёт сообщением от бота') });
     } catch (e) {
       setAsked(false);
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
     }
   }
 
   async function erase() {
+    setGoing(true);
     try {
       await api.deleteMe();
       closeApp();
     } catch (e) {
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      setGoing(false);
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
     }
   }
 
   return (
     <main className="screen">
       <h1>{tr('Настройки')}</h1>
-      <div className="note" style={{ marginBottom: -12 }}>{tr('Язык')}</div>
+      <h2 className="lbl">{tr('Язык')}</h2>
       <Chips label={tr('Язык')} wrap value={lang} options={LANGS} onChange={(l) => void setLang(l)} />
-      <div className="note" style={{ marginBottom: -12 }}>{tr('Тема')}</div>
+      <h2 className="lbl">{tr('Тема')}</h2>
       <Chips label={tr('Тема')} wrap value={theme} options={THEMES} onChange={(t) => (setTheme(t), set(t))} />
       {!api.demo && <Others />}
-      <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('Данные')}</div>
+      <h2 className="lbl">{tr('Данные')}</h2>
       <div className="list">
         <LinkRow icon="upload" text={tr('Перенести из Letterboxd')} note={tr('Файл ZIP из настроек Letterboxd')} onClick={() => nav.push({ name: 'import' })} />
         <LinkRow icon="download" text={tr('Скачать мои данные')} note={tr('Придут файлом в бот')} onClick={() => void exportData()} />
+        {!api.demo && <LinkRow icon="rewatch" text={tr('Недавно удалённое')} note={tr('Можно вернуть 30 дней')} onClick={() => nav.push({ name: 'trash' })} />}
         <LinkRow icon="trash" text={tr('Удалить мои данные')} onClick={() => setErasing(true)} />
       </div>
       {erasing && (
         <div className="card" role="alert">
           <p>{tr('Дневник, оценки и списки сразу скроются, а через 30 дней сотрутся совсем. Если открыть Кинокубрик раньше, всё вернётся.')}</p>
           <div className="btns">
-            <button className="btn btn-main" onClick={() => void erase()}>{tr('Удалить')}</button>
+            <button className="btn btn-main" disabled={going} aria-busy={going} onClick={() => void erase()}>{going ? tr('Удаляем…') : tr('Удалить мои данные')}</button>
             <button className="btn" onClick={() => setErasing(false)}>{tr('Оставить')}</button>
           </div>
         </div>
       )}
-      <div className="note" style={{ marginTop: 8, marginBottom: -4 }}>{tr('О данных')}</div>
+      <h2 className="lbl">{tr('О данных')}</h2>
       <div className="card">
         <img src={TMDB_LOGO} alt="TMDB" width={120} />
         <p className="note">{tr('Постеры, режиссёры и длительность из The Movie Database.')}</p>

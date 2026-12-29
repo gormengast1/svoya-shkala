@@ -10,14 +10,15 @@ import { Poster } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { titleLang, tr } from '../i18n.ts';
+import { useParam } from '../place.ts';
 
 const KINDS = [tr('Фильмы'), tr('Книги')] as const;
 
 // Поиск фильма или книги. В режиме записи («+») выбор сразу открывает лист.
 export function Search({ logMode, kind: first }: { logMode: boolean; kind: Kind }) {
   const nav = useNav();
-  const [kind, setKind] = useState(first);
-  const [q, setQ] = useState('');
+  const [kind, setKind] = useParam<Kind>('kind', first, ['film', 'book']);
+  const [q, setQ] = useParam<string>('q', '');
   const input = useRef<HTMLInputElement>(null);
   useChrome({ back: nav.pop });
   useEffect(() => input.current?.focus(), []);
@@ -38,6 +39,7 @@ export function Search({ logMode, kind: first }: { logMode: boolean; kind: Kind 
         placeholder={hint}
         aria-label={hint}
         value={q}
+        maxLength={200}
         onChange={(e) => setQ(e.target.value)}
       />
       {book ? <FindBook q={s} logMode={logMode} /> : <FindFilm q={s} logMode={logMode} />}
@@ -98,7 +100,7 @@ function useAdding() {
     try {
       then((await fn()).id);
     } catch (e) {
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось открыть') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось открыть') });
     } finally {
       setAdding(false);
     }

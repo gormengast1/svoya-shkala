@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useChrome } from '../chrome.tsx';
 import { haptic } from '../tg.ts';
-import { tr } from '../i18n.ts';
 import { Icon } from './Icon.tsx';
+import { Sheet, SheetHead } from './Sheet.tsx';
 
 // Выбор одного из списка. Не <select>: его окно рисует система, и в тёмном приложении оно белое.
 export function Pick({ label, value, options, onChange, on = false }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; on?: boolean }) {
@@ -23,14 +22,9 @@ export function Pick({ label, value, options, onChange, on = false }: { label: s
 
 function PickSheet({ label, value, options, onChange, onClose }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; onClose: () => void }) {
   useChrome({ back: onClose });
-  return createPortal(
-    <>
-      <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={label}>
-        <div className="row">
-          <h2 className="grow">{label}</h2>
-          <button className="ib edge" autoFocus aria-label={tr('Закрыть')} onClick={onClose}><Icon name="close" /></button>
-        </div>
+  return (
+    <Sheet label={label} onClose={onClose}>
+        <SheetHead title={label} onClose={onClose} />
         <div className="list">
           {options.map(([v, text]) => (
             <button key={v} aria-pressed={v === value} onClick={() => onChange(v)}>
@@ -39,8 +33,6 @@ function PickSheet({ label, value, options, onChange, onClose }: { label: string
             </button>
           ))}
         </div>
-      </section>
-    </>,
-    document.querySelector('.stage')!, // иначе лист окажется внутри прокрутки экрана
+    </Sheet>
   );
 }

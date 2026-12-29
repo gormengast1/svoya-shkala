@@ -11,6 +11,7 @@ import { Marks } from '../ui/Marks.tsx';
 import { authorOf, Poster } from '../ui/Poster.tsx';
 import { ReviewText } from '../ui/ReviewText.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { undoGone, undoWith } from '../ui/undo.ts';
 
 export const when = (at: string) => dayLabel(isoDate(new Date(at)));
 
@@ -28,19 +29,20 @@ export function useAct() {
   const nav = useNav();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  async function act(fn: () => Promise<unknown>, done?: string): Promise<boolean> {
+  // удалили — «Вернуть» в тосте появится само; для остального back говорит, как вернуть
+  async function act(fn: () => Promise<unknown>, done?: string, back?: () => Promise<unknown>): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
     try {
-      await fn();
+      const r = await fn();
       haptic.select();
-      if (done) toast({ text: done });
+      if (done) toast({ text: done, action: back ? undoWith(toast, back) : undoGone(toast, r) });
       bump();
       return true;
     } catch (e) {
       haptic.fail();
       if (e instanceof ApiError && e.code === 'not-open') nav.push({ name: 'open' });
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
       return false;
     } finally {
       setBusy(false);

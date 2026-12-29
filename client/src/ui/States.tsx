@@ -28,8 +28,8 @@ export function GridSkeleton() {
 export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
   return (
     <div className="box" role="alert">
-      <p>{error instanceof Error ? error.message : tr('Что-то пошло не так')}</p>
-      {retry && <button className="btn" onClick={retry}>{tr('Ещё раз')}</button>}
+      <p>{error instanceof Error ? error.message : tr('Не получилось загрузить. Проверь интернет и попробуй ещё раз')}</p>
+      {retry && <button className="btn" onClick={retry}>{tr('Загрузить ещё раз')}</button>}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { Poster } from '../ui/Poster.tsx';
 import { RatingCard } from '../ui/RatingCard.tsx';
 import { ErrorBox } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { undoGone } from '../ui/undo.ts';
 import { NoteRow, NoteSheet } from './NoteSheet.tsx';
 import { BookSheet } from './BookSheet.tsx';
 import { FilmSkeleton } from './Film.tsx';
@@ -42,7 +43,7 @@ export function Book({ id }: { id: string }) {
   const [note, setNote] = useState<BookNote | 'new' | null>(null);
   const { value, set } = useRating(id, c, toast);
   const peers = useLoad(() => api.peers(id), [id]);
-  const { patch, remove, removing } = useHistory(toast, tr('Запись удалена'));
+  const { patch, remove, removing } = useHistory(toast, tr('Запись удалена'), c?.my.history);
   useChrome({ back: nav.pop });
 
   if (!c?.reading) return <main className="screen">{d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <FilmSkeleton />}</main>;
@@ -55,14 +56,15 @@ export function Book({ id }: { id: string }) {
   const read = r.week.reduce((a, b) => a + b, 0);
   const left = r.pages ? daysLeft(r.page, r.pages, r.week) : null;
 
-  async function move(status: Shelf, done: string) {
+  const move = (status: Shelf, done: string) => run(() => api.setBook(id, { status }), done);
+  async function run(fn: () => Promise<unknown>, done: string) {
     try {
-      await api.setBook(id, { status });
+      const r = await fn();
       haptic.select();
-      toast({ text: done });
+      toast({ text: done, action: undoGone(toast, r) });
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, tr('Не получилось')) });
+      toast({ bad: true, text: say(e, tr('Не получилось')) });
     }
     bump();
   }
@@ -77,7 +79,7 @@ export function Book({ id }: { id: string }) {
             {author && <p className="note">{author}</p>}
             <p className="note">{[w.year, r.pages && pages(r.pages)].filter(Boolean).join(' · ')}</p>
             {(!r.status || r.status === 'want') && (
-              <Chip on={r.status === 'want'} onClick={() => void (r.status ? api.removeBook(id).then(bump, (e) => toast({ text: say(e, tr('Не получилось')) })) : move('want', tr('Добавили в «Хочу прочитать»')))}>
+              <Chip on={r.status === 'want'} onClick={() => void run(() => (r.status ? api.removeBook(id) : api.setBook(id, { status: 'want' })), r.status ? tr('Убрали из «Хочу прочитать»') : tr('Добавили в «Хочу прочитать»'))}>
                 <Icon name={r.status ? 'check' : 'plus'} size={16} />{tr('Хочу прочитать')}
               </Chip>
             )}

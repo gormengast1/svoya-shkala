@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
 import { tr } from '../i18n.ts';
+import { useParam } from '../place.ts';
 import { useNav } from '../nav.tsx';
 import { useLoad } from '../store.ts';
 import { shareLink } from '../tg.ts';
@@ -18,8 +19,8 @@ export function useInvite() {
 export function People() {
   const nav = useNav();
   useChrome({ back: nav.pop });
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
+  const [text, setText] = useParam<string>('q', '');
+  const [q, setQ] = useState(text);
   useEffect(() => {
     const t = setTimeout(() => setQ(text.trim()), 300);
     return () => clearTimeout(t);

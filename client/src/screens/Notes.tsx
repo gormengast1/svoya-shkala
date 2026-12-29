@@ -21,7 +21,7 @@ export function Notes() {
       <main className="screen">
         <h1>{tr('Цитаты')}</h1>
         {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />)}
-        {d.items?.length === 0 && <Empty title={tr('Цитат пока нет')} />}
+        {d.items?.length === 0 && <Empty title={tr('Цитат пока нет')}><p className="note">{tr('Открой книгу и нажми «Сохранить цитату или мысль»')}</p><button className="btn" onClick={() => nav.push({ name: 'library' })}>{tr('Открыть библиотеку')}</button></Empty>}
         {!!d.items?.length && <div className="list">{d.items.map((n) => <NoteRow key={n.id} n={n} book onClick={() => setOn(n)} />)}</div>}
         {d.tail}
       </main>

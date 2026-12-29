@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
+import { draft, useDraft } from '../draft.ts';
 import { fullDate, isoDate, rating as fmt, today } from '../format.ts';
 import type { IconName } from '../icons-data.ts';
 import { bump, useLoad } from '../store.ts';
@@ -11,29 +12,19 @@ import { RateInput } from '../ui/Marks.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { RateNote } from '../ui/RateNote.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
+import { Sheet } from '../ui/Sheet.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { tr } from '../i18n.ts';
 
-// Начатая рецензия: лист закрыли случайно или Telegram выгрузил приложение, а слова остались.
-const DRAFT = 'kk.draft';
-export const draft = {
-  get(id: string): string {
-    try {
-      const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { id: string; text: string } | null;
-      return d?.id === id ? d.text : '';
-    } catch {
-      return '';
-    }
-  },
-  set(id: string, text: string) {
-    try {
-      if (text.trim()) localStorage.setItem(DRAFT, JSON.stringify({ id, text }));
-      else if (draft.get(id)) localStorage.removeItem(DRAFT);
-    } catch {
-      /* хранилище закрыто или полно: просто без черновика */
-    }
-  },
-};
+interface Filled { day: string; date: string; value: number | null; inCinema: boolean; rewatch: boolean | null; liked: boolean; spoiler: boolean; hidden: boolean }
+function begun(workId: string): Filled | null {
+  try {
+    const f = JSON.parse(draft.get(`log.${workId}`) ?? 'null') as Filled | null;
+    return f?.day === today() ? f : null;
+  } catch {
+    return null;
+  }
+}
 
 // «Записать»: лист снизу. Дата, оценка, в зале, пересмотр, нравится, рецензия.
 // Главная кнопка — MainButton Telegram «Записать».
@@ -45,15 +36,16 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
   const book = !!c?.reading;
   const seen = (c?.my.history.length ?? 0) > 0;
 
-  const [date, setDate] = useState(today());
-  const [value, setValue] = useState<number | null>(null);
-  const [inCinema, setInCinema] = useState(false);
-  const [rewatch, setRewatch] = useState<boolean | null>(null);
-  const [liked, setLiked] = useState(false);
-  const [review, setReviewText] = useState(() => draft.get(workId));
-  const setReview = (text: string) => (draft.set(workId, text), setReviewText(text));
-  const [spoiler, setSpoiler] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const words = useDraft(workId);
+  const review = words.text;
+  // отметки помним до конца дня: завтра «сегодня» уже другое
+  const [f, setF] = useState<Filled>(() => begun(workId) ?? { day: today(), date: today(), value: null, inCinema: false, rewatch: null, liked: false, spoiler: false, hidden: false });
+  const { date, value, inCinema, rewatch, liked, spoiler, hidden } = f;
+  const put = (p: Partial<Filled>) => {
+    const next = { ...f, ...p };
+    draft.set(`log.${workId}`, JSON.stringify(next));
+    setF(next);
+  };
   const [saving, setSaving] = useState(false);
   const clientId = useMemo(() => crypto.randomUUID(), []);
   const isRewatch = rewatch ?? seen;
@@ -79,7 +71,8 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
       haptic.ok();
       // записал — из «Хочу» убираем
       const unwanted = c.want && !r.queued && (await api.setWant(workId, false).then(() => true, () => false));
-      draft.set(workId, '');
+      words.done();
+      draft.set(`log.${workId}`, null);
       bump();
       onDone();
       const text = r.queued
@@ -94,16 +87,16 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
           text: tr('Отменить'),
           onClick: () => {
             void api
-              .deleteEntry(r.id ?? clientId)
+              .deleteEntry(r.id ?? clientId, true)
               .then(async () => void (unwanted && !book && (await api.setWant(workId, true))))
-              .catch((e) => toast({ text: e instanceof Error ? e.message : tr('Не получилось') }))
+              .catch((e) => toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') }))
               .finally(bump);
           },
         },
       });
     } catch (e) {
       haptic.fail();
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось записать') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось записать') });
       setSaving(false);
     }
   }
@@ -119,9 +112,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
   );
 
   return (
-    <>
-      <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" aria-label={tr('Запись')} role="dialog" aria-modal="true">
+    <Sheet label={tr('Запись')} onClose={onClose}>
         {d.error && !c ? <ErrorBox error={d.error} retry={d.reload} /> : null}
         {!c && !d.error ? <Skeleton rows={2} /> : null}
         {c && (
@@ -136,8 +127,8 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
             </div>
 
             <div className="chips wrap" role="group" aria-label={book ? tr('Когда дочитал') : tr('Когда')}>
-              <Chip on={date === today()} onClick={() => setDate(today())}>{tr('Сегодня')}</Chip>
-              <Chip on={date === yesterday} onClick={() => setDate(yesterday)}>{tr('Вчера')}</Chip>
+              <Chip on={date === today()} onClick={() => put({ date: today() })}>{tr('Сегодня')}</Chip>
+              <Chip on={date === yesterday} onClick={() => put({ date: yesterday })}>{tr('Вчера')}</Chip>
               <label className={`chip${date !== today() && date !== yesterday ? ' on' : ''}`}>
                 <span>{date !== today() && date !== yesterday ? fullDate(date) : tr('Другой день')}</span>
                 <input
@@ -145,7 +136,7 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
                   value={date}
                   max={today()}
                   onClick={(e) => e.currentTarget.showPicker?.()}
-                  onChange={(e) => e.target.value && setDate(e.target.value)}
+                  onChange={(e) => e.target.value && put({ date: e.target.value })}
                   aria-label={book ? tr('Когда дочитал') : tr('Дата просмотра')}
                 />
               </label>
@@ -153,26 +144,25 @@ export function LogSheet({ workId, onClose, onDone }: { workId: string; onClose:
 
             <div>
               <div className="rate">
-                <RateInput value={value} onChange={setValue} />
+                <RateInput value={value} onChange={(v) => put({ value: v })} />
                 <b>{value == null ? '' : fmt(value)}</b>
               </div>
               <RateNote value={value} counts={c.my.scale} peers={peers.data} />
             </div>
 
             <div className="chips wrap" role="group" aria-label={tr('Отметки')}>
-              {flag(liked, setLiked, 'like', tr('Нравится'))}
-              {flag(isRewatch, setRewatch, 'rewatch', tr('Повтор'))}
-              {!book && flag(inCinema, setInCinema, 'ticket', tr('В зале'))}
-              {!api.demo && flag(hidden, setHidden, 'lock', tr('Только я'))}
+              {flag(liked, (v) => put({ liked: v }), 'like', tr('Нравится'))}
+              {flag(isRewatch, (v) => put({ rewatch: v }), 'rewatch', tr('Повтор'))}
+              {!book && flag(inCinema, (v) => put({ inCinema: v }), 'ticket', tr('В зале'))}
+              {!api.demo && flag(hidden, (v) => put({ hidden: v }), 'lock', tr('Только я'))}
             </div>
 
-            <textarea className="fld" placeholder={book ? tr('Пара слов о книге') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={review} maxLength={20000} onChange={(e) => setReview(e.target.value)} />
+            <textarea className="fld" placeholder={book ? tr('Пара слов о книге') : tr('Пара слов о фильме')} aria-label={tr('Рецензия')} value={review} maxLength={20000} onChange={(e) => words.set(e.target.value)} />
             {review.trim() && (
-              <div className="chips wrap"><Chip on={spoiler} onClick={() => setSpoiler(!spoiler)}>{tr('Есть спойлеры')}</Chip></div>
+              <div className="chips wrap"><Chip on={spoiler} onClick={() => put({ spoiler: !spoiler })}>{tr('Есть спойлеры')}</Chip></div>
             )}
           </>
         )}
-      </section>
-    </>
+    </Sheet>
   );
 }

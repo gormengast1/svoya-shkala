@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { LIST_NOTE, LIST_TITLE } from '@domain/lists.ts';
 import { api, type ListForm as Form, type ListLite } from '../api/index.ts';
 import { useChrome } from '../chrome.tsx';
+import { useDraft } from '../draft.ts';
 import { books } from '../format.ts';
 import { tr } from '../i18n.ts';
 import { useNav } from '../nav.tsx';
@@ -10,7 +11,10 @@ import { useLoad } from '../store.ts';
 import { Actions } from '../ui/Actions.tsx';
 import { Chip, LinkRow } from '../ui/Bits.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { Sheet, SheetHead } from '../ui/Sheet.tsx';
+import { Miss, useMiss } from '../ui/Miss.tsx';
 import { Poster } from '../ui/Poster.tsx';
+import { Restored } from '../ui/Restored.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
 
 const size = (n: number) => (n ? tr('В списке: {0}', n) : tr('Пока пусто'));
@@ -35,36 +39,35 @@ export function ListRow({ l, author = false }: { l: ListLite; author?: boolean }
 // Полка — тот же список, только для книг: стоит в «Книгах» и сначала видна одному хозяину
 export function ListForm({ old, id, workId, shelf = false, onClose, onDone }: { old?: Form; id?: string; workId?: string; shelf?: boolean; onClose: () => void; onDone?: (id: string) => void }) {
   const { busy, act } = useAct();
-  const [f, setF] = useState<Form>(old ?? { title: '', note: '', ranked: false, hidden: shelf });
-  const set = (p: Partial<Form>) => setF({ ...f, ...p });
+  const d = useDraft(`list.${id ?? (shelf ? 'shelf' : 'new')}`, JSON.stringify(old ?? { title: '', note: '', ranked: false, hidden: shelf }));
+  const f = JSON.parse(d.text) as Form;
+  const form = useMiss();
+  const set = (p: Partial<Form>) => (form.ok(), d.set(JSON.stringify({ ...f, ...p })));
   async function save() {
+    if (!form.need('title', !!f.title.trim(), shelf ? tr('Напиши, как назвать полку') : tr('Напиши, как назвать список'))) return;
     const b = { ...f, title: f.title.trim(), note: f.note.trim() };
     let made = id ?? '';
     const ok = await act(async () => {
       if (id) await api.lists.edit(id, b);
       else made = (await api.lists.create({ ...b, shelf }, workId)).id;
     }, id ? tr('Сохранено') : shelf ? tr('Полка создана') : tr('Список создан'));
-    if (ok) (onClose(), onDone?.(made));
+    if (ok) (d.done(), onClose(), onDone?.(made));
   }
   const head = shelf ? (id ? tr('Изменить полку') : tr('Новая полка')) : id ? tr('Изменить список') : tr('Новый список');
   const name = shelf ? tr('Название полки') : tr('Название списка');
-  useChrome({ back: onClose, main: { text: id ? tr('Сохранить') : shelf ? tr('Создать полку') : tr('Создать список'), disabled: !f.title.trim(), progress: busy, onClick: () => void save() } });
+  useChrome({ back: onClose, main: { text: id ? (shelf ? tr('Сохранить полку') : tr('Сохранить список')) : shelf ? tr('Создать полку') : tr('Создать список'), progress: busy, onClick: () => void save() } });
   return (
-    <>
-      <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={head}>
-        <div className="row">
-          <h2 className="grow">{head}</h2>
-          <button className="ib edge" aria-label={tr('Закрыть')} onClick={onClose}><Icon name="close" /></button>
-        </div>
-        <input className="fld" autoFocus placeholder={name} aria-label={name} value={f.title} maxLength={LIST_TITLE} onChange={(e) => set({ title: e.target.value })} />
+    <Sheet label={head} onClose={onClose}>
+        <SheetHead title={head} onClose={onClose} />
+        <Restored on={!!old && d.restored} onReset={d.reset} />
+        <input className="fld" autoFocus placeholder={name} aria-label={name} value={f.title} maxLength={LIST_TITLE} onChange={(e) => set({ title: e.target.value })} {...form.bind('title')} />
+        <Miss of={form} at="title" />
         <textarea className="fld" rows={3} placeholder={shelf ? tr('Что на ней стоит, если хочешь') : tr('О чём он, если хочешь')} aria-label={tr('Описание')} value={f.note} maxLength={LIST_NOTE} onChange={(e) => set({ note: e.target.value })} />
         <div className="chips wrap" role="group" aria-label={tr('Отметки')}>
           <Chip on={f.ranked} onClick={() => set({ ranked: !f.ranked })}>{tr('По местам')}</Chip>
           <Chip on={f.hidden} onClick={() => set({ hidden: !f.hidden })}><Icon name="lock" size={16} />{tr('Только я')}</Chip>
         </div>
-      </section>
-    </>
+    </Sheet>
   );
 }
 

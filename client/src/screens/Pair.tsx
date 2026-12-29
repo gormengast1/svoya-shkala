@@ -34,7 +34,7 @@ function Invite({ onMade }: { onMade: (p: { code: string; link: string }) => voi
       onMade(p);
     } catch (e) {
       haptic.fail();
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
       setBusy(false);
     }
   }
@@ -74,7 +74,7 @@ function Room({ code, link }: { code: string; link?: string }) {
       haptic.ok();
     } catch (e) {
       haptic.fail();
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
       setBusy(false);
     }
   }

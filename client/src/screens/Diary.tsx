@@ -9,20 +9,23 @@ import { Marks } from '../ui/Marks.tsx';
 import { Pick } from '../ui/Pick.tsx';
 import { authorOf, Poster, posterUrl } from '../ui/Poster.tsx';
 import { Empty, ErrorBox, Skeleton } from '../ui/States.tsx';
-import { fits, isOff, OFF, type DiaryFilter } from './diaryFilter.ts';
+import { fits, isOff, OFF, readFilter, writeFilter, type DiaryFilter } from './diaryFilter.ts';
 import { YearRecap } from './Recap.tsx';
 import { tr } from '../i18n.ts';
+import { useParam } from '../place.ts';
 
 const VIEWS = [tr('Лента'), tr('Календарь'), tr('Итоги')] as const;
-// где остановился: вкладку закрывают и открывают, место должно остаться
-const at: { view: (typeof VIEWS)[number]; year: number | null; month: string | null; filter: DiaryFilter } = { view: tr('Лента'), year: null, month: null, filter: OFF };
+const VIEW_IDS = ['feed', 'days', 'sum'] as const; // в адресе: название меняется с языком
 
 const avg = (r: string) => tr('в среднем {0}', r);
 
 export function Diary() {
   const nav = useNav();
-  const [view, setView] = useState(at.view);
-  const [picked, setPicked] = useState(at.year);
+  // где остановился: вкладку закрывают и открывают, место должно остаться
+  const [id, setView] = useParam<(typeof VIEW_IDS)[number]>('view', 'feed', VIEW_IDS);
+  const view = VIEWS[VIEW_IDS.indexOf(id)]!;
+  const [picked_, setPicked] = useParam<string>('year', '');
+  const picked = Number(picked_);
   const p = useLoad(() => api.profile(), [], 'profile');
   const waiting = api.pendingDiary();
   const years = [...new Set([...(p.data?.years ?? []).map((y) => y.year), ...waiting.map((e) => Number(e.watchedOn?.slice(0, 4)))])].filter(Boolean).sort((a, b) => b - a);
@@ -31,17 +34,17 @@ export function Diary() {
   return (
     <main className="screen">
       <h1 className="sr">{tr('Дневник')}</h1>
-      <Seg label={tr('Вид дневника')} value={view} options={VIEWS} onChange={(v) => setView((at.view = v))} />
+      <Seg label={tr('Вид дневника')} value={view} options={VIEWS} onChange={(v) => setView(VIEW_IDS[VIEWS.indexOf(v)]!)} />
       {waiting.filter((e) => e.refused).map((e) => <Refused key={e.id} e={e} />)}
       {!p.data && (p.error ? <ErrorBox error={p.error} retry={p.reload} /> : <Skeleton rows={6} />)}
       {p.data && !year && (
         <Empty title={tr('Дневник пуст')}>
           <p className="note">{tr('Запиши фильм или книгу кнопкой «+» или перенеси историю из Letterboxd')}</p>
-          <button className="btn" onClick={() => nav.push({ name: 'import' })}>{tr('Перенести')}</button>
+          <button className="btn" onClick={() => nav.push({ name: 'import' })}>{tr('Перенести из Letterboxd')}</button>
         </Empty>
       )}
       {year && view !== tr('Календарь') && (
-        <Chips label={tr('Год')} value={String(year)} options={years.map((y) => [String(y), String(y)] as const)} onChange={(y) => setPicked((at.year = Number(y)))} />
+        <Chips label={tr('Год')} value={String(year)} options={years.map((y) => [String(y), String(y)] as const)} onChange={(y) => setPicked(y)} />
       )}
       {year && view === tr('Лента') && <Feed key={year} year={year} waiting={waiting} />}
       {year && view === tr('Календарь') && <Calendar years={years} waiting={waiting} />}
@@ -62,8 +65,9 @@ const shade = (r: number | null) => `var(--k${r == null ? 4 : r >= 4.5 ? 1 : r >
 function Feed({ year, waiting }: { year: number; waiting: DiaryItem[] }) {
   const { items: whole, error, reload } = useYear(year, waiting);
   // отбор остаётся и на другом годе, и после ухода с вкладки
-  const [filter, setFilter] = useState(at.filter);
-  const change = (f: DiaryFilter) => setFilter((at.filter = f));
+  const [kept, keep] = useParam<string>('filter', '');
+  const filter = readFilter(kept);
+  const change = (f: DiaryFilter) => keep(writeFilter(f));
   if (!whole) return error ? <ErrorBox error={error} retry={reload} /> : <Skeleton rows={6} />;
 
   const off = isOff(filter);
@@ -159,17 +163,17 @@ function Calendar({ years, waiting }: { years: number[]; waiting: DiaryItem[] })
   const nav = useNav();
   const now = today().slice(0, 7);
   // открываем последний месяц, в котором что-то есть
-  const [month, setMonth] = useState(at.month);
+  const [month, setMonth] = useParam<string>('month', '');
   const [day, setDay] = useState<string | null>(null);
   const latest = useYear(years[0]!, waiting);
-  const key = month ?? latest.items?.[0]?.watchedOn?.slice(0, 7) ?? now;
+  const key = (/^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month) || latest.items?.[0]?.watchedOn?.slice(0, 7) || now;
   const [y, m] = key.split('-').map(Number) as [number, number];
   const { items, error, reload } = useYear(y, waiting);
 
   const go = (d: number) => {
     const n = new Date(y, m - 1 + d, 1);
     setDay(null);
-    setMonth((at.month = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`));
+    setMonth(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`);
   };
   const list = (items ?? []).filter((e) => e.watchedOn!.startsWith(key));
   const byDay = groupBy(list, (e) => e.watchedOn!);
@@ -228,7 +232,7 @@ function Refused({ e }: { e: DiaryItem }) {
     <div className="card" role="alert">
       <p>{tr('«{0}» не записался: {1}', e.title, e.refused)}</p>
       <div className="btns">
-        <button className="btn btn-main" onClick={() => (api.retryPending(e.id), bump())}>{tr('Ещё раз')}</button>
+        <button className="btn btn-main" onClick={() => (api.retryPending(e.id), bump())}>{tr('Отправить ещё раз')}</button>
         <button className="btn" onClick={() => void api.deleteEntry(e.id).then(bump)}>{tr('Убрать')}</button>
       </div>
     </div>

@@ -2,13 +2,13 @@ import { useState, type CSSProperties } from 'react';
 import type { MyBook } from '../api/index.ts';
 import { groupBy, longDate, MONTHS_NOM, today, WEEK, weekday } from '../format.ts';
 import { tr } from '../i18n.ts';
+import { useParam } from '../place.ts';
 import { useNav } from '../nav.tsx';
 import { Actions } from '../ui/Actions.tsx';
 import { Turn } from '../ui/Bits.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { barOf, barsOf } from './spine.ts';
 
-let at: string | null = null;
 const shift = (month: string, d: number) => {
   const [y, m] = month.split('-').map(Number) as [number, number];
   const n = new Date(y, m - 1 + d, 1);
@@ -18,15 +18,15 @@ const shift = (month: string, d: number) => {
 // Месяц чтения: обложка в день, когда дочитал, полоса — дни, пока читал
 export function BookMonth({ all }: { all: MyBook[] }) {
   const nav = useNav();
-  const [picked, setPicked] = useState(at);
+  const [picked, setPicked] = useParam<string>('month', '');
   const [day, setDay] = useState<string | null>(null);
   const now = today();
   const ends = groupBy(all.flatMap((b) => (b.dones ?? []).map((d) => ({ b, d }))), (x) => x.d);
   const reading = all.some((b) => b.status === 'in_progress' && b.began);
   const known = [...ends.keys(), ...all.flatMap((b) => b.began ?? []), ...(reading ? [now] : [])].filter((d) => d <= now).map((d) => d.slice(0, 7)).sort();
   if (!known.length) return null;
-  const month = picked ?? known.at(-1)!;
-  const go = (d: number) => setPicked((at = shift(month, d)));
+  const month = known.includes(picked) || (/^\d{4}-(0[1-9]|1[0-2])$/.test(picked) && picked > known[0]! && picked <= now.slice(0, 7)) ? picked : known.at(-1)!;
+  const go = (d: number) => setPicked(shift(month, d));
   const [y, m] = month.split('-').map(Number) as [number, number];
   const lead = weekday(`${month}-01`);
   const last = new Date(y, m, 0).getDate();

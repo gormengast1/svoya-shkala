@@ -98,7 +98,7 @@ function Play({ first, onAnswer }: { first: QuizDay; onAnswer: (d: QuizDay) => v
       onAnswer(r);
     } catch (e) {
       haptic.fail();
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
     } finally {
       setBusy(null);
     }
@@ -137,7 +137,8 @@ function Play({ first, onAnswer }: { first: QuizDay; onAnswer: (d: QuizDay) => v
               {q.kind === 'higher' && <Poster title={o.text} path={o.poster ?? null} big />}
               <span className="grow" lang={titleLang}>{o.text}{o.year != null && <span className="note"> {o.year}</span>}</span>
               {o.rating != null && <b className="t20">{fmt(o.rating)}</b>}
-              {state === 'hit' && q.kind !== 'higher' && <Icon name="check" size={20} />}
+              {state === 'hit' && <Icon name="check" size={20} />}
+              {state === 'miss' && <Icon name="close" size={20} />}
             </button>
           );
         })}

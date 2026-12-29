@@ -62,7 +62,7 @@ export function Person({ handle }: { handle: string }) {
       {!!diary.items?.length && <Sec title={tr('Дневник')} />}
       {diary.items?.map((c) => <CardItem key={c.id} c={c} person={false} />)}
       {diary.error && !diary.items ? <ErrorBox error={diary.error} retry={diary.reload} /> : null}
-      {diary.items?.length === 0 && p.films === 0 && <Empty title={tr('Записей пока нет')} />}
+      {diary.items?.length === 0 && p.films === 0 && <Empty title={tr('Записей пока нет')}><p className="note">{tr('Здесь появится дневник, когда человек запишет первый фильм или книгу')}</p></Empty>}
       {diary.tail}
       {more && <Moderate what={{ type: 'user', id: handle }} who={p} onClose={() => setMore(false)} onBlocked={nav.pop} />}
     </main>
@@ -96,7 +96,7 @@ export function PersonFilms({ handle, who }: { handle: string; who: string }) {
     <main className="screen">
       <div className="col"><h1>{tr('Фильмы')}</h1><p className="note">{who}</p></div>
       {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <GridSkeleton />)}
-      {d.items?.length === 0 && <Empty title={tr('Фильмов пока нет')} />}
+      {d.items?.length === 0 && <Empty title={tr('Фильмов пока нет')}><p className="note">{tr('Здесь будут фильмы, которые этот человек посмотрел')}</p></Empty>}
       <div className="grid">{d.items?.map((w) => <FilmTile key={w.id} w={w} />)}</div>
       {d.tail}
     </main>
@@ -111,7 +111,7 @@ export function PersonReviews({ handle, who }: { handle: string; who: string }) 
     <main className="screen">
       <div className="col"><h1>{tr('Рецензии')}</h1><p className="note">{who}</p></div>
       {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />)}
-      {d.items?.length === 0 && <Empty title={tr('Рецензий пока нет')} />}
+      {d.items?.length === 0 && <Empty title={tr('Рецензий пока нет')}><p className="note">{tr('Здесь будет всё, что этот человек написал о фильмах и книгах')}</p></Empty>}
       {d.items?.map((c) => <CardItem key={c.id} c={c} person={false} />)}
       {d.tail}
     </main>
@@ -126,7 +126,7 @@ export function Follows({ handle, side }: { handle: string; side: 'followers' | 
     <main className="screen">
       <h1>{side === 'followers' ? tr('Подписчики') : tr('Подписки')}</h1>
       {!d.items && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />)}
-      {d.items?.length === 0 && <Empty title={tr('Пока никого')} />}
+      {d.items?.length === 0 && <Empty title={tr('Пока никого')}><p className="note">{side === 'followers' ? tr('Здесь будут те, кто подпишется на этот профиль') : tr('Здесь будут те, на кого этот человек подпишется')}</p><button className="btn" onClick={() => nav.push({ name: 'people' })}>{tr('Найти людей')}</button></Empty>}
       {!!d.items?.length && <div className="list">{d.items.map((p) => <PersonRow key={p.handle} p={p} />)}</div>}
       {d.tail}
     </main>

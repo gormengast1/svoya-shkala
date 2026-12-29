@@ -63,7 +63,7 @@ export function useRating(id: string, c: WorkCard | null, toast: ReturnType<type
         } catch (e) {
           haptic.fail();
           setDraft((x) => (x === v ? undefined : x));
-          toast({ text: tr('Оценка не сохранилась. {0}', e instanceof Error ? e.message : '').trim() });
+          toast({ bad: true, text: tr('Оценка не сохранилась. {0}', e instanceof Error ? e.message : '').trim() });
         }
         bump();
       });

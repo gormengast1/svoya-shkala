@@ -25,11 +25,11 @@ export function Reading({ books, onNote }: { books: MyBook[]; onNote: (b: MyBook
     try {
       await api.setBook(id, { status });
       haptic.select();
-      const undo = () => void api.setBook(id, { status: 'in_progress' }).then(bump, () => (haptic.fail(), toast({ text: tr('Не получилось вернуть') })));
+      const undo = () => void api.setBook(id, { status: 'in_progress' }).then(bump, () => (haptic.fail(), toast({ bad: true, text: tr('Не получилось вернуть') })));
       toast({ text: done, action: { text: tr('Вернуть'), onClick: undo } });
     } catch (e) {
       haptic.fail();
-      toast({ text: e instanceof Error ? e.message : tr('Не получилось') });
+      toast({ bad: true, text: e instanceof Error ? e.message : tr('Не получилось') });
     }
     bump();
   }

@@ -7,6 +7,7 @@ import { haptic } from '../tg.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { Poster } from '../ui/Poster.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
+import { Sheet } from '../ui/Sheet.tsx';
 import { useToast } from '../ui/Toast.tsx';
 import { say } from './history.tsx';
 import { tr } from '../i18n.ts';
@@ -42,19 +43,17 @@ export function PageSheet({ workId, onClose, onFinish }: { workId: string; onClo
       bump();
       if (end) return onFinish();
       onClose();
-      toast({ text: tr('Страница {0}', num(at)), icon: 'check', action: { text: tr('Отменить'), onClick: () => void api.setBook(workId, was).then(bump, (e) => toast({ text: say(e, tr('Не получилось')) })) } });
+      toast({ text: tr('Страница {0}', num(at)), icon: 'check', action: { text: tr('Отменить'), onClick: () => void api.setBook(workId, was).then(bump, (e) => toast({ bad: true, text: say(e, tr('Не получилось')) })) } });
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, tr('Не сохранилось')) });
+      toast({ bad: true, text: say(e, tr('Не сохранилось')) });
       setSaving(false);
     }
   }
-  useChrome({ back: onClose, main: r ? { text: end ? tr('Дочитал') : tr('Сохранить'), onClick: save, progress: saving } : null });
+  useChrome({ back: onClose, main: r ? { text: end ? tr('Дочитал') : tr('Сохранить страницу'), onClick: save, progress: saving } : null });
 
   return (
-    <>
-      <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={tr('Сколько прочитано')}>
+    <Sheet label={tr('Сколько прочитано')} onClose={onClose}>
         {!c && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={2} />)}
         {c && page != null && total != null && (
           <>
@@ -88,7 +87,6 @@ export function PageSheet({ workId, onClose, onFinish }: { workId: string; onClo
             </label>
           </>
         )}
-      </section>
-    </>
+    </Sheet>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTick } from '../store.ts';
 import { tr } from '../i18n.ts';
+import { useShownMark } from '../place.ts';
 
 interface Page<T> { items: T[]; next: number | null; total?: number }
 
@@ -17,6 +18,11 @@ export function usePages<T>(load: (offset: number) => Promise<Page<T>>, deps: un
   shown.current = s.items?.length ?? 0;
   const [again, setAgain] = useState(0);
 
+  const mark = useShownMark();
+  const place = useRef(mark);
+  place.current = mark;
+  const first = useRef(0); // размер первой страницы
+
   const key = JSON.stringify(deps);
   const lastKey = useRef(key);
   useEffect(() => {
@@ -24,7 +30,7 @@ export function usePages<T>(load: (offset: number) => Promise<Page<T>>, deps: un
     const fresh = lastKey.current !== key;
     lastKey.current = key;
     if (fresh) setS({ items: null, next: null, total: 0, error: null });
-    const want = fresh ? 1 : Math.max(1, shown.current);
+    const want = fresh ? 1 : Math.max(1, shown.current || place.current.was);
     busy.current = true;
     void (async () => {
       try {
@@ -33,10 +39,12 @@ export function usePages<T>(load: (offset: number) => Promise<Page<T>>, deps: un
         let at: number | null = 0;
         do {
           page = await fn.current(at);
+          if (at === 0) first.current = page.items.length;
           items.push(...page.items);
           at = page.next;
         } while (at != null && items.length < want);
         if (me === run.current) setS({ items, next: at, total: page.total ?? items.length, error: null });
+        if (me === run.current) place.current.put(items.length, first.current);
       } catch (error) {
         if (me === run.current) setS((x) => ({ ...x, error }));
       } finally {
@@ -52,6 +60,7 @@ export function usePages<T>(load: (offset: number) => Promise<Page<T>>, deps: un
     try {
       const p = await fn.current(s.next);
       if (me === run.current) setS((x) => ({ items: [...(x.items ?? []), ...p.items], next: p.next, total: p.total ?? x.total, error: null }));
+      if (me === run.current) place.current.put(shown.current + p.items.length, first.current);
     } catch (error) {
       if (me === run.current) setS((x) => ({ ...x, error }));
     } finally {
@@ -73,7 +82,7 @@ export function usePages<T>(load: (offset: number) => Promise<Page<T>>, deps: un
 
   const tail =
     s.next == null || !s.items ? null : s.error ? (
-      <button className="btn" onClick={() => void more()}>{tr('Не загрузилось. Ещё раз')}</button>
+      <button className="btn" onClick={() => void more()}>{tr('Не загрузилось. Загрузить ещё раз')}</button>
     ) : (
       <div ref={end} className="note center" role="status">{tr('Загружаем ещё')}</div>
     );

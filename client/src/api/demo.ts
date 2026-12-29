@@ -176,6 +176,7 @@ function load(): State {
 const wait = <T,>(v: T, ms = 180) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 
 export function createDemoApi(): Api {
+  const gone = new Map<string, () => unknown>(); // удалённое: чем вернуть
   let st = load();
   const save = () => {
     try {
@@ -305,9 +306,10 @@ export function createDemoApi(): Api {
     retryPending: () => {},
 
     deleteEntry(id) {
+      for (const e of st.entries) if (e.id === id) gone.set(id, () => st.entries.push(e));
       st.entries = st.entries.filter((e) => e.id !== id);
       save();
-      return wait(undefined);
+      return wait({ trash: id });
     },
 
     want: () => wait({ items: st.want.map((id) => timed(byId.get(id)!)) }),
@@ -333,9 +335,22 @@ export function createDemoApi(): Api {
     },
     dropReview(id) {
       const e = st.entries.find((x) => x.id === id);
+      const was = e?.review ?? null;
+      gone.set(`r${id}`, () => e && (e.review = was));
       if (e) e.review = null;
       save();
-      return wait(undefined);
+      return wait({ trash: `r${id}` });
+    },
+    // в демо вернуть можно, пока страница открыта
+    trash: {
+      all: () => wait({ items: [], next: null }),
+      restore(id) {
+        gone.get(id)?.();
+        gone.delete(id);
+        save();
+        return wait(undefined);
+      },
+      clear: () => wait(undefined),
     },
     // людей в демо нет: выдуманных не показываем, экраны прячут всё это по api.demo
     setGoal: () => Promise.reject(new Error('Книги работают только в Telegram')),

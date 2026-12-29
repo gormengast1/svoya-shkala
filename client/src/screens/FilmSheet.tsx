@@ -5,7 +5,9 @@ import { useNav } from '../nav.tsx';
 import { bump, useLoad } from '../store.ts';
 import { haptic } from '../tg.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { Sheet, SheetHead } from '../ui/Sheet.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { undoGone } from '../ui/undo.ts';
 import type { IconName } from '../icons-data.ts';
 import { mark } from './Film.tsx';
 import { say } from './history.tsx';
@@ -33,13 +35,13 @@ export function FilmSheet({ id, c, value, onRate, onClose }: {
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     try {
-      await fn();
+      const r = await fn();
       haptic.select();
-      toast({ text: done });
+      toast({ text: done, action: undoGone(toast, r) });
       onClose();
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, tr('Не получилось')) });
+      toast({ bad: true, text: say(e, tr('Не получилось')) });
       setBusy(false);
     }
     bump();
@@ -47,12 +49,12 @@ export function FilmSheet({ id, c, value, onRate, onClose }: {
 
   function watched() {
     if (!seen) return void act(() => mark(id, c, null, false), tr('Отметили, что смотрел'));
-    if (history.some((h) => h.watchedOn || h.review)) return toast({ text: tr('Фильм есть в дневнике. Удали просмотр на карточке') });
+    if (history.some((h) => h.watchedOn || h.review)) return toast({ bad: true, text: tr('Фильм есть в дневнике. Удали просмотр на карточке') });
     void act(() => Promise.all(history.map((h) => api.deleteEntry(h.id))), tr('Больше не «Смотрел»'));
   }
 
   function toggleFavorite() {
-    if (!favorite && favorites.length >= 4) return toast({ text: tr('Уже четыре любимых. Сначала убери один') });
+    if (!favorite && favorites.length >= 4) return toast({ bad: true, text: tr('Уже четыре любимых. Сначала убери один') });
     void act(() => api.setFavorites(favorite ? favorites.filter((x) => x !== id) : [...favorites, id]), favorite ? tr('Убрали из любимых') : tr('Теперь в любимых'));
   }
 
@@ -64,10 +66,8 @@ export function FilmSheet({ id, c, value, onRate, onClose }: {
   );
 
   return (
-    <>
-      <div className="sheet-back" onClick={onClose} />
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={c.title}>
-        <h2>{c.title}</h2>
+    <Sheet label={c.title} onClose={onClose}>
+        <SheetHead title={c.title} onClose={onClose} />
         <div className="list">
           {item('diary', seen ? tr('Записать ещё раз') : tr('Записать просмотр'), () => (onClose(), nav.log(id)))}
           {item('watched', seen ? tr('Убрать отметку «Смотрел»') : tr('Смотрел, не помню когда'), watched)}
@@ -75,7 +75,6 @@ export function FilmSheet({ id, c, value, onRate, onClose }: {
           {item('star', favorite ? tr('Убрать из любимых') : tr('В любимые'), toggleFavorite, !seen || !mine.data, favorite)}
           {item('minus', tr('Убрать оценку'), () => (onRate(null), onClose()), value == null)}
         </div>
-      </section>
-    </>
+    </Sheet>
   );
 }

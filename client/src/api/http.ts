@@ -131,9 +131,7 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     setBook: async (id, p) => {
       await call('PUT', `/me/books/${id}`, p);
     },
-    removeBook: async (id) => {
-      await call('DELETE', `/me/books/${id}`);
-    },
+    removeBook: (id) => call('DELETE', `/me/books/${id}`),
     async setCover(id, photo) {
       const fd = new FormData();
       fd.append('file', photo, 'cover.jpg');
@@ -185,10 +183,10 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       void flush();
     },
 
-    async deleteEntry(id) {
+    async deleteEntry(id, forget = false) {
       // запись ещё в очереди — просто убираем из очереди
-      if (outbox.has(id)) return outbox.remove(id);
-      await call('DELETE', `/entries/${id}`);
+      if (outbox.has(id)) return outbox.remove(id), { trash: null };
+      return call('DELETE', `/entries/${id}${forget ? '?forget=1' : ''}`);
     },
 
     want: () => call('GET', '/me/want'),
@@ -208,8 +206,11 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     setReview: async (id, r) => {
       await call('PUT', `/entries/${id}/review`, r);
     },
-    dropReview: async (id) => {
-      await call('DELETE', `/entries/${id}/review`);
+    dropReview: (id) => call('DELETE', `/entries/${id}/review`),
+    trash: {
+      all: (offset) => call('GET', `/me/trash?offset=${offset}`),
+      restore: (id) => call('POST', `/me/trash/${id}/restore`),
+      clear: () => call('DELETE', '/me/trash'),
     },
     setGoal: (year, books) => call('PUT', '/me/goal', { year, books }),
     notes: {

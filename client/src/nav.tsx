@@ -33,6 +33,7 @@ export type Route =
   | { name: 'notices' }
   | { name: 'open' } // открыть и настроить свой профиль
   | { name: 'settings' }
+  | { name: 'trash' } // недавно удалённое
   | { name: 'recap'; year: number }
   | { name: 'yearFilms'; title: string; items: Recap['works'][string][] }
   | { name: 'yearBooks'; title: string; items: BookYear['books'] }

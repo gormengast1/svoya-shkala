@@ -75,6 +75,14 @@ const onSecondary = () => {
   }
 };
 
+// Escape — «Назад»: закрывает лист или экран. В поле поиска сначала стирает набранное
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || !top()?.back) return;
+  if (e.target instanceof HTMLInputElement && e.target.type === 'search' && e.target.value) return;
+  e.preventDefault();
+  onBack();
+});
+
 let wired = false;
 function applyTelegram() {
   if (!tg || !inTelegram) return;
@@ -169,8 +177,8 @@ export function FallbackBottom() {
         </button>
       )}
       {m && (
-        <button className="btn btn-main" disabled={m.disabled || m.progress} onClick={m.onClick}>
-          {m.progress ? '…' : m.text}
+        <button className="btn btn-main" disabled={m.disabled || m.progress} aria-busy={m.progress} onClick={m.onClick}>
+          {m.text}
         </button>
       )}
     </div>

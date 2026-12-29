@@ -4,8 +4,8 @@ import { useChrome } from '../chrome.tsx';
 import { titleLang, tr } from '../i18n.ts';
 import { cardOf, useNav } from '../nav.tsx';
 import { Face, Moderate, useAct } from '../people/bits.tsx';
-import { bump, useLoad } from '../store.ts';
-import { haptic, shareLink } from '../tg.ts';
+import { useLoad } from '../store.ts';
+import { shareLink } from '../tg.ts';
 import { Actions } from '../ui/Actions.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
@@ -13,6 +13,7 @@ import { authorOf, Poster } from '../ui/Poster.tsx';
 import { ReviewText } from '../ui/ReviewText.tsx';
 import { Empty, ErrorBox, GridSkeleton, Skeleton } from '../ui/States.tsx';
 import { useToast } from '../ui/Toast.tsx';
+import { undoWith } from '../ui/undo.ts';
 import { ListForm, ListRow } from './bits.tsx';
 
 // Все мои списки или списки другого человека
@@ -27,7 +28,7 @@ export function Lists({ handle, who }: { handle?: string; who?: string }) {
     <main className="screen">
       <div className="col"><h1>{tr('Списки')}</h1>{who && <p className="note">{who}</p>}</div>
       {!d.data && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />)}
-      {items?.length === 0 && <Empty title={tr('Списков пока нет')} />}
+      {items?.length === 0 && <Empty title={tr('Списков пока нет')}><p className="note">{handle ? tr('Здесь будут открытые списки этого человека') : tr('Собери фильмы по любому поводу: к Новому году, любимый режиссёр, что показать другу')}</p>{!handle && <button className="btn" onClick={() => setFresh(true)}>{tr('Создать список')}</button>}</Empty>}
       {!!items?.length && <div className="list">{items.map((l) => <ListRow key={l.id} l={l} />)}</div>}
     </main>
     {fresh && <ListForm onClose={() => setFresh(false)} onDone={(id) => nav.push({ name: 'list', id })} />}
@@ -52,7 +53,7 @@ export function List({ id }: { id: string }) {
     nav.pop(); // до перечитывания: удалённого списка уже нет
   }).then((ok) => {
     if (!ok) return;
-    toast({ text: l?.shelf ? tr('Полка удалена, книги на месте') : tr('Список удалён'), action: { text: tr('Вернуть'), onClick: () => void api.lists.restore(id).then(bump, () => (haptic.fail(), toast({ text: tr('Не получилось вернуть') }))) } });
+    toast({ text: l?.shelf ? tr('Полка удалена, книги на месте') : tr('Список удалён'), action: undoWith(toast, () => api.lists.restore(id)) });
   });
   const share = () => void act(async () => shareLink((await api.lists.link(id)).link, l.title));
 
@@ -128,12 +129,17 @@ function Films({ l }: { l: ListPage }) {
 
 // Порядок: впиши место или подними на одно. Сохраняем разом, когда закончил
 function Order({ l, onDone }: { l: ListPage; onDone: () => void }) {
+  const toast = useToast();
   const { busy, act } = useAct();
   const [items, setItems] = useState<ListItem[]>(l.items);
   const removed = l.items.filter((x) => !items.includes(x)).map((x) => x.id);
   const changed = items.some((x, i) => x !== l.items[i]) || removed.length > 0;
   const save = () => (changed ? void act(() => api.lists.order(l.id, items.map((x) => x.id), removed), tr('Сохранено')).then((ok) => ok && onDone()) : onDone());
-  useChrome({ back: save, main: { text: tr('Готово'), progress: busy, onClick: save } });
+  useChrome({ back: save, main: { text: tr('Сохранить порядок'), progress: busy, onClick: save } });
+  const drop = (w: ListItem, at: number) => {
+    setItems((a) => a.filter((x) => x !== w));
+    toast({ text: tr('Убрали: {0}', w.title), action: { text: tr('Вернуть'), onClick: () => setItems((a) => (a.includes(w) ? a : [...a.slice(0, at), w, ...a.slice(at)])) } });
+  };
   const move = (from: number, to: number) => setItems((a) => {
     const b = a.filter((_, i) => i !== from);
     b.splice(Math.max(0, Math.min(to, b.length)), 0, a[from]!);
@@ -148,7 +154,7 @@ function Order({ l, onDone }: { l: ListPage; onDone: () => void }) {
             <Place at={i} name={w.title} onMove={(to) => move(i, to)} />
             <b className="grow two" lang={titleLang}>{w.title}</b>
             <button className="ib" disabled={i === 0} aria-label={tr('Поднять: {0}', w.title)} onClick={() => move(i, i - 1)}><Icon name="up" /></button>
-            <button className="ib" aria-label={tr('Убрать из списка: {0}', w.title)} onClick={() => setItems((a) => a.filter((x) => x !== w))}><Icon name="close" /></button>
+            <button className="ib" aria-label={tr('Убрать из списка: {0}', w.title)} onClick={() => drop(w, i)}><Icon name="close" /></button>
           </div>
         ))}
       </div>

@@ -10,6 +10,18 @@ export function setTheme(t: Theme) {
   applyTheme();
 }
 
+// На iPhone основной текст 17 и растёт вместе с размером, который человек выбрал в системе.
+// Все размеры в rem, поэтому достаточно корня. В других системах корень берёт из браузера.
+export function applyTextSize() {
+  if (!CSS.supports('-webkit-touch-callout', 'none') || !document.body) return;
+  const probe = document.createElement('span');
+  probe.style.font = '-apple-system-body';
+  document.body.append(probe);
+  const px = parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+  if (px) document.documentElement.style.fontSize = `${Math.min(34, Math.max(16, px))}px`;
+}
+
 export function applyTheme() {
   const t = getTheme();
   document.documentElement.dataset.theme = t === 'auto' ? colorScheme() : t;

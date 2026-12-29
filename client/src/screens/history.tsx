@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, type EntryPatch, type HistoryItem, type WorkCard } from '../api/index.ts';
 import { between, fullDate, today, WEEK_FULL, weekday } from '../format.ts';
 import { bump } from '../store.ts';
@@ -7,16 +7,16 @@ import { Icon } from '../ui/Icon.tsx';
 import { Marks } from '../ui/Marks.tsx';
 import { ReviewText } from '../ui/ReviewText.tsx';
 import type { useToast } from '../ui/Toast.tsx';
+import { undoGone } from '../ui/undo.ts';
 import { tr } from '../i18n.ts';
 
 // Записи на карточке фильма и книги: поправить день, «Нравится», удалить с отменой.
 
-const UNDO_FOR = 5000; // столько же висит тост с «Отменить»
 export const say = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 type Patch = (h: HistoryItem, p: EntryPatch, done: string) => Promise<void>;
 
-export function useHistory(toast: ReturnType<typeof useToast>, removed: string) {
+export function useHistory(toast: ReturnType<typeof useToast>, removed: string, history: HistoryItem[] | undefined) {
   const [removing, setRemoving] = useState<string | null>(null);
 
   async function patch(h: HistoryItem, p: EntryPatch, done: string) {
@@ -26,42 +26,28 @@ export function useHistory(toast: ReturnType<typeof useToast>, removed: string) 
       toast({ text: done });
     } catch (e) {
       haptic.fail();
-      toast({ text: say(e, tr('Не сохранилось')) });
+      toast({ bad: true, text: say(e, tr('Не сохранилось')) });
     }
     bump();
   }
 
-  // Удаляем не сразу: пока висит «Отменить», запись цела на сервере.
-  const removal = useRef<{ timer: number; run: () => void } | null>(null);
-  function remove(h: HistoryItem) {
-    removal.current?.run();
+  // Удаляем сразу, вернуть можно из тоста или из «Недавно удалённого»
+  async function remove(h: HistoryItem) {
     setRemoving(h.id);
-    const run = () => {
-      window.clearTimeout(timer);
-      removal.current = null;
-      api
-        .deleteEntry(h.id)
-        .catch((e) => toast({ text: say(e, tr('Не получилось удалить')) }))
-        .finally(() => {
-          setRemoving((x) => (x === h.id ? null : x));
-          bump();
-        });
-    };
-    const timer = window.setTimeout(run, UNDO_FOR);
-    removal.current = { timer, run };
-    toast({
-      text: removed,
-      action: {
-        text: tr('Отменить'),
-        onClick: () => {
-          window.clearTimeout(timer);
-          removal.current = null;
-          setRemoving(null);
-        },
-      },
-    });
+    try {
+      toast({ text: removed, action: undoGone(toast, await api.deleteEntry(h.id)) });
+    } catch (e) {
+      haptic.fail();
+      setRemoving(null);
+      toast({ bad: true, text: say(e, tr('Не получилось удалить')) });
+    }
+    bump();
   }
-  useEffect(() => () => removal.current?.run(), []);
+  // карточка перечиталась уже без записи: вернут её — снова покажем
+  const gone = !!removing && !!history && !history.some((h) => h.id === removing);
+  useEffect(() => {
+    if (gone) setRemoving(null);
+  }, [gone]);
 
   return { patch, remove, removing };
 }
@@ -87,7 +73,7 @@ export function Visit({ h, before, rating, onPatch, onRemove, onReview, what = t
     <div style={{ flexWrap: 'wrap', paddingRight: 4 }}>
       <span className="col grow">
         <span className="t16">{day}</span>
-        {h.watchedOn && <span className="note">{WEEK_FULL[weekday(h.watchedOn)]}{before && ', '}{before && tr('через {0}', between(before, h.watchedOn))}</span>}
+        {h.watchedOn && <span className="note">{WEEK_FULL[weekday(h.watchedOn)]}{before && ', '}{before && (before === h.watchedOn ? tr('в тот же день') : tr('через {0}', between(before, h.watchedOn)))}</span>}
         <Marks rating={rating} liked={h.liked} rewatch={h.rewatch} inCinema={h.inCinema} />
         {h.hidden && <span className="note row" style={{ gap: 4 }}><Icon name="lock" size={14} />{tr('Только я')}</span>}
       </span>

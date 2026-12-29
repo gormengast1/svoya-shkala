@@ -137,7 +137,7 @@ export function Reader({ id, file: picked }: { id: string; file?: File }) {
           (e) => {
             const full = (e as Error | null)?.name === 'QuotaExceededError';
             if (!full) report('Читалка: файл не записался в телефон');
-            if (alive) toast({ text: full ? tr('Книга открыта, но в телефоне не сохранится: мало места') : tr('Книга открыта, но в телефоне не сохранилась') });
+            if (alive) toast({ bad: true, text: full ? tr('Книга открыта, но в телефоне не сохранится: мало места') : tr('Книга открыта, но в телефоне не сохранилась') });
           },
         );
     }

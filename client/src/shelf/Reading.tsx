@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { api, type MyBook, type Shelf } from '../api/index.ts';
 import { titleLang, tr } from '../i18n.ts';
 import { useNav } from '../nav.tsx';
+import { OpenBook } from '../reader/OpenBook.tsx';
 import { bump } from '../store.ts';
 import { haptic } from '../tg.ts';
 import { Actions } from '../ui/Actions.tsx';
@@ -51,6 +52,7 @@ export function Reading({ books, onNote }: { books: MyBook[]; onNote: (b: MyBook
         ))}
       </div>
       {books.length > 1 && <span className="deck-n" aria-hidden="true">{books.map((x) => <i key={x.id} className={x === b ? 'on' : undefined} />)}</span>}
+      <OpenBook key={b.id} id={b.id} />
       <div className="btns">
         <button className="btn btn-main" onClick={() => nav.page(b.id)}>{tr('Отметить')}</button>
         <button className="btn" onClick={() => nav.log(b.id)}>{tr('Дочитал')}</button>

@@ -14,6 +14,7 @@ import { Reading } from '../shelf/Reading.tsx';
 import { Standing } from '../shelf/Spine.tsx';
 import { YearPile } from '../shelf/YearPile.tsx';
 import { GoalCard, GoalSheet } from './Goal.tsx';
+import { ReadFile } from '../reader/ReadFile.tsx';
 import { NoteSheet } from './NoteSheet.tsx';
 import { SizeCard } from './Size.tsx';
 
@@ -63,6 +64,7 @@ export function Books() {
           <p className="note">{want.length ? tr('Возьми одну из списка ниже и нажми «Начать читать»') : tr('Найди книгу и отмечай страницы: видно, сколько осталось и когда дочитаешь')}</p>
         </div>
       )}
+      <ReadFile all={all} />
       {want.length > 0 && (
         <>
           <Sec title={tr('Дальше')} link={tr('Все {0}', num(want.length))} onClick={() => nav.push({ name: 'library', shelf: 'want' })} />

@@ -8,6 +8,7 @@ import { LinkRow, Sec } from '../ui/Bits.tsx';
 import { FilmTile } from '../ui/Grid.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { ErrorBox, Skeleton } from '../ui/States.tsx';
+import { CountriesCard } from './Countries.tsx';
 import { Face } from '../people/bits.tsx';
 import { useInvite } from '../people/People.tsx';
 import { tr } from '../i18n.ts';
@@ -82,6 +83,8 @@ export function Profile({ me }: { me: Me }) {
               <span className="note">{tr('Чаще всего ты ставишь {0}: {1}', rating((counts.indexOf(most) + 1) / 2), films(most))}</span>
             </div>
           )}
+
+          <CountriesCard />
 
           <div className="list">
             <LinkRow icon="chart" text={tr('Итоги {0}', year)} onClick={() => nav.push({ name: 'recap', year })} />

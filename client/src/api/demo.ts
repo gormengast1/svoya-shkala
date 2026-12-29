@@ -360,6 +360,12 @@ export function createDemoApi(): Api {
     people: new Proxy({} as PeopleApi, { get: () => () => Promise.reject(new Error('Подписки работают в Telegram')) }),
     popular: () => wait({ items: [] }), // выдумывать популярное не будем
 
+    countries() {
+      const seen = [...new Set(st.entries.map((e) => e.workId))].map((id) => byId.get(id)!);
+      const n = new Map<string, number>();
+      for (const c of seen.flatMap((f) => f.countries ?? [])) n.set(c, (n.get(c) ?? 0) + 1);
+      return wait({ items: [...n].map(([code, k]) => ({ code, n: k })).sort((a, b) => b.n - a.n), unknown: seen.filter((f) => !f.countries?.length).length });
+    },
     profile: () =>
       wait({
         favorites: (st.favorites ?? []).map((id) => lite(byId.get(id)!)),
@@ -382,7 +388,7 @@ export function createDemoApi(): Api {
       return wait(undefined);
     },
 
-    films({ sort, rating, liked, again, min, maxMin, limit = 60 }, offset) {
+    films({ sort, rating, liked, again, min, maxMin, country, limit = 60 }, offset) {
       const last = new Map(lastRated().map((e) => [e.workId, e.rating]));
       const hearts = new Set(st.entries.filter((e) => e.liked).map((e) => e.workId));
       const views = new Map<string, number>();
@@ -390,7 +396,7 @@ export function createDemoApi(): Api {
       const all = [...new Set(sorted().map((e) => e.workId))]
         .map((id) => ({ ...timed(byId.get(id)!), rating: last.get(id) ?? null, liked: hearts.has(id) }))
         .filter((f) => (rating == null || f.rating === rating) && (!liked || f.liked)
-          && (!again || views.get(f.id)! > 1) && (min == null || (f.rating ?? 0) >= min) && (maxMin == null || (f.runtime ?? 999) <= maxMin));
+          && (!country || !!byId.get(f.id)!.countries?.includes(country)) && (!again || views.get(f.id)! > 1) && (min == null || (f.rating ?? 0) >= min) && (maxMin == null || (f.runtime ?? 999) <= maxMin));
       if (sort === 'views') all.sort((a, b) => views.get(b.id)! - views.get(a.id)!);
       if (sort === 'runtime') all.sort((a, b) => (b.runtime ?? 0) - (a.runtime ?? 0));
       if (sort === 'rating') all.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));

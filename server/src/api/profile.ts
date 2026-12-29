@@ -39,6 +39,15 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
     return { favorites: await getFavorites(db, userId, req.lang), counts: r.rows[0]!, years: years.rows };
   });
 
+  // Страны всего, что посмотрел. unknown — у скольких фильмов страну ещё не узнали в TMDB
+  app.get('/me/countries', async (req) => {
+    const userId = requireUser(req);
+    const mine = sql`select distinct w.id, w.countries from entries e join works w on w.id = e.work_id where e.user_id = ${userId} and w.kind = 'film'`;
+    const items = await db.execute<{ code: string; n: number }>(sql`select c as code, count(*)::int as n from (${mine}) f, unnest(f.countries) c group by 1 order by 2 desc, 1`);
+    const rest = await db.execute<{ n: number }>(sql`select count(*)::int as n from (${mine}) f where coalesce(cardinality(f.countries), 0) = 0`);
+    return { items: items.rows, unknown: rest.rows[0]!.n };
+  });
+
   app.put('/me/favorites', async (req) => {
     const userId = requireUser(req);
     const { ids } = z.object({ ids: z.array(z.string().uuid()).max(FAVORITES) }).parse(req.body);
@@ -62,6 +71,7 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
         maxMin: z.coerce.number().int().min(1).max(1000).optional(), // не длиннее, минут
         liked: z.enum(['1']).optional(),
         again: z.enum(['1']).optional(), // смотрел два раза и больше
+        country: z.string().regex(/^[A-Z]{2}$/).optional(),
         offset: z.coerce.number().int().min(0).default(0),
         limit: z.coerce.number().int().min(1).max(3000).default(60),
       })
@@ -85,6 +95,7 @@ export async function profileRoutes(app: FastifyInstance, { db }: Deps) {
         ${q.maxMin == null ? sql`` : sql`and w.runtime_min <= ${q.maxMin}`}
         ${q.liked ? sql`and s.liked` : sql``}
         ${q.again ? sql`and s.views > 1` : sql``}
+        ${q.country ? sql`and ${q.country} = any(w.countries)` : sql``}
       order by ${SORTS[q.sort]}, w.id
       limit ${q.limit} offset ${q.offset}`);
     const total = rows.rows[0]?.total ?? 0;

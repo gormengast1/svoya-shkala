@@ -39,7 +39,8 @@ export type Route =
   | { name: 'yearBooks'; title: string; items: BookYear['books'] }
   | { name: 'picture'; of: Pic }
   | { name: 'import' }
-  | { name: 'films'; rating?: number; liked?: boolean; again?: boolean }
+  | { name: 'films'; rating?: number; liked?: boolean; again?: boolean; country?: string }
+  | { name: 'countries' }
   | { name: 'reviews' }
   | { name: 'quick'; kind?: Kind }; // «+»: поиск сразу в режиме записи
 

@@ -10,7 +10,7 @@ import { setScreen } from './report.ts';
 import { keep, forgetKept, openKept } from './kept.ts';
 import { bump, restore, useLinked } from './store.ts';
 import { boot, inTelegram, startParam, tg } from './tg.ts';
-import { applyTextSize, applyTheme } from './theme.ts';
+import { applyRead, applyTextSize, applyTheme } from './theme.ts';
 import { Icon } from './ui/Icon.tsx';
 import { ToastHost } from './ui/Toast.tsx';
 import { ErrorBox, Skeleton } from './ui/States.tsx';
@@ -24,6 +24,7 @@ import { Diary } from './screens/Diary.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Film } from './screens/Film.tsx';
 import { LogSheet } from './screens/LogSheet.tsx';
+import { Countries } from './screens/Countries.tsx';
 import { Films } from './screens/Films.tsx';
 import { Reviews } from './screens/Reviews.tsx';
 import { Want } from './screens/Want.tsx';
@@ -124,6 +125,7 @@ export function App() {
   useEffect(() => {
     applyTheme();
     applyTextSize();
+    applyRead();
     document.addEventListener('visibilitychange', applyTextSize); // размер сменили в настройках и вернулись
     boot(applyTheme);
     if (!inTelegram) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -280,7 +282,9 @@ function Screen({ route }: { route: Route }) {
     case 'search':
       return <Search logMode={false} kind={route.kind} />;
     case 'films':
-      return <Films rating={route.rating} liked={route.liked} again={route.again} />;
+      return <Films rating={route.rating} liked={route.liked} again={route.again} country={route.country} />;
+    case 'countries':
+      return <Countries />;
     case 'reviews':
       return <Reviews />;
     case 'want':

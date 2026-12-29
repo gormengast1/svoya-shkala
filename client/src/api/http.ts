@@ -261,12 +261,13 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       report: (what, reason) => call('POST', '/people/reports', { ...what, reason }),
     },
     profile: () => call('GET', '/me/profile'),
+    countries: () => call('GET', '/me/countries'),
     setFavorites: async (ids) => {
       await call('PUT', '/me/favorites', { ids });
     },
     films(q, offset) {
       const p = new URLSearchParams({ sort: q.sort, offset: String(offset) });
-      for (const k of ['rating', 'min', 'maxMin', 'limit'] as const) if (q[k] != null) p.set(k, String(q[k]));
+      for (const k of ['rating', 'min', 'maxMin', 'country', 'limit'] as const) if (q[k] != null) p.set(k, String(q[k]));
       for (const k of ['liked', 'again'] as const) if (q[k]) p.set(k, '1');
       return call('GET', `/me/films?${p}`);
     },

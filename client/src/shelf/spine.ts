@@ -18,6 +18,13 @@ export const inkOn = (hex: string) => ((light(hex) + 0.05) / 0.05 >= 1.05 / (lig
 const PLAIN: [string, string][] = [['161616', '4a4a4a'], ['ffffff', '161616'], ['e4e4e4', '4a4a4a'], ['4a4a4a', 'e4e4e4']];
 export const coloursOf = (b: Pick<MyBook, 'title' | 'spine'>) => b.spine ?? PLAIN[hash(b.title) % PLAIN.length]!;
 
+// Полоса в месяце лежит прямо на фоне: почти белый и почти чёрный цвет меняем на второй, если он ярче
+export function barOf(b: Pick<MyBook, 'title' | 'spine'>) {
+  const [a, c] = coloursOf(b);
+  const lost = (x: string) => light(x) > 0.75 || light(x) < 0.02;
+  return lost(a) && !lost(c) ? c : a;
+}
+
 const clamp = (min: number, x: number, max: number) => Math.round(Math.min(max, Math.max(min, x)));
 // Толщина по числу страниц: лежит в стопке и стоит на полке
 export const lying = (pages: number | null) => (pages ? clamp(16, 11 + pages / 45, 36) : 18);

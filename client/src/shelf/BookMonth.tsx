@@ -6,7 +6,7 @@ import { useNav } from '../nav.tsx';
 import { Actions } from '../ui/Actions.tsx';
 import { Turn } from '../ui/Bits.tsx';
 import { Poster } from '../ui/Poster.tsx';
-import { barsOf, coloursOf } from './spine.ts';
+import { barOf, barsOf } from './spine.ts';
 
 let at: string | null = null;
 const shift = (month: string, d: number) => {
@@ -52,7 +52,7 @@ export function BookMonth({ all }: { all: MyBook[] }) {
               {bars.filter((x) => x.from <= iso(end) && x.to >= iso(first)).map((x) => {
                 const a = x.from < iso(first) ? first : Number(x.from.slice(8));
                 const z = x.to > iso(end) ? end : Number(x.to.slice(8));
-                return <i key={x.b.id} aria-hidden="true" data-from={x.from === iso(a) || undefined} data-to={x.to === iso(z) || undefined} style={{ gridColumn: `${col(a)} / ${col(z) + 1}`, '--lane': x.lane, background: `#${coloursOf(x.b)[0]}` } as CSSProperties} />;
+                return <i key={x.b.id} aria-hidden="true" data-from={x.from === iso(a) || undefined} data-to={x.to === iso(z) || undefined} style={{ gridColumn: `${col(a)} / ${col(z) + 1}`, '--lane': x.lane, background: `#${barOf(x.b)}` } as CSSProperties} />;
               })}
               {Array.from({ length: end - first + 1 }, (_, k) => {
                 const d = iso(first + k);

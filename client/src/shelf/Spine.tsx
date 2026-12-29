@@ -17,7 +17,7 @@ const by = (b: MyBook) => b.directors?.join(', ') ?? '';
 function Spine({ b, on, text = true, style, onPick }: { b: MyBook; on: boolean; text?: boolean; style: Record<string, string | number>; onPick: () => void }) {
   return (
     <button className="spine" data-look={hash(b.title) % 4} aria-pressed={on} aria-label={[b.title, by(b)].filter(Boolean).join(', ')} style={{ ...paint(b), ...style } as CSSProperties} onClick={() => (haptic.select(), onPick())}>
-      {text && <span lang={titleLang}>{b.title}</span>}
+      {text && <span lang={titleLang}><u>{b.title}</u></span>}
     </button>
   );
 }
@@ -31,7 +31,8 @@ function Picked({ b, note, children }: { b: MyBook; note?: string; children?: Re
           <Poster title={b.title} path={b.poster} author={by(b)} w={40} />
           <span className="col grow" style={{ gap: 0 }}>
             <b className="t16 two" lang={titleLang}>{b.title}</b>
-            <span className="note two">{[by(b), note].filter(Boolean).join(' · ')}</span>
+            {by(b) && <span className="note ell">{by(b)}</span>}
+            {note && <span className="note ell">{note}</span>}
           </span>
           {!children && <Icon name="chevron" size={16} />}
         </button>
@@ -48,7 +49,7 @@ export function Standing({ books, note, action }: { books: MyBook[]; note: (b: M
   return (
     <>
       <div className="stand" role="group" aria-label={tr('Корешки')}>
-        {books.map((b) => <Spine key={b.id} b={b} on={b === on} onPick={() => setId(b.id)} style={{ width: standing(b.pages), height: 140 + (hash(b.title) % 5) * 7 }} />)}
+        {books.map((b) => <Spine key={b.id} b={b} on={b === on} onPick={() => setId(b.id)} style={{ width: standing(b.pages), height: 140 + (hash(b.title) % 5) * 7 + (b === on ? 12 : 0) }} />)}
       </div>
       <Picked b={on} note={note(on)}>{action?.(on)}</Picked>
     </>

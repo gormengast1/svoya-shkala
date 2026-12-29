@@ -18,7 +18,11 @@ import { remind } from '../src/services/reminders.ts';
 import { dropOldStories } from '../src/api/story.ts';
 import { decideReport } from '../src/services/moderation.ts';
 import { getReturns, getStats, returnsText } from '../src/services/stats.ts';
+import jpeg from 'jpeg-js';
 import { createBooks } from '../src/services/books.ts';
+import { paintOne, unpainted } from '../src/services/spines.ts';
+
+const tashkent = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
 import { createJobs } from '../src/jobs/queue.ts';
 import type { TmdbClient } from '../src/services/tmdb.ts';
 import { quizTmdb } from './quizTmdb.ts';
@@ -490,6 +494,20 @@ test('книги: полка, страницы, дочитал и отменил
 
   const done = (await call(a!.id, 'POST', '/entries', { workId: id, rating: 4.5, watchedOn: '2026-12-20' })).json();
   assert.deepEqual((await call(a!.id, 'GET', '/me/books')).json().items.map((x: { status: string; rating: number }) => [x.status, x.rating]), [['done', 4.5]]);
+  // для стопок и месяца: когда дочитал и с какого дня читал; цвета корешка считаются один раз и не ходят по чужим адресам
+  const shelf = async () => (await call(a!.id, 'GET', '/me/books')).json();
+  let mine = await shelf();
+  assert.deepEqual([mine.items[0].dones, mine.items[0].spine, mine.painting], [['2026-12-20'], null, 1]);
+  const [cover] = await unpainted(db, a!.id);
+  const asked: string[] = [];
+  const pic = jpeg.encode({ width: 8, height: 8, data: Buffer.from(Array.from({ length: 64 }, () => [200, 16, 46, 255]).flat()) }, 95).data;
+  await assert.rejects(paintOne(db, cover!, (async () => new Response('', { status: 503 })) as typeof fetch));
+  assert.equal((await shelf()).painting, 1); // источник молчит: спросим ещё раз
+  await paintOne(db, cover!, (async (u: URL) => (asked.push(u.host), new Response(pic))) as typeof fetch);
+  await paintOne(db, 'https://127.0.0.1/x.jpg', (async (u: URL) => (asked.push(u.host), new Response(pic))) as typeof fetch);
+  assert.deepEqual(asked, ['books.google.com']);
+  mine = await shelf();
+  assert.deepEqual([mine.painting, mine.items[0].spine.length], [0, 2]);
   // книга не попадает в фильмы: счётчики, итоги и шкала у них свои
   assert.equal((await call(a!.id, 'GET', '/me/films')).json().total, 0);
   assert.equal((await call(a!.id, 'GET', '/me/year?year=2026')).json().films, 0);
@@ -498,6 +516,7 @@ test('книги: полка, страницы, дочитал и отменил
   assert.deepEqual([p.counts.films, p.counts.books, p.counts.want, p.years], [0, 1, 0, [{ year: 2026, n: 0, books: 1 }]]);
   await call(a!.id, 'DELETE', `/entries/${done.id}`);
   assert.equal((await card(id)).reading.status, 'in_progress');
+  assert.deepEqual([(await shelf()).items[0].dones, (await shelf()).items[0].began], [[], tashkent()]);
 
   // своя книга и фото чужим не видны
   const own = (await call(a!.id, 'POST', '/books/own', { title: "O'tkan kunlar", author: 'Abdulla Qodiriy', pages: 400 })).json().id;

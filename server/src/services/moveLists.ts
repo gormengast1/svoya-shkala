@@ -21,7 +21,7 @@ export async function moveLists(db: Db, imp: { id: string; userId: string; lists
   }
   let made = 0;
   const done: MovedList[] = [];
-  let room = LISTS - (await db.$count(lists, and(eq(lists.ownerId, imp.userId), eq(lists.kind, 'own'))));
+  let room = LISTS - (await db.$count(lists, and(eq(lists.ownerId, imp.userId), eq(lists.kind, 'own'), sql`${lists.deletedAt} is null`)));
   for (const l of imp.lists) {
     const items = (films.get(l.key) ?? []).sort((a, b) => a.at - b.at);
     const id = await db.transaction(async (tx) => {

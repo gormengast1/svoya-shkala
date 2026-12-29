@@ -8,6 +8,7 @@ import { bookNotes, readingGoals, works } from '../db/schema.ts';
 import { GOAL_MAX, goalYear, type Goal } from '../domain/goal.ts';
 import { NOTE_TEXT, NOTES } from '../domain/notes.ts';
 import { shownTitle } from '../services/titles.ts';
+import { toss } from '../services/trash.ts';
 import { visibleTo } from './books.ts';
 
 const PAGE = 50;
@@ -58,8 +59,10 @@ export async function bookNoteRoutes(app: FastifyInstance, { db }: Deps) {
   });
 
   app.delete('/me/notes/:id', async (req) => {
-    await db.delete(bookNotes).where(and(eq(bookNotes.id, idOf(req)), eq(bookNotes.userId, requireUser(req))));
-    return { ok: true };
+    const userId = requireUser(req);
+    const r = await db.execute<{ note: { work_id: string } }>(sql`delete from book_notes n where n.id = ${idOf(req)} and n.user_id = ${userId} returning to_jsonb(n) as note`);
+    const n = r.rows[0]?.note;
+    return { ok: true, trash: n ? await toss(db, userId, 'note', n.work_id, { note: n }) : null };
   });
 
   app.put('/me/goal', async (req) => {

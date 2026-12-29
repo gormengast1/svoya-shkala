@@ -10,6 +10,7 @@ import { emptyCounts, percentile, stepIndex } from '../domain/scale.ts';
 import { cleanMessage } from '../services/faults.ts';
 import { getFavorites } from '../services/favorites.ts';
 import { cards, photo, seenBy, shared, type Person } from '../services/people.ts';
+import { toss } from '../services/trash.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
 import { listSeenBy, listsWhere } from './lists.ts';
 import { langOf, shownTitle } from '../services/titles.ts';
@@ -350,9 +351,10 @@ export async function peopleRoutes(app: FastifyInstance, { db, config, bot }: De
   // Убрать ответ может тот, кто написал, и хозяин рецензии
   app.delete('/comments/:id', async (req) => {
     const viewer = requireUser(req);
-    const r = await db.execute(sql`delete from comments c using reviews r, entries e where c.id = ${uuidOf(req)} and r.id = c.review_id and e.id = r.entry_id and (c.user_id = ${viewer} or e.user_id = ${viewer}) returning c.id`);
-    if (!r.rows.length) throw new ApiError(404, 'comment', 'Ответ не найден');
-    return { ok: true };
+    const r = await db.execute<{ work: string; comment: object }>(sql`delete from comments c using reviews r, entries e where c.id = ${uuidOf(req)} and r.id = c.review_id and e.id = r.entry_id and (c.user_id = ${viewer} or e.user_id = ${viewer}) returning e.work_id as work, to_jsonb(c) as comment`);
+    const c = r.rows[0];
+    if (!c) throw new ApiError(404, 'comment', 'Ответ не найден');
+    return { ok: true, trash: await toss(db, viewer, 'comment', c.work, { comment: c.comment }) };
   });
 
   app.get('/me/notices', async (req) => {

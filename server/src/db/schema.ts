@@ -427,10 +427,20 @@ export const lists = pgTable('lists', {
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   removedAt: timestamp('removed_at', { withTimezone: true }), // убран по жалобе: виден только хозяину
-  deletedAt: timestamp('deleted_at', { withTimezone: true }), // удалил сам: сутки можно вернуть
+  deletedAt: timestamp('deleted_at', { withTimezone: true }), // удалил сам: 30 дней лежит в «Недавно удалённом»
   shelf: boolean('shelf').notNull().default(false), // книжная полка: стоит в «Книгах», а не среди списков
   sourceKey: text('source_key'), // перенесён из Letterboxd: адрес списка там
 }, (t) => [index('lists_owner').on(t.ownerId, t.updatedAt)]);
+
+// Недавно удалённое: сама строка целиком, чтобы вернуть её какой была (services/trash.ts). Списки лежат у себя с deleted_at
+export const trash = pgTable('trash', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }), // кто удалил, он же вернёт
+  kind: text('kind').notNull(), // entry | review | note | book | comment
+  workId: uuid('work_id').references(() => works.id, { onDelete: 'cascade' }),
+  data: jsonb('data').notNull(),
+  createdAt: created(),
+}, (t) => [index('trash_user').on(t.userId, t.createdAt), index('trash_created').on(t.createdAt)]);
 
 export const listItems = pgTable(
   'list_items',

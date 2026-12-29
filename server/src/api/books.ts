@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { shownTitle } from '../services/titles.ts';
+import { toss } from '../services/trash.ts';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import type { Db } from '../db/client.ts';
@@ -177,9 +178,11 @@ export async function bookRoutes(app: FastifyInstance, { db, books, jobs, fault 
   app.delete('/me/books/:id', async (req) => {
     const userId = requireUser(req);
     const id = idParam(req);
-    await db.delete(userWorks).where(and(eq(userWorks.userId, userId), eq(userWorks.workId, id)));
-    await db.delete(progressEvents).where(and(eq(progressEvents.userId, userId), eq(progressEvents.workId, id)));
-    return { ok: true };
+    return db.transaction(async (tx) => {
+      const [b] = (await tx.execute<{ book: object }>(sql`delete from user_works u where u.user_id = ${userId} and u.work_id = ${id} returning to_jsonb(u) as book`)).rows;
+      const pages = (await tx.execute<{ p: object }>(sql`delete from progress_events p where p.user_id = ${userId} and p.work_id = ${id} returning to_jsonb(p) as p`)).rows.map((x) => x.p);
+      return { ok: true, trash: b ? await toss(tx, userId, 'book', id, { book: b.book, pages }) : null };
+    });
   });
 
   // Своё фото обложки: телефон сжимает его до 480 точек в ширину, здесь только проверяем.

@@ -347,8 +347,11 @@ test('книги: цитаты, цель и полки видит только �
   assert.equal((await call(b, 'PUT', `/me/notes/${crypto.randomUUID()}`, { ...note, workId: own!.id })).statusCode, 404);
   assert.match((await call(a, 'GET', '/me/notes')).body, /Секретная строка/);
   for (const path of [`/people/${a!.handle}`, `/people/${a!.handle}/lists`, '/feed', `/works/${one!.id}/people`]) assert.doesNotMatch((await call(b, 'GET', path)).body, /Секретная|На бумаге/, path);
-  await call(a, 'DELETE', `/me/notes/${n1}`);
+  const tossed = (await call(a, 'DELETE', `/me/notes/${n1}`)).json().trash;
   assert.equal((await call(a, 'GET', '/me/notes')).json().items.length, 1);
+  assert.equal((await call(a, 'POST', `/me/trash/${tossed}/restore`)).statusCode, 200);
+  assert.equal((await call(a, 'GET', '/me/notes')).json().items.length, 2);
+  await call(a, 'DELETE', `/me/notes/${n1}`);
 
   // цель: книга дважды за год — одна, фильмы и прошлый год не в счёт
   const year = Number(new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 4));
@@ -399,7 +402,7 @@ test('вход открыт всем: чужие записи не видны и
   const [imp] = await db.insert(imports).values({ userId: a.id, source: 'letterboxd', status: 'done' }).returning();
 
   // всё, что отдаёт второму человеку сервер, не должно упоминать чужой фильм
-  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/year?year=2026', '/me/scale', '/me/lists', '/me/books', '/me/notes']) {
+  for (const path of ['/me/diary', '/me/diary?year=2026', '/me/films', '/me/films?min=4', '/me/reviews', '/me/want', '/me/profile', '/me/year?year=2026', '/me/scale', '/me/lists', '/me/books', '/me/notes', '/me/trash']) {
     const r = await b.call('GET', path);
     assert.equal(r.statusCode, 200, path);
     assert.doesNotMatch(r.body, /Чужое|Личное/, path);
@@ -412,6 +415,29 @@ test('вход открыт всем: чужие записи не видны и
   assert.equal((await b.call('GET', `/imports/${imp!.id}`)).statusCode, 404);
   assert.equal((await b.call('POST', `/imports/${imp!.id}/lists/open`)).statusCode, 404);
   assert.equal((await a.call('GET', '/me/diary')).json().items[0].rating, 5);
+
+  // удалённое возвращается каким было, но только хозяину
+  await a.call('PATCH', `/entries/${made.id}`, { hidden: true });
+  const gone = (await a.call('DELETE', `/entries/${made.id}`)).json().trash;
+  assert.deepEqual((await a.call('GET', '/me/reviews')).json().items, []);
+  assert.doesNotMatch((await b.call('GET', '/me/trash')).body, /Чужое|Личное/);
+  assert.equal((await b.call('POST', `/me/trash/${gone}/restore`)).statusCode, 404);
+  await b.call('DELETE', '/me/trash');
+  assert.match((await a.call('GET', '/me/trash')).body, /Чужое.*Личное/);
+  assert.equal((await a.call('POST', `/me/trash/${gone}/restore`)).statusCode, 200);
+  const back = (await a.call('GET', `/works/${film!.id}`)).json().my;
+  assert.deepEqual([back.rating, back.history[0].id, back.history[0].watchedOn, back.history[0].hidden, back.history[0].review], [5, made.id, '2026-05-01', true, 'Личное']);
+  assert.equal((await a.call('GET', '/me/scale')).json().state.total, 1);
+  assert.equal((await a.call('POST', `/me/trash/${gone}/restore`)).statusCode, 404);
+  // рецензия отдельно; если за это время написал новую, старая её не затирает
+  const word = (await a.call('DELETE', `/entries/${made.id}/review`)).json().trash;
+  await a.call('PUT', `/entries/${made.id}/review`, { body: 'Личное новое' });
+  assert.equal((await a.call('POST', `/me/trash/${word}/restore`)).statusCode, 409);
+  await a.call('DELETE', `/entries/${made.id}/review`);
+  assert.equal((await a.call('POST', `/me/trash/${word}/restore`)).statusCode, 200);
+  assert.match((await a.call('GET', '/me/reviews')).body, /"Личное"/);
+  await a.call('DELETE', '/me/trash');
+  assert.deepEqual((await a.call('GET', '/me/trash')).json().items, []);
 
   // без входа ничего, неоткрытых разделов нет
   for (const path of ['/me', '/me/diary', '/me/profile', '/search?q=x', `/works/${film!.id}`]) assert.equal((await app.inject({ url: `/v1${path}` })).statusCode, 401, path);
@@ -514,8 +540,18 @@ test('книги: полка, страницы, дочитал и отменил
   assert.equal((await call(a!.id, 'GET', '/me/scale')).json().state.total, 0);
   const p = (await call(a!.id, 'GET', '/me/profile')).json();
   assert.deepEqual([p.counts.films, p.counts.books, p.counts.want, p.years], [0, 1, 0, [{ year: 2026, n: 0, books: 1 }]]);
-  await call(a!.id, 'DELETE', `/entries/${done.id}`);
+  const read = (await call(a!.id, 'DELETE', `/entries/${done.id}`)).json().trash;
   assert.equal((await card(id)).reading.status, 'in_progress');
+  // вернул запись: книга снова прочитана; убрал книгу с полки и вернул: страницы на месте
+  await call(a!.id, 'POST', `/me/trash/${read}/restore`);
+  assert.equal((await card(id)).reading.status, 'done');
+  await call(a!.id, 'DELETE', `/entries/${done.id}?forget=1`);
+  const whole = (await card(id)).reading;
+  const shelfGone = (await call(a!.id, 'DELETE', `/me/books/${id}`)).json().trash;
+  assert.equal((await card(id)).reading.status, null);
+  await call(a!.id, 'POST', `/me/trash/${shelfGone}/restore`);
+  assert.deepEqual((await card(id)).reading, whole);
+  assert.deepEqual((await call(a!.id, 'GET', '/me/trash')).json().items, []);
   assert.deepEqual([(await shelf()).items[0].dones, (await shelf()).items[0].began], [[], tashkent()]);
 
   // своя книга и фото чужим не видны
@@ -1006,6 +1042,8 @@ test('профиль открыт с первого входа, закрытый
   await a.call('DELETE', `/lists/${id}`);
   assert.equal((await b.call('GET', `/lists/${id}`)).code, 404);
   assert.deepEqual((await a.call('GET', '/me/lists')).json.items, []);
+  assert.deepEqual((await b.call('GET', '/me/trash')).json.items, []);
+  assert.deepEqual((await a.call('GET', '/me/trash')).json.items.map((x: { id: string; kind: string }) => [x.id, x.kind]), [[id, 'list']]);
   await a.call('POST', `/lists/${id}/restore`);
   assert.equal((await b.call('GET', `/lists/${id}`)).code, 200);
 
@@ -1139,16 +1177,16 @@ test('книга и фильм по ней: своя оценка, одна ка
       if (down) throw new Error('Wikidata ответила 429');
       return [{ ru: 'Нулевая книга', en: 'Zero book', authorsRu: ['Пётр Нулёв'], authorsEn: ['Peter Nulyov'], year: 1970, openlibrary: null }];
     },
-    filmsOf: async () => (asked.push('book'), [880001, 880002]),
+    filmsOf: async () => (asked.push('book'), [997001, 997002]),
   };
-  const tmdb = { movie: async (id: number) => ({ id, title: `Фильм ${id}`, release_date: id === 880001 ? '1980-01-01' : '2020-01-01', poster_path: '/p.jpg' }) };
+  const tmdb = { movie: async (id: number) => ({ id, title: `Фильм ${id}`, release_date: id === 997001 ? '1980-01-01' : '2020-01-01', poster_path: '/p.jpg' }) };
   const faults: string[] = [];
   const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/', NODE_ENV: 'production' } as Config, db, jobs: createJobs(db), tmdb: tmdb as never, books, wiki, ai: {} as never, fault: async (f) => void faults.push(f.where) });
   t.after(() => app.close());
   const [a, b] = await db.insert(users).values([{ tgId: 9771, name: 'А' }, { tgId: 9772, name: 'Б' }]).returning();
   const call = async (who: string, method: 'GET' | 'POST', path: string, payload?: object) =>
     (await app.inject({ method, url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(who, SECRET)}` }, payload })).json();
-  const [film] = await db.insert(works).values({ kind: 'film', originalTitle: 'Zero', tmdbId: 880001 }).returning();
+  const [film] = await db.insert(works).values({ kind: 'film', originalTitle: 'Zero', tmdbId: 997001 }).returning();
 
   assert.deepEqual(await call(a!.id, 'GET', `/works/${film!.id}/adapted`), { books: [], films: [] });
   assert.deepEqual(faults, ['adapted']);
@@ -1164,9 +1202,9 @@ test('книга и фильм по ней: своя оценка, одна ка
   assert.deepEqual([r.books[0].id, r.books[0].rating, r.books[0].status], [book!.id, 4.5, 'done']);
   assert.equal((await call(b!.id, 'GET', `/works/${film!.id}/adapted`)).books[0].rating, null); // чужой оценки не видно
   r = await call(a!.id, 'GET', `/works/${book!.id}/adapted`);
-  assert.deepEqual(r.films.map((f: { tmdbId: number; seen: boolean; rating: number | null }) => [f.tmdbId, f.seen, f.rating]), [[880002, false, null], [880001, true, 3]]);
+  assert.deepEqual(r.films.map((f: { tmdbId: number; seen: boolean; rating: number | null }) => [f.tmdbId, f.seen, f.rating]), [[997002, false, null], [997001, true, 3]]);
   await call(a!.id, 'GET', `/works/${book!.id}/adapted`);
-  assert.deepEqual(asked, ['film 880001', 'film 880001', 'book']); // Wikidata спрашиваем один раз, неудачу не запоминаем
+  assert.deepEqual(asked, ['film 997001', 'film 997001', 'book']); // Wikidata спрашиваем один раз, неудачу не запоминаем
 
   // свою книгу видит только хозяин, и её название наружу не уходит
   const [own] = await db.insert(works).values({ kind: 'book', originalTitle: 'Дневник', addedBy: a!.id }).returning();

@@ -8,6 +8,7 @@ import { shownPoster } from '../services/covers.ts';
 import { entries, reviews, userWorks, works } from '../db/schema.ts';
 import { recomputeScale, toRating2, fromRating2, type ScaleKind } from '../services/scaleStore.ts';
 import { shownTitle } from '../services/titles.ts';
+import { toss } from '../services/trash.ts';
 import { percentile, percentileLabel, scaleState, stepIndex } from '../domain/scale.ts';
 
 const rating = z.number().refine((r) => {
@@ -136,25 +137,37 @@ export async function entryRoutes(app: FastifyInstance, { db }: Deps) {
   app.delete('/entries/:id/review', async (req) => {
     const userId = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    await db.delete(reviews).where(and(eq(reviews.entryId, id), sql`exists (select 1 from entries e where e.id = ${id} and e.user_id = ${userId})`));
-    return { ok: true };
+    return db.transaction(async (tx) => {
+      const [r] = (await tx.execute<{ work: string; review: object }>(sql`select e.work_id as work, to_jsonb(r) as review from reviews r join entries e on e.id = r.entry_id where e.id = ${id} and e.user_id = ${userId}`)).rows;
+      if (!r) return { ok: true, trash: null };
+      await tx.delete(reviews).where(eq(reviews.entryId, id));
+      return { ok: true, trash: await toss(tx, userId, 'review', r.work, { review: r.review }) };
+    });
   });
 
   app.delete('/entries/:id', async (req) => {
     const userId = requireUser(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const [e] = await db.delete(entries).where(and(eq(entries.id, id), eq(entries.userId, userId))).returning();
-    if (!e) throw new ApiError(404, 'entry', 'Запись не найдена');
-    const work = await db.query.works.findFirst({ where: eq(works.id, e.workId) });
-    await recomputeScale(db, userId, scaleKindOf(work?.kind ?? 'film'));
-    // «Отменить» после «Дочитал» возвращает книгу туда, где она была
-    if (work?.kind === 'book' && !(await db.$count(entries, and(eq(entries.userId, userId), eq(entries.workId, e.workId))))) {
-      await db
-        .update(userWorks)
-        .set({ status: sql`(case when coalesce(${userWorks.progress}, 0) > 0 then 'in_progress' else 'want' end)::user_work_status` })
-        .where(and(eq(userWorks.userId, userId), eq(userWorks.workId, e.workId), eq(userWorks.status, 'done')));
-    }
-    return { ok: true };
+    // forget — отменили только что сделанную запись: в «Недавно удалённом» ей делать нечего
+    const { forget } = z.object({ forget: z.string().optional() }).parse(req.query);
+    const gone = await db.transaction(async (tx) => {
+      const [was] = (await tx.execute<{ entry: object; review: object | null }>(sql`select to_jsonb(e) as entry, (select to_jsonb(r) from reviews r where r.entry_id = e.id) as review from entries e where e.id = ${id} and e.user_id = ${userId}`)).rows;
+      const [e] = await tx.delete(entries).where(and(eq(entries.id, id), eq(entries.userId, userId))).returning();
+      if (!e || !was) throw new ApiError(404, 'entry', 'Запись не найдена');
+      const work = await tx.query.works.findFirst({ where: eq(works.id, e.workId) });
+      let undone: unknown[] = [];
+      // «Отменить» после «Дочитал» возвращает книгу туда, где она была
+      if (work?.kind === 'book' && !(await tx.$count(entries, and(eq(entries.userId, userId), eq(entries.workId, e.workId))))) {
+        undone = await tx
+          .update(userWorks)
+          .set({ status: sql`(case when coalesce(${userWorks.progress}, 0) > 0 then 'in_progress' else 'want' end)::user_work_status` })
+          .where(and(eq(userWorks.userId, userId), eq(userWorks.workId, e.workId), eq(userWorks.status, 'done')))
+          .returning({ id: userWorks.workId });
+      }
+      return { kind: work?.kind ?? 'film', trash: forget ? null : await toss(tx, userId, 'entry', e.workId, { ...was, done: undone.length > 0 }) };
+    });
+    await recomputeScale(db, userId, scaleKindOf(gone.kind));
+    return { ok: true, trash: gone.trash };
   });
 
   // Дневник: просмотры с датой, новые сверху. «Смотрел, не помню когда» живёт в сетке фильмов.

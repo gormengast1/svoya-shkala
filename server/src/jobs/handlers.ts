@@ -13,6 +13,7 @@ import { placeFavorite } from '../services/favorites.ts';
 import { langOf, translateOne, untranslatedOf } from '../services/titles.ts';
 import { paintOne, unpainted } from '../services/spines.ts';
 import { remind } from '../services/reminders.ts';
+import { dropOldTrash } from '../services/trash.ts';
 import { dropOldStories } from '../api/story.ts';
 import { moveLists } from '../services/moveLists.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
@@ -322,6 +323,7 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
   jobs.work('faults.clean', async () => {
     await dropOldFaults(db);
     await dropOldStories(db);
+    await dropOldTrash(db);
   });
   jobs.work('reminders.daily', async () => void (await remind(db, bot)));
 

@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { and, eq, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Deps } from '../app.ts';
 import { ApiError, requireUser } from '../app.ts';
 import type { Db } from '../db/client.ts';
 import { listItems, lists, works } from '../db/schema.ts';
-import { LIST_BACK_HOURS, LIST_FILMS, LIST_NOTE, LIST_TITLE, LISTS } from '../domain/lists.ts';
+import { LIST_FILMS, LIST_NOTE, LIST_TITLE, LISTS } from '../domain/lists.ts';
 import { photo, seenBy } from '../services/people.ts';
 import { fromRating2 } from '../services/scaleStore.ts';
 import { shownTitle, type Lang } from '../services/titles.ts';
@@ -59,9 +59,9 @@ export async function listRoutes(app: FastifyInstance, { db, bot }: Deps) {
   app.post('/me/lists', async (req, reply) => {
     const ownerId = requireUser(req);
     const { workId, ...b } = z.object({ title: fields.title, note: fields.note.optional(), ranked: fields.ranked.default(false), hidden: fields.hidden.default(false), shelf: z.boolean().default(false), workId: z.string().uuid().optional() }).parse(req.body);
-    await db.delete(lists).where(and(eq(lists.ownerId, ownerId), lt(lists.deletedAt, new Date(Date.now() - LIST_BACK_HOURS * 3_600_000))));
-    // удалённые за сутки тоже считаем: иначе создавай и удаляй без конца
-    if ((await db.$count(lists, and(eq(lists.ownerId, ownerId), eq(lists.kind, 'own')))) >= LISTS) throw new ApiError(400, 'lists-full', 'Больше 200 списков пока нельзя');
+    // удалённых храним не больше, чем бывает живых: иначе создавай и удаляй без конца
+    await db.execute(sql`delete from lists where id in (select id from lists where owner_id = ${ownerId} and kind = 'own' and deleted_at is not null order by deleted_at desc offset ${LISTS})`);
+    if ((await db.$count(lists, and(eq(lists.ownerId, ownerId), eq(lists.kind, 'own'), sql`${lists.deletedAt} is null`))) >= LISTS) throw new ApiError(400, 'lists-full', 'Больше 200 списков пока нельзя');
     if (workId) await workFor(ownerId, workId);
     const id = await db.transaction(async (tx) => {
       const [l] = await tx.insert(lists).values({ ...b, ownerId }).returning({ id: lists.id });

@@ -28,7 +28,7 @@ export function Lists({ handle, who }: { handle?: string; who?: string }) {
     <main className="screen">
       <div className="col"><h1>{tr('Списки')}</h1>{who && <p className="note">{who}</p>}</div>
       {!d.data && (d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={5} />)}
-      {items?.length === 0 && <Empty title={tr('Списков пока нет')}><p className="note">{handle ? tr('Здесь будут открытые списки этого человека') : tr('Собери фильмы по любому поводу: к Новому году, любимый режиссёр, что показать другу')}</p>{!handle && <button className="btn" onClick={() => setFresh(true)}>{tr('Создать список')}</button>}</Empty>}
+      {items?.length === 0 && <Empty title={tr('Списков пока нет')}><p className="note">{handle ? tr('Здесь будут открытые списки этого человека') : tr('Собери фильмы по любому поводу: к Новому году, любимый режиссёр, что показать другу')}</p></Empty>}
       {!!items?.length && <div className="list">{items.map((l) => <ListRow key={l.id} l={l} />)}</div>}
     </main>
     {fresh && <ListForm onClose={() => setFresh(false)} onDone={(id) => nav.push({ name: 'list', id })} />}

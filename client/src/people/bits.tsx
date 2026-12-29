@@ -51,10 +51,11 @@ export function useAct() {
   return { busy, act };
 }
 
-export function FollowButton({ who, follow, back = false }: { who: Who; follow: boolean; back?: boolean }) {
+// main — главное действие экрана; в списке людей чёрных кнопок не ставим, их было бы по одной в строке
+export function FollowButton({ who, follow, back = false, main = false }: { who: Who; follow: boolean; back?: boolean; main?: boolean }) {
   const { busy, act } = useAct();
   return (
-    <button className={`btn small${follow ? '' : ' btn-main'}`} disabled={busy} aria-pressed={follow} aria-label={follow ? tr('Отписаться: {0}', who.name) : tr('Подписаться: {0}', who.name)} onClick={() => void act(() => api.people.follow(who.handle, !follow))}>
+    <button className={`btn small${main && !follow ? ' btn-main' : ''}`} disabled={busy} aria-pressed={follow} aria-label={follow ? tr('Отписаться: {0}', who.name) : tr('Подписаться: {0}', who.name)} onClick={() => void act(() => api.people.follow(who.handle, !follow))}>
       {follow ? tr('В подписках') : back ? tr('В ответ') : tr('Подписаться')}
     </button>
   );
@@ -63,7 +64,7 @@ export function FollowButton({ who, follow, back = false }: { who: Who; follow: 
 export function PersonRow({ p }: { p: Listed }) {
   const nav = useNav();
   return (
-    <div>
+    <div className="wrap">
       <button className="row grow" style={{ minHeight: 44 }} onClick={() => nav.push({ name: 'person', handle: p.handle })}>
         <Face who={p} />
         <span className="col grow" style={{ gap: 0 }}>

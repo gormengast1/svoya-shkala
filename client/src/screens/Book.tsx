@@ -33,7 +33,7 @@ const day = (back: number) => isoDate(new Date(Date.now() - back * 86_400_000));
 export function Book({ id }: { id: string }) {
   const nav = useNav();
   const toast = useToast();
-  const d = useLoad(() => api.work(id), [id]);
+  const d = useLoad(() => api.work(id), [id], `work.${id}`);
   const c = d.data;
   const [sheet, setSheet] = useState(false);
   const [whole, setWhole] = useState(false);

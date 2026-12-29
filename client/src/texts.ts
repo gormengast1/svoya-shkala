@@ -930,4 +930,12 @@ export const TEXTS: Record<string, readonly [string, string]> = {
   't:странное': ['strange', 'gʻalati'],
   't:ностальгическое': ['nostalgic', 'sogʻinchli'],
   't:захватывающее': ['thrilling', 'hayajonli'],
+  'Корешки': ['Spines', 'Kitob yonlari'],
+  'Без даты': ['No date', 'Sanasiz'],
+  'Предыдущий год': ['Previous year', 'Oldingi yil'],
+  'Следующий год': ['Next year', 'Keyingi yil'],
+  'Вернуть в «Хочу прочитать»': ['Move back to “Want to read”', '“Oʻqimoqchiman”ga qaytarish'],
+  'Вернули в «Хочу прочитать»': ['Moved back to “Want to read”', '“Oʻqimoqchiman”ga qaytarildi'],
+  'Другая цитата': ['Another quote', 'Boshqa iqtibos'],
+  'Читать': ['Read', 'Oʻqish'],
 };

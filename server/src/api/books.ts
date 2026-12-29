@@ -29,7 +29,7 @@ async function bookOf(db: Db, userId: string, id: string) {
 const idParam = (req: { params: unknown }) => z.object({ id: z.string().uuid() }).parse(req.params).id;
 const dayAgo = () => new Date(Date.now() - 86_400_000);
 
-export async function bookRoutes(app: FastifyInstance, { db, books, fault }: Deps) {
+export async function bookRoutes(app: FastifyInstance, { db, books, jobs, fault }: Deps) {
   // Поиск книг в чужих базах. Свой каталог отдаёт /search, строки с теми же книгами клиент не повторяет.
   app.get('/books/search', async (req) => {
     requireUser(req);
@@ -107,23 +107,37 @@ export async function bookRoutes(app: FastifyInstance, { db, books, fault }: Dep
     return reply.status(201).send({ id: w!.id });
   });
 
-  // Вся полка разом: в телефоне её раскладывают по статусам.
+  // Вся полка разом: в телефоне её раскладывают по статусам, годам и дням.
+  // dones — когда дочитывал, began — с какого дня отмечает страницы в этом чтении.
   app.get('/me/books', async (req) => {
     const userId = requireUser(req);
-    const r = await db.execute<{ rating2: number | null }>(sql`
+    const r = await db.execute<{ rating2: number | null; poster: string | null; painted: boolean }>(sql`
       select w.id, ${shownTitle(req.lang, 'w')} as title, w.year, w.directors, coalesce(u.custom_poster, w.poster_path) as poster,
-        u.status, coalesce(u.progress, 0) as page, coalesce(u.pages, w.pages) as pages, l.rating2, coalesce(l.liked, false) as liked
+        u.status, coalesce(u.progress, 0) as page, coalesce(u.pages, w.pages) as pages, l.rating2, coalesce(l.liked, false) as liked,
+        f.dones, g.began, s.colours as spine, s.poster is not null as painted
       from user_works u
       join works w on w.id = u.work_id and w.kind = 'book'
       left join lateral (
         select (array_agg(e.rating2 order by e.watched_on desc nulls last, e.created_at desc) filter (where e.rating2 is not null))[1] as rating2, bool_or(e.liked) as liked
         from entries e where e.user_id = u.user_id and e.work_id = w.id
       ) l on true
+      left join lateral (
+        select coalesce(array_agg(to_char(x.d, 'YYYY-MM-DD') order by x.d), '{}') as dones
+        from (select distinct e.watched_on as d from entries e where e.user_id = u.user_id and e.work_id = w.id and e.watched_on is not null and e.unfinished_at_min is null) x
+      ) f on true
+      left join lateral (
+        select to_char(min((p.at at time zone 'Asia/Tashkent')::date), 'YYYY-MM-DD') as began
+        from progress_events p where p.user_id = u.user_id and p.work_id = w.id and p.amount > 0
+          and (p.at at time zone 'Asia/Tashkent')::date > coalesce(f.dones[cardinality(f.dones) - (case when u.status = 'done' then 1 else 0 end)]::date, '0001-01-01')
+      ) g on true
+      left join cover_spines s on s.poster = coalesce(u.custom_poster, w.poster_path)
       where u.user_id = ${userId}
       order by u.updated_at desc, w.id
       limit 3000`);
     const [goal, notes] = await Promise.all([goalOf(db, userId), db.$count(bookNotes, eq(bookNotes.userId, userId))]);
-    return { items: r.rows.map(({ rating2, ...b }) => ({ ...b, rating: fromRating2(rating2) })), goal, notes };
+    const painting = r.rows.filter((b) => b.poster && !b.painted).length;
+    if (painting) await jobs.send('catalog.spines', { userId }, { singletonKey: userId });
+    return { items: r.rows.map(({ rating2, painted: _, ...b }) => ({ ...b, rating: fromRating2(rating2) })), goal, notes, painting };
   });
 
   // Полка, страница и число страниц в своём издании. Меняем только то, что прислали.

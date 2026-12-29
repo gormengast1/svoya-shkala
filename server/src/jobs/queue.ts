@@ -14,6 +14,7 @@ export const JOBS = [
   'catalog.refresh',
   'catalog.translate',
   'catalog.year',
+  'catalog.spines',
   'events.schedule-reminders',
   'events.remind',
   'events.after',

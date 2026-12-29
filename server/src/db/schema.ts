@@ -337,6 +337,13 @@ export const covers = pgTable(
   (t) => [uniqueIndex('covers_one').on(t.userId, t.workId)],
 );
 
+// Цвета корешка по адресу обложки. null — картинку прочитать не вышло, второй раз не пробуем
+export const coverSpines = pgTable('cover_spines', {
+  poster: text('poster').primaryKey(),
+  colours: text('colours').array().$type<[string, string]>(),
+  createdAt: created(),
+});
+
 export const progressEvents = pgTable(
   'progress_events',
   {

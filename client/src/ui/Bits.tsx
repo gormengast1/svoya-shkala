@@ -16,6 +16,22 @@ export function Sec({ title, link, onClick }: { title: string; link?: string; on
   );
 }
 
+// Заголовок со стрелками: год или месяц
+export function Turn({ title, prev, next, onPrev, onNext }: { title: string; prev: string; next: string; onPrev: (() => void) | null; onNext: (() => void) | null }) {
+  const step = (go: () => void) => () => (haptic.select(), go());
+  return (
+    <div className="sec">
+      <h2 aria-live="polite">{title}</h2>
+      {(onPrev || onNext) && (
+        <>
+          <button className="ib" aria-label={prev} disabled={!onPrev} onClick={onPrev ? step(onPrev) : undefined}><Icon name="prev" /></button>
+          <button className="ib" style={{ marginRight: -12 }} aria-label={next} disabled={!onNext} onClick={onNext ? step(onNext) : undefined}><Icon name="chevron" /></button>
+        </>
+      )}
+    </div>
+  );
+}
+
 // Верх вкладки: сразу поиск. Название вкладки уже написано в нижней панели,
 // второй раз крупно его не пишем, оно остаётся только для экранного диктора.
 export function SearchHead({ title, kind }: { title: string; kind: Kind }) {

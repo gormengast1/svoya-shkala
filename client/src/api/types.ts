@@ -186,6 +186,9 @@ export interface MyBook extends WorkLite {
   pages: number | null;
   rating: number | null;
   liked: boolean;
+  dones?: string[]; // дни, когда дочитывал
+  began?: string | null; // с какого дня отмечает страницы в этом чтении
+  spine?: [string, string] | null; // цвета корешка из обложки
 }
 export interface Reading {
   status: Shelf | null;
@@ -326,7 +329,7 @@ export interface Api {
   bookSearch(q: string): Promise<{ items: BookHit[]; partial: boolean }>; // в чужих базах
   addBook(refs: BookRefs): Promise<{ id: string }>;
   addOwnBook(b: { title: string; author: string; pages: number | null }): Promise<{ id: string }>;
-  books(): Promise<{ items: MyBook[]; goal?: Goal | null; notes?: number }>;
+  books(): Promise<{ items: MyBook[]; goal?: Goal | null; notes?: number; painting?: number }>; // painting — у скольких обложек цвета ещё считаются
   setGoal(year: number, books: number | null): Promise<void>;
   setBook(id: string, p: { status?: Shelf; page?: number; pages?: number }): Promise<void>;
   removeBook(id: string): Promise<void>;

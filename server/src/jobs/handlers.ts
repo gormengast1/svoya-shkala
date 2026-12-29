@@ -11,6 +11,7 @@ import { bestMatch } from '../import/matching.ts';
 import type { ImportedFilm } from '../import/letterboxd.ts';
 import { placeFavorite } from '../services/favorites.ts';
 import { langOf, translateOne, untranslatedOf } from '../services/titles.ts';
+import { paintOne, unpainted } from '../services/spines.ts';
 import { moveLists } from '../services/moveLists.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
 
@@ -189,6 +190,10 @@ export function registerHandlers({ db, jobs, tmdb, bot, admin, passGapSec = 30 }
   // Итоги года открыли, а у части фильмов нет тем и актёров: они добавлены до того, как мы стали их хранить
   jobs.work('catalog.year', async ({ userId, year }, { until }) =>
     crawl('catalog.year', { userId, year }, await undetailedOf(db, str(userId), Number(year)), until, ({ id, tmdbId }) => refreshOne(db, tmdb, id, tmdbId)));
+
+  // Цвета корешков для вкладки «Книги»
+  jobs.work('catalog.spines', async ({ userId }, { until }) =>
+    crawl('catalog.spines', { userId }, await unpainted(db, str(userId)), until, (poster) => paintOne(db, poster)));
 
   // ── Показы: напоминания за сутки и за 2 часа, вечером — «Был на показе?» ──
   jobs.work('events.schedule-reminders', async ({ eventId, userId }) => {

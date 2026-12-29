@@ -97,7 +97,7 @@ export function App() {
     const old = api.demo ? Promise.resolve(false) : openKept(uid, lang).then((kept) => {
       restore(kept);
       if (fresh) return true;
-      const me = kept.get('me') as Me | undefined;
+      const me = kept.get('user') as Me | undefined;
       if (me) enter(me, startParam());
       return !!me;
     });
@@ -107,7 +107,7 @@ export function App() {
         // язык сменили на другом телефоне: открываемся заново уже на нём
         if (keepLang(me.lang)) return location.reload();
         enter(me, sp ?? startParam());
-        void old.then(() => keep('me', me));
+        void old.then(() => keep('user', me));
       },
       async (e: unknown) => {
         // нет связи, но есть что показать: остаёмся, полоса сверху об этом скажет

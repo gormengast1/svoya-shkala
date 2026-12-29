@@ -1,3 +1,4 @@
+import type { ShownFilm } from '@domain/cinema.ts';
 import type { Goal } from '@domain/goal.ts';
 import type { SeriesStatus } from '@domain/series.ts';
 import type { FilmFacts, Job, PersonFacts, TmdbFilm } from '@domain/filmFacts.ts';
@@ -195,6 +196,13 @@ export interface SearchResult {
 }
 
 // Фильм из TMDB, которого может ещё не быть в нашем каталоге
+// Что идёт в кино сегодня. updating — сервер ещё собирает расписание
+export type AfishaFilm = ShownFilm & { want: boolean; seen: boolean };
+export interface AfishaDay { day: string; at: string | null; films: AfishaFilm[]; updating: boolean }
+// Рейтинги книг. refs пустой, если книги не нашлось в базах
+export interface HotShown { title: string; author: string; place: number; refs: BookRefs | null; poster: string | null }
+export interface HotShelf { id: string; name: string; basis: string; url: string; ad?: boolean; books: HotShown[] }
+
 export interface TmdbLite {
   tmdbId: number;
   title: string;
@@ -478,6 +486,8 @@ export interface Api {
   pair(code: string): Promise<Pair>;
   joinPair(code: string): Promise<Pair>;
   popular(): Promise<{ items: TmdbLite[] }>;
+  afisha(): Promise<AfishaDay>;
+  hotBooks(): Promise<{ lists: HotShelf[] }>;
   adapted(id: string): Promise<Adapted>;
   facts(id: string): Promise<{ facts: Facts | null }>;
   person(id: number): Promise<Star>;

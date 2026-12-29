@@ -16,6 +16,7 @@ import { Reading } from '../shelf/Reading.tsx';
 import { YearPile } from '../shelf/YearPile.tsx';
 import { GoalCard, GoalSheet } from './Goal.tsx';
 import { ReadFile } from '../reader/ReadFile.tsx';
+import { HotRail } from '../now/Hot.tsx';
 import { NoteSheet } from './NoteSheet.tsx';
 
 export const useShelf = () => useLoad(() => api.books(), [], 'books');
@@ -68,6 +69,7 @@ export function Books() {
       <ReadFile all={all} />
       <FeltAsk all={all} />
       {all.length > 0 && <Next want={want} />}
+      {!api.demo && <HotRail />}
       {!!d.data.notes && <QuoteCard total={d.data.notes} all={all} onNote={setQuoting} />}
       <YearPile all={all} />
       {!api.demo && !d.data.goal && <GoalCard g={null} onEdit={() => setOpen('goal')} />}

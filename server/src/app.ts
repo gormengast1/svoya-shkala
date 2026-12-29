@@ -32,6 +32,7 @@ import { trashRoutes } from './api/trash.ts';
 import { spliceRoutes } from './api/splices.ts';
 import { clubRoutes } from './api/clubs.ts';
 import { pairRoutes } from './api/pairs.ts';
+import { nowRoutes } from './api/now.ts';
 import { faultRoutes } from './api/faults.ts';
 import { cleanMessage, cleanStack, type ReportFault } from './services/faults.ts';
 import { langOf, type Lang } from './services/titles.ts';
@@ -135,6 +136,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
       await recapRoutes(v1, deps);
       await storyRoutes(v1, deps);
       await bookRoutes(v1, deps);
+      await nowRoutes(v1, deps);
       await faultRoutes(v1, deps);
     },
     { prefix: '/v1' },

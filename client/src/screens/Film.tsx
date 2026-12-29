@@ -22,6 +22,7 @@ import { BookOf } from './Adapted.tsx';
 import { FilmSheet } from './FilmSheet.tsx';
 import { ReviewSheet } from './ReviewSheet.tsx';
 import { say, toggleLike, useHistory, Visit } from './history.tsx';
+import { InCinema } from '../now/Cinema.tsx';
 import { useRating } from './useRating.ts';
 import { lang, titleLang, tr, trReady } from '../i18n.ts';
 
@@ -95,6 +96,8 @@ export function Film({ id }: { id: string }) {
         </header>
 
         {series && (ep.data ? <NextUp id={id} title={c.title} s={ep.data} /> : ep.error ? <ErrorBox error={ep.error} retry={ep.reload} /> : <div className="skel" style={{ height: 160, borderRadius: 20 }} />)}
+
+        {!series && <InCinema tmdbId={w.tmdbId} />}
 
         <RatingCard value={value} onChange={set} counts={c.my.scale} peers={peers.data} liked={c.my.liked} onLike={() => void like()} empty={seen ? tr('Смотрел, без оценки') : undefined} others={others} />
 

@@ -16,6 +16,9 @@ import { refreshSeries, staleSeries } from '../services/series.ts';
 import { remind } from '../services/reminders.ts';
 import { dropOldTrash } from '../services/trash.ts';
 import { dropOldStories } from '../api/story.ts';
+import { createSite, refreshAfisha, type Site } from '../services/cinema.ts';
+import { findHot } from '../services/hotBooks.ts';
+import type { BooksClient } from '../services/books.ts';
 import { moveLists } from '../services/moveLists.ts';
 import { recomputeScale, toRating2 } from '../services/scaleStore.ts';
 
@@ -24,6 +27,8 @@ interface Ctx {
   jobs: Jobs;
   tmdb: TmdbClient;
   bot: MainBot;
+  books?: BooksClient;
+  site?: Site; // откуда берём афишу кинотеатров
   passGapSec?: number;
 }
 
@@ -44,7 +49,7 @@ async function inParallel<T>(items: readonly T[], n: number, fn: (x: T) => Promi
 // Фильмы уже перенесены: из-за недошедшего сообщения переносить заново не нужно.
 const quiet = (e: unknown) => console.warn('Сообщение о переносе не ушло:', cleanMessage(e));
 
-export function registerHandlers({ db, jobs, tmdb, bot, passGapSec = 30 }: Ctx) {
+export function registerHandlers({ db, jobs, tmdb, bot, books, site = createSite(), passGapSec = 30 }: Ctx) {
 
   // ── Импорт: сопоставление с TMDB и запись в дневник ──
   async function applyFilmRow(userId: string, workId: string, film: ImportedFilm) {
@@ -323,9 +328,14 @@ export function registerHandlers({ db, jobs, tmdb, bot, passGapSec = 30 }: Ctx) 
   });
   jobs.work('reminders.daily', async () => void (await remind(db, bot)));
 
+  // ── Что идёт в кино и что читают ──
+  jobs.work('afisha.refresh', async (_, { until }) => refreshAfisha(db, tmdb, site, until));
+  jobs.work('books.hot', async (_, { until }) => void (books && (await findHot(db, books, until))));
+
   // Раз в сутки, в 4 утра по Ташкенту.
   jobs.daily('faults.clean', 23);
   jobs.daily('series.autopause', 23);
   jobs.daily('series.refresh', 23);
+  jobs.daily('afisha.refresh', 23);
   jobs.daily('reminders.daily', 13); // шесть вечера: есть время почитать. Будит крон из deploy.ts
 }

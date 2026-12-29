@@ -11,6 +11,7 @@ import { ErrorBox, Skeleton } from '../ui/States.tsx';
 import { TmdbFilms } from '../ui/TmdbRail.tsx';
 import { ListForm, MyLists } from '../lists/bits.tsx';
 import { OpenedCard } from '../people/Opened.tsx';
+import { CinemaRail } from '../now/Cinema.tsx';
 import { useParam } from '../place.ts';
 import { SeriesHome } from '../series/Home.tsx';
 import { tr } from '../i18n.ts';
@@ -70,6 +71,7 @@ function FilmHome() {
           </button>
         </>
       )}
+      {!api.demo && <CinemaRail />}
       {recent.length > 0 && (
         <>
           <Sec title={tr('Недавно смотрел')} link={tr('Дневник')} onClick={() => nav.push({ name: 'diary' })} />

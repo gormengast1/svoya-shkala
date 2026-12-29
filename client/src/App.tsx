@@ -56,6 +56,8 @@ import { Follows, Person, PersonFilms, PersonReviews } from './people/Person.tsx
 import { Review } from './people/Review.tsx';
 import { Notices } from './people/Notices.tsx';
 import { OpenProfile } from './people/OpenProfile.tsx';
+import { Cinema, Sessions } from './now/Cinema.tsx';
+import { Hot } from './now/Hot.tsx';
 import { Time } from './screens/Time.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { keepLang, lang, tr } from './i18n.ts';
@@ -296,7 +298,7 @@ function Screen({ route }: { route: Route }) {
     case 'own':
       return <OwnBook title={route.title} />;
     case 'search':
-      return <Search logMode={false} kind={route.kind} into={route.into} />;
+      return <Search logMode={false} kind={route.kind} into={route.into} q={route.q} />;
     case 'author':
       return <Author who={route.who} />;
     case 'bookStats':
@@ -309,6 +311,12 @@ function Screen({ route }: { route: Route }) {
       return <Reviews />;
     case 'want':
       return <Want short={route.short} />;
+    case 'cinema':
+      return <Cinema />;
+    case 'sessions':
+      return <Sessions id={route.id} />;
+    case 'hot':
+      return <Hot />;
     case 'time':
       return <Time />;
     case 'chance':

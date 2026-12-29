@@ -115,7 +115,7 @@ b, .m { font-weight: 500; }
 .screen > * { flex: none; }
 .row { display: flex; align-items: center; gap: 12px; }
 .top { display: flex; align-items: flex-start; gap: 16px; }
-@media (max-width: 340px) { header.top h1 { font-size: 20px; line-height: 28px; } } /* длинное слово не рвём посередине */
+@media (max-width: 340px) { header.top h1 { font-size: 1.25rem; line-height: 1.75rem; } } /* длинное слово не рвём посередине */
 .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .grow { flex: 1; min-width: 0; }
 .center { text-align: center; }
@@ -221,6 +221,7 @@ b, .m { font-weight: 500; }
 .slide::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1px var(--line2); }
 .slide::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: 4px solid var(--surface); box-shadow: 0 0 0 1px var(--line2); }
 .out { display: inline-block; padding: 4px 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+.out.own { display: inline-flex; align-items: center; min-height: 44px; } /* ссылка сама по себе, не внутри фразы */
 
 /* Оценка звёздами */
 .marks { display: inline-flex; align-items: center; gap: 4px; min-height: 16px; color: var(--accent); }
@@ -641,3 +642,8 @@ header.top > .ib { margin-left: auto; }
 .chip > .ell { display: block; max-width: calc(100vw - 2 * var(--pad)); line-height: 34px; }
 .opts [aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .opts button:disabled { cursor: default; }
+/* Сеансы: время и цена, нажимаются */
+.times { display: flex; flex-wrap: wrap; gap: 8px; }
+.times button { display: flex; flex-direction: column; justify-content: center; min-height: 56px; min-width: 88px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line2); border-radius: 12px; font-variant-numeric: tabular-nums lining-nums; }
+.times button:active { background: var(--soft); }
+.list .rank { flex: none; min-width: 1.5rem; font: 500 1.25rem/1.75rem var(--serif); text-align: center; font-variant-numeric: tabular-nums lining-nums; }

@@ -71,6 +71,7 @@ function Asked({ e }: { e: EventLite }) {
 
 // Раздел «Показы»: что будет и куда я иду
 export function Events() {
+  const nav = useNav();
   const d = useLoad(() => api.events.all(), [], 'events');
   if (!d.data) return d.error ? <ErrorBox error={d.error} retry={d.reload} /> : <Skeleton rows={4} />;
   const { items, ask } = d.data;
@@ -78,6 +79,7 @@ export function Events() {
   const rest = items.filter((e) => !mine.includes(e));
   return (
     <>
+      <div className="list"><LinkRow icon="ticket" text={tr('Сегодня в кинотеатрах')} note={tr('Фильмы и сеансы в Ташкенте')} onClick={() => nav.push({ name: 'cinema' })} /></div>
       {ask.map((e) => <Asked key={e.id} e={e} />)}
       {mine.length > 0 && (
         <>

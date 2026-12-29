@@ -371,6 +371,8 @@ export function createDemoApi(): Api {
     dating: new Proxy({} as DatingApi, { get: () => () => Promise.reject(new Error('Знакомства есть в Telegram')) }),
     people: new Proxy({} as PeopleApi, { get: () => () => Promise.reject(new Error('Подписки работают в Telegram')) }),
     popular: () => wait({ items: [] }), // выдумывать популярное не будем
+    afisha: () => wait({ day: '', at: null, films: [], updating: false }), // и сеансы тоже
+    hotBooks: () => wait({ lists: [] }),
 
     countries() {
       const seen = [...new Set(st.entries.map((e) => e.workId))].map((id) => byId.get(id)!);

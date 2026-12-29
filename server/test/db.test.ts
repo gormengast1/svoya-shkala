@@ -24,6 +24,9 @@ import { paintOne, unpainted } from '../src/services/spines.ts';
 
 const tashkent = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
 import { createJobs } from '../src/jobs/queue.ts';
+import { refreshAfisha } from '../src/services/cinema.ts';
+import { findHot } from '../src/services/hotBooks.ts';
+import { cityPage, filmHtml } from './afishaSite.ts';
 import type { TmdbClient } from '../src/services/tmdb.ts';
 import { quizTmdb } from './quizTmdb.ts';
 
@@ -1505,4 +1508,57 @@ test('знакомства: 18+, проверка автором, без име�
   assert.equal((await call(1, 'GET', '/dating')).body.status, 'rejected');
   await call(0, 'DELETE', '/dating/profile');
   assert.equal((await call(0, 'GET', '/dating')).body.status, 'none');
+});
+
+test('афиша и рейтинги книг: сбор, отметки человека, сбой сайта', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
+  const { db, pool } = createDb(url!);
+  t.after(() => pool.end());
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
+  await db.execute(sql`delete from tmdb_kept where key in ('afisha', 'afisha.tried', 'books.hot')`);
+  await db.execute(sql`delete from job_queue where name in ('afisha.refresh', 'books.hot')`);
+  const id = 800_000_000 + (Date.now() % 1e8);
+  const tmdb = { searchMovie: async (q: string) => (q === 'Dune: Part Three' ? [{ id: String(id), title: 'Дюна: Часть третья', originalTitle: q, year: 2026, posterPath: '/d.jpg' }] : []) } as unknown as TmdbClient;
+  const jobs = createJobs(db);
+  const app = await buildApp({ config: { SESSION_SECRET: SECRET, MINI_APP_URL: 'https://x.uz/app/', NODE_ENV: 'production' } as Config, db, jobs, tmdb, books: {} as never, ai: {} as never });
+  t.after(() => app.close());
+  const [a, b] = await db.insert(users).values([{ tgId: Date.now() + 71, name: 'А' }, { tgId: Date.now() + 72, name: 'Б' }]).returning();
+  const [w] = await db.insert(works).values({ kind: 'film', tmdbId: id, originalTitle: 'Dune: Part Three' }).returning();
+  await db.insert(userWorks).values({ userId: a!.id, workId: w!.id, status: 'want' });
+  await db.insert(entries).values({ userId: b!.id, workId: w!.id });
+  const get = async (path: string, who = a!) => (await app.inject({ url: `/v1${path}`, headers: { authorization: `Bearer ${issueSession(who.id, SECRET)}` } })).json();
+
+  assert.equal((await app.inject({ url: '/v1/afisha' })).statusCode, 401);
+  const first = await get('/afisha');
+  assert.deepEqual([first.films, first.updating], [[], true]);
+  assert.equal(await db.$count(jobQueue, eq(jobQueue.name, 'afisha.refresh')), 1);
+
+  const asked: string[] = [];
+  const site = async (u: string) => (asked.push(u), u.includes('/movie/12/') ? filmHtml('Местное кино', 'Местное кино') : u.includes('/movie/') ? filmHtml() : cityPage(['11', '12'], [5, 9]));
+  await refreshAfisha(db, tmdb, site, Date.now() + 60_000, 0);
+  assert.equal(asked.length, 3);
+  const mine = await get('/afisha');
+  assert.deepEqual(mine.films.map((f: { title: string; tmdbId: number | null; poster: string | null; want: boolean; seen: boolean }) => [f.title, f.tmdbId, f.poster, f.want, f.seen]), [['Дюна: Часть третья', id, '/d.jpg', true, false], ['Местное кино', null, null, false, false]]);
+  assert.deepEqual([(await get('/afisha', b!)).films[0].want, (await get('/afisha', b!)).films[0].seen], [false, true]);
+
+  // сайт сменил вёрстку или лёг: прежнее расписание остаётся
+  await assert.rejects(refreshAfisha(db, tmdb, async () => '<html>Captcha</html>', Date.now() + 60_000, 0));
+  await assert.rejects(refreshAfisha(db, tmdb, async (u) => (u.includes('/movie/') ? '<h1>' : cityPage(['11'], [5])), Date.now() + 60_000, 0));
+  assert.equal((await get('/afisha')).films.length, 2);
+  // вчерашнее сегодняшним не называем, а после неудачной попытки полчаса не стучимся
+  await db.execute(sql`update tmdb_kept set data = jsonb_set(data, '{day}', '"2020-01-01"') where key = 'afisha'`);
+  await db.execute(sql`update tmdb_kept set at = now() - interval '10 minutes' where key = 'afisha.tried'`);
+  await db.execute(sql`delete from job_queue where name = 'afisha.refresh'`);
+  const old = await get('/afisha');
+  assert.deepEqual([old.films, old.updating], [[], false]);
+  assert.equal(await db.$count(jobQueue, eq(jobQueue.name, 'afisha.refresh')), 0);
+
+  assert.equal((await get('/books/hot')).lists[1].books[1].refs, null);
+  const books = { search: async (q: string) => {
+    if (q.startsWith('Книжная кухня')) throw new Error('упало');
+    return { items: [{ refs: { google: 'x' }, title: '1984', authors: ['Кто-то Другой'], cover: 'https://a/1.jpg' }, { refs: { google: 'y' }, title: '1984', authors: ['Джордж Оруэлл'], cover: 'https://a/2.jpg' }, { refs: { google: 'z' }, title: 'Odam boʻlish qiyin', authors: ['Oʻlmas Umarbekov'], cover: null }], failed: [] };
+  } } as unknown as Parameters<typeof findHot>[1];
+  await findHot(db, books, Date.now() + 60_000, 0);
+  const hot = await get('/books/hot');
+  assert.deepEqual([hot.lists[1].books[1].refs, hot.lists[1].books[1].poster], [{ google: 'y' }, 'https://a/2.jpg']);
+  assert.deepEqual(hot.lists[0].books.map((x: { refs: unknown }) => x.refs), [{ google: 'z' }, null, null, null]);
 });

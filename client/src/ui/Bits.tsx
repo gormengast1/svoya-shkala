@@ -82,8 +82,8 @@ export function Seg<T extends string>({ value, options, onChange, label }: { val
 }
 
 // Ссылка наружу
-export function Out({ href, children }: { href: string; children: ReactNode }) {
-  return <a className="out" href={href} target="_blank" rel="noreferrer">{children}</a>;
+export function Out({ href, own, children }: { href: string; own?: boolean; children: ReactNode }) {
+  return <a className={own ? 'out own' : 'out'} href={href} target="_blank" rel="noreferrer">{children}</a>;
 }
 
 export function LinkRow({ icon, text, note, onClick }: { icon: IconName; text: string; note?: string; onClick: () => void }) {

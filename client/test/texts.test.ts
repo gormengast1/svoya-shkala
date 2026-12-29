@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { MOODS, THEMES } from '../../server/src/domain/themes.ts';
+import { HOT } from '../../server/src/domain/hotBooks.ts';
 import { TEXTS } from '../src/texts.ts';
 
 // Надпись без перевода на экране видна только тому, кто выбрал этот язык. Ищем их в коде.
@@ -56,9 +57,13 @@ test('темы и настроения переведены', () => {
   assert.deepEqual([...Object.keys(THEMES), ...Object.keys(MOODS)].filter((k) => !TEXTS[`t:${k}`]), []);
 });
 
+test('подписи рейтингов книг переведены', () => {
+  assert.deepEqual(HOT.map((l) => l.basis).filter((k) => !TEXTS[k]), []);
+});
+
 test('ответы сервера переведены', () => {
   const lost: string[] = [];
-  for (const f of ['app.ts', 'limits.ts', 'services/events.ts', ...['auth', 'books', 'entries', 'imports', 'me', 'profile', 'want', 'works', 'recap', 'pairs', 'people', 'lists', 'quiz', 'bookNotes', 'story', 'trash', 'series', 'splices', 'events', 'clubs', 'dating'].map((x) => `api/${x}.ts`)]) {
+  for (const f of ['app.ts', 'limits.ts', 'services/events.ts', ...['auth', 'books', 'entries', 'imports', 'me', 'profile', 'want', 'works', 'recap', 'pairs', 'people', 'lists', 'quiz', 'bookNotes', 'story', 'trash', 'series', 'splices', 'events', 'clubs', 'dating', 'now'].map((x) => `api/${x}.ts`)]) {
     for (const m of readFileSync(API + f, 'utf8').matchAll(/(?:ApiError\(\d+, '[^']+', |message: )(['`])((?:(?!\1).)+)\1/g)) {
       let i = 0;
       const key = m[2]!.replace(/\$\{[^}]+\}/g, () => `{${i++}}`);

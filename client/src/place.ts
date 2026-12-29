@@ -26,7 +26,7 @@ const SHELF = /^(want|in_progress|paused|dropped|done)$/;
 const SHOWS = /^(want|waiting|in_progress|paused|dropped|done)$/;
 type Shape = Record<string, RegExp | [RegExp]>; // [ ] — можно без него
 const SHAPES: Partial<Record<Route['name'], Shape>> = {
-  film: { id: ID }, reader: { id: ID }, diary: { view: [/^days$/] }, shows: { status: SHOWS }, book: { id: ID }, library: { shelf: [SHELF] }, own: { title: TEXT }, search: { kind: KIND, into: [/^(want|in_progress)$/] }, author: { who: TEXT }, bookStats: {}, want: { short: [FLAG] }, time: {}, quiz: {}, notes: {},
+  film: { id: ID }, reader: { id: ID }, diary: { view: [/^days$/] }, shows: { status: SHOWS }, book: { id: ID }, library: { shelf: [SHELF] }, own: { title: TEXT }, search: { kind: KIND, into: [/^(want|in_progress)$/], q: [TEXT] }, author: { who: TEXT }, bookStats: {}, want: { short: [FLAG] }, cinema: {}, sessions: { id: ID }, hot: {}, time: {}, quiz: {}, notes: {},
   size: { size: NUM }, shelfAdd: { id: ID, title: TEXT }, pair: { code: [ID] }, splice: { code: ID }, spliceNew: {}, event: { id: ID }, eventForm: { id: [ID], club: [ID] }, club: { id: ID }, pollForm: { id: ID }, dateForm: {}, matches: {}, star: { id: NUM }, feed: {}, people: {}, person: { handle: HANDLE },
   personFilms: { handle: HANDLE, who: TEXT }, personReviews: { handle: HANDLE, who: TEXT }, follows: { handle: HANDLE, side: /^(followers|following)$/ },
   lists: { handle: [HANDLE], who: [TEXT] }, list: { id: ID }, listAdd: { id: ID, title: TEXT }, review: { id: ID }, notices: {}, open: {}, settings: {}, trash: {},

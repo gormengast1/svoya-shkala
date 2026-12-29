@@ -12,10 +12,13 @@ export type Route =
   | { name: 'reader'; id: string; file?: File } // file — только что выбранный
   | { name: 'library'; shelf?: Shelf }
   | { name: 'own'; title: string } // добавить книгу, которой нигде нет
-  | { name: 'search'; kind: Kind; into?: 'want' | 'in_progress' } // into — сразу на полку
+  | { name: 'search'; kind: Kind; into?: 'want' | 'in_progress'; q?: string } // into — сразу на полку, q — уже написано
   | { name: 'author'; who: string } // книги автора
   | { name: 'bookStats' }
   | { name: 'want'; short?: boolean }
+  | { name: 'cinema' } // что сегодня в кинотеатрах
+  | { name: 'sessions'; id: string }
+  | { name: 'hot' } // книги из рейтингов
   | { name: 'time' }
   | { name: 'chance'; films: TimedFilm[]; blind: boolean } // случайный из отобранных
   | { name: 'quiz' }
@@ -84,6 +87,8 @@ export function routeFromStart(p: string | null): { tab?: Tab; bag?: Record<stri
   if (p === 'scale') return { tab: 'profile' };
   if (p === 'want') return { tab: 'home', route: { name: 'want' } };
   if (p === 'time') return { tab: 'home', route: { name: 'time' } };
+  if (p === 'cinema') return { tab: 'home', route: { name: 'cinema' } };
+  if (p === 'hot') return { tab: 'books', route: { name: 'hot' } };
   if (p === 'people') return { tab: 'people' };
   if (p === 'quiz') return { tab: 'people', route: { name: 'quiz' } };
   if (p === 'events' || p === 'dating') return { tab: 'people', bag: { part: p } };

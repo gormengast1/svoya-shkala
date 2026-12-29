@@ -24,6 +24,8 @@ export const JOBS = [
   'account.purge',
   'faults.clean',
   'reminders.daily',
+  'afisha.refresh',
+  'books.hot',
 ] as const;
 export type JobName = (typeof JOBS)[number];
 

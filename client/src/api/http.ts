@@ -224,6 +224,8 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
     pair: (code) => call('GET', `/pairs/${code}`),
     joinPair: (code) => call('POST', `/pairs/${code}/join`),
     popular: () => call('GET', '/popular'),
+    afisha: () => call('GET', '/afisha'),
+    hotBooks: () => call('GET', '/books/hot'),
     adapted: (id) => call('GET', `/works/${id}/adapted`),
     facts: (id) => call('GET', `/works/${id}/facts`),
     person: (id) => call('GET', `/persons/${id}`),

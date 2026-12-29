@@ -21,10 +21,10 @@ const KIND_IDS: readonly Kind[] = ['film', 'series', 'book'];
 
 // Поиск фильма или книги. В режиме записи («+») выбор сразу открывает лист.
 // into — выбранная книга сразу встаёт на полку, и человек возвращается, откуда пришёл.
-export function Search({ logMode, kind: first, into }: { logMode: boolean; kind: Kind; into?: Into }) {
+export function Search({ logMode, kind: first, into, q: said = '' }: { logMode: boolean; kind: Kind; into?: Into; q?: string }) {
   const nav = useNav();
   const [kind, setKind] = useParam<Kind>('kind', first, KIND_IDS);
-  const [q, setQ] = useParam<string>('q', '');
+  const [q, setQ] = useParam<string>('q', said);
   const input = useRef<HTMLInputElement>(null);
   useChrome({ back: nav.pop });
   useEffect(() => input.current?.focus(), []);

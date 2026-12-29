@@ -1,6 +1,6 @@
-import { wordsOf } from '@domain/books.ts';
-import { sizeOf, SIZES } from '@domain/bookSize.ts';
-import type { Felt } from '@domain/felt.ts';
+import { wordsOf } from '../../../server/src/domain/books.ts';
+import { sizeOf, SIZES } from '../../../server/src/domain/bookSize.ts';
+import type { Felt } from '../../../server/src/domain/felt.ts';
 import type { MyBook } from '../api/index.ts';
 import { daysBetween } from '../format.ts';
 

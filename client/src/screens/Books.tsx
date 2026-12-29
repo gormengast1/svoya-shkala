@@ -15,6 +15,7 @@ import { QuoteCard } from '../shelf/QuoteCard.tsx';
 import { Reading } from '../shelf/Reading.tsx';
 import { YearPile } from '../shelf/YearPile.tsx';
 import { GoalCard, GoalSheet } from './Goal.tsx';
+import { ReadFile } from '../reader/ReadFile.tsx';
 import { NoteSheet } from './NoteSheet.tsx';
 
 export const useShelf = () => useLoad(() => api.books(), [], 'books');
@@ -64,6 +65,7 @@ export function Books() {
           <button className={`btn${want.length ? '' : ' btn-main'}`} onClick={begin}>{tr('Выбрать книгу')}</button>
         </>
       )}
+      <ReadFile all={all} />
       <FeltAsk all={all} />
       {all.length > 0 && <Next want={want} />}
       {!!d.data.notes && <QuoteCard total={d.data.notes} all={all} onNote={setQuoting} />}

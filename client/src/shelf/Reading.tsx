@@ -3,6 +3,7 @@ import { api, type MyBook, type Shelf } from '../api/index.ts';
 import { titleLang, tr } from '../i18n.ts';
 import { useNav } from '../nav.tsx';
 import { useAct } from '../people/bits.tsx';
+import { OpenBook } from '../reader/OpenBook.tsx';
 import { Actions, type Action } from '../ui/Actions.tsx';
 import { PageLine, Progress } from '../ui/BookBits.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -56,6 +57,7 @@ export function Reading({ books, speed, onNote }: { books: MyBook[]; speed: numb
         ))}
       </div>
       {books.length > 1 && <span className="deck-n" aria-hidden="true">{books.map((x) => <i key={x.id} className={x === b ? 'on' : undefined} />)}</span>}
+      <OpenBook key={b.id} id={b.id} />
       <ReadButtons id={b.id}>
         <button className="ib" aria-label={tr('Ещё: {0}', b.title)} aria-haspopup="dialog" onClick={() => setMore(true)}><Icon name="more" /></button>
       </ReadButtons>

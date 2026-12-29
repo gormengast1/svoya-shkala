@@ -127,6 +127,19 @@ export async function openBook(file: Blob): Promise<{ book: FoliateBook; format:
   }
 }
 
+type Name = string | Record<string, string> | { name?: Name } | undefined;
+const plain = (v: Name): string => (typeof v === 'string' ? v : !v ? '' : 'name' in v && v.name ? plain(v.name as Name) : plain(Object.values(v)[0] as Name)).trim();
+
+// Название и автор из самого файла. Нет названия: берём имя файла
+export async function aboutBook(file: File): Promise<{ title: string; authors: string[] }> {
+  const { book } = await openBook(file);
+  const m = book.metadata as { title?: Name; author?: Name | Name[] } | undefined;
+  const authors = (Array.isArray(m?.author) ? m.author : [m?.author]).map(plain).filter(Boolean);
+  const title = plain(m?.title) || file.name.replace(/(\.(fb2|epub|zip))+$/i, '').replace(/_+/g, ' ').trim();
+  book.destroy?.();
+  return { title, authors };
+}
+
 export interface Look {
   bg: string;
   ink: string;

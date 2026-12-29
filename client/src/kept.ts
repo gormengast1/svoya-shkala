@@ -58,7 +58,9 @@ export function keep(key: string, data: unknown) {
   if (!scope || !SAVED.test(key)) return;
   const full = scope + key;
   // места нет или хранилище закрыто: в следующий раз просто откроемся с сервера
-  void open().then((d) => void d.transaction(STORE, 'readwrite').objectStore(STORE).put(data, full)).catch(() => {});
+  void open().then((d) => void d.transaction(STORE, 'readwrite').objectStore(STORE).put(data, full)).catch(() => {
+    db = null; // iPhone рвёт соединение после сворачивания: в следующий раз откроем заново
+  });
 }
 
 // Аккаунт удалён или закрыт: в телефоне от него ничего не остаётся

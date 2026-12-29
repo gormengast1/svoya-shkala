@@ -23,6 +23,7 @@ type WebApp = {
   version: string;
   platform: string;
   colorScheme: 'light' | 'dark';
+  isExpanded?: boolean;
   isVersionAtLeast(v: string): boolean;
   ready(): void;
   expand(): void;
@@ -90,6 +91,33 @@ export function boot(onTheme: () => void) {
   // свайп вниз по списку не должен закрывать приложение
   if (atLeast('7.7')) tg.disableVerticalSwipes?.();
   tg.onEvent('themeChanged', onTheme);
+  tg.onEvent('viewportChanged', fit);
+  window.addEventListener('resize', fit);
+  // вернулись после сворачивания: окно могло прийти неразвёрнутым, а тема смениться без события
+  onReturn(() => {
+    if (tg?.isExpanded === false) tg.expand();
+    fit();
+    onTheme();
+  });
+}
+
+// Пока приложение свёрнуто, Telegram иногда сообщает высоту 0, и экран остаётся пустым.
+// Такому числу не верим и берём высоту самого окна
+function fit() {
+  const root = document.documentElement;
+  const h = parseFloat(root.style.getPropertyValue('--tg-viewport-stable-height'));
+  root.toggleAttribute('data-own-h', h < 200);
+}
+
+// Приложение снова на экране. Telegram сообщает об этом сам, браузер — видимостью страницы
+export function onReturn(cb: () => void): () => void {
+  const seen = () => void (document.hidden || cb());
+  document.addEventListener('visibilitychange', seen);
+  tg?.onEvent('activated', seen);
+  return () => {
+    document.removeEventListener('visibilitychange', seen);
+    tg?.offEvent('activated', seen);
+  };
 }
 
 export const haptic = {

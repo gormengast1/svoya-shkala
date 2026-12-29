@@ -15,6 +15,20 @@ const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/
 const TIMEOUT = 15_000; // связь «есть, но не идёт»: дольше человек ждать не станет
 const UPLOAD_TIMEOUT = 120_000;
 
+// Сколько раз приложение сворачивали
+let left = 0;
+document.addEventListener('visibilitychange', () => document.hidden && left++);
+const onScreen = () =>
+  new Promise<void>((done) => {
+    const look = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', look);
+      setTimeout(done, 300); // сети нужен миг, чтобы проснуться
+    };
+    document.addEventListener('visibilitychange', look);
+    look();
+  });
+
 function jpegForm(jpeg: Blob) {
   const fd = new FormData();
   fd.append('file', jpeg, 'picture.jpg');
@@ -25,7 +39,8 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
   let token: string | null = null;
   let entering: ReturnType<typeof enter> | null = null;
 
-  async function request<T>(method: string, path: string, body?: unknown | FormData): Promise<T> {
+  async function request<T>(method: string, path: string, body?: unknown | FormData, again = true): Promise<T> {
+    const was = left;
     const headers: Record<string, string> = { 'x-lang': lang }; // на каком языке названия и описания
     if (token) headers.authorization = `Bearer ${token}`;
     let payload: BodyInit | undefined;
@@ -39,6 +54,12 @@ export function createHttpApi(onSynced: () => void = () => {}): Api {
       const signal = AbortSignal.timeout(body instanceof FormData ? UPLOAD_TIMEOUT : TIMEOUT);
       res = await fetch(`${BASE}/v1${path}`, { method, headers, body: payload, signal });
     } catch {
+      // свёрнутому приложению система рвёт запросы: это не обрыв связи, спрашиваем ещё раз, когда вернулись.
+      // Только то, что ничего не меняет: запись могла и дойти
+      if (again && was !== left && (method === 'GET' || path === '/auth/telegram')) {
+        await onScreen();
+        return request<T>(method, path, body, false);
+      }
       setLinked(false);
       throw new Error(tr('Нет связи. Проверь интернет и попробуй ещё раз'));
     }

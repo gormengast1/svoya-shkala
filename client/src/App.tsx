@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api, ApiError, type Me } from './api/index.ts';
 import { isPassing } from './api/outbox.ts';
 import { FallbackBottom, FallbackTop } from './chrome.tsx';
-import { BagCtx, fromSearch, remember, spot, tabBags, type Bag, type Lifted, type Spot } from './place.ts';
+import { BagCtx, fromSearch, lastPlace, remember, spot, tabBags, type Bag, type Lifted, type Spot } from './place.ts';
 import { useRail, useWide } from './ui/media.ts';
 import { Trash } from './screens/Trash.tsx';
 import { MeCtx, NavCtx, routeFromStart, useNav, type Nav, type Route, type Tab } from './nav.tsx';
@@ -81,6 +81,7 @@ export function App() {
 
   const start = useCallback(async () => {
     setErr(null);
+    const uid = String(tg?.initDataUnsafe.user?.id ?? 0);
     // Показываем экран, а ссылку, по которой пришли, открываем один раз
     const enter = (me: Me, sp: string | null) => {
       if (me.opened) opened.tell();
@@ -88,7 +89,8 @@ export function App() {
       if (led.current) return;
       led.current = true;
       // перезагрузили: возвращаем туда, где был, а не по ссылке, с которой когда-то открыли
-      const was = fromSearch(location.search);
+      const last = lastPlace(uid);
+      const was = fromSearch(location.search) ?? (sp ? null : last);
       if (was) {
         Object.assign(tabBags[was.tab], was.bag);
         setTabState(was.tab);
@@ -102,7 +104,6 @@ export function App() {
       }
       if (r.route) setStack([spot(r.route)]);
     };
-    const uid = String(tg?.initDataUnsafe.user?.id ?? 0);
     const entering = api.login();
     let fresh = false;
     // вход и память телефона идут разом: кто раньше, тот и открывает приложение

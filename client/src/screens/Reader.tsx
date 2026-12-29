@@ -3,7 +3,9 @@ import { useChrome } from '../chrome.tsx';
 import { MeCtx, useNav } from '../nav.tsx';
 import { PickFile, percent } from '../reader/OpenBook.tsx';
 import { fingerprint, getFile, getPlace, putFile, putPlace, type Place } from '../reader/storage.ts';
-import type { Trouble } from '../reader/types.ts';
+import { TROUBLE, type Trouble } from '../reader/types.ts';
+import { api } from '../api/index.ts';
+import { dec } from '../format.ts';
 import { report } from '../report.ts';
 import { bump } from '../store.ts';
 import { openLink, tg, inTelegram } from '../tg.ts';
@@ -15,10 +17,7 @@ type State = 'opening' | 'reading' | 'damaged' | 'lost' | 'offline' | Trouble;
 
 const SIZE = 18;
 const TEXT: Partial<Record<State, string>> = {
-  unreadable: tr('Не получилось открыть файл. Подойдут EPUB и FB2'),
-  protected: tr('Эта книга защищена, открыть её здесь нельзя'),
-  large: tr('Файл слишком большой. EPUB подойдёт до 50 МБ, FB2 до 20 МБ'),
-  system: tr('На этой версии системы книга не откроется. Обнови систему или Telegram'),
+  ...TROUBLE,
   damaged: tr('Файл повреждён, видна только часть книги'),
   lost: tr('Файла больше нет в телефоне'),
   offline: tr('Нет связи. Проверь интернет и попробуй ещё раз'),
@@ -29,7 +28,13 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 const ask = (text: string) =>
   new Promise<boolean>((done) => (inTelegram && tg?.showConfirm ? tg.showConfirm(text, done) : done(window.confirm(text))));
 
-// Пробная читалка: книга и место живут только в этом телефоне, полку она не меняет.
+// Открыл книгу, значит, читает: она появится в «Читаю сейчас». Прочитанную не трогаем. Нет связи: в другой раз
+async function begin(id: string) {
+  const now = (await api.books()).items.find((b) => b.id === id)?.status;
+  if (now !== 'done' && now !== 'in_progress') await api.setBook(id, { status: 'in_progress' });
+}
+
+// Пробная читалка: книга и место живут только в этом телефоне, страницы на полке она не меняет.
 export function Reader({ id, file: picked }: { id: string; file?: File }) {
   const nav = useNav();
   const toast = useToast();
@@ -108,6 +113,7 @@ export function Reader({ id, file: picked }: { id: string; file?: File }) {
       });
       v.view.addEventListener('load', (e) => {
         const { doc } = (e as CustomEvent<{ doc: Document }>).detail;
+        doc.addEventListener('keydown', keys);
         doc.addEventListener('click', (c) => {
           if ((c.target as Element).closest('a[href]') || !doc.getSelection()?.isCollapsed) return;
           const left = doc.defaultView!.frameElement!.getBoundingClientRect().left;
@@ -126,12 +132,13 @@ export function Reader({ id, file: picked }: { id: string; file?: File }) {
       }
       if (!alive) return;
       setState('reading');
-      const sec = ((performance.now() - started) / 1000).toFixed(1);
+      void begin(id).then(bump, () => {});
+      const sec = dec(Math.round((performance.now() - started) / 100) / 10);
       if (stored) toast({ text: tr('Открылась за {0} с', sec) });
       else
         putFile(uid, id, { blob, hash }).then(
           () => {
-            if (alive) toast({ text: tr('Открылась за {0} с и сохранилась в телефоне', sec) });
+            if (alive) toast({ text: tr('Открылась за {0} с и сохранилась на устройстве', sec) });
             void navigator.storage?.persist?.().catch(() => {});
           },
           (e) => {
@@ -144,6 +151,7 @@ export function Reader({ id, file: picked }: { id: string; file?: File }) {
     const save = (p: Place) =>
       putPlace(uid, id, p).catch(() => report('Читалка: место не записалось в телефон'));
 
+    window.addEventListener('keydown', keys);
     start().catch(() => {
       if (!alive) return;
       report('Читалка: неожиданный сбой при открытии');
@@ -152,11 +160,24 @@ export function Reader({ id, file: picked }: { id: string; file?: File }) {
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      window.removeEventListener('keydown', keys);
       close();
       bump(); // на карточке другой процент
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, id, file, tries]);
+
+  // На компьютере листают клавишами
+  const keys = useCallback((e: KeyboardEvent) => {
+    const v = shown.current?.view;
+    if (!v || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'ArrowLeft') void v.goLeft();
+    else if (e.key === 'ArrowRight') void v.goRight();
+    else if (e.key === 'PageUp') void v.prev();
+    else if (e.key === 'PageDown') void v.next();
+    else return;
+    e.preventDefault();
+  }, []);
 
   const turn = useCallback((x: number) => {
     const r = box.current?.getBoundingClientRect();
